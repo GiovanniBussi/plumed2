@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
+      DOXYGEN_RELEASE: Release_1_18_0
       # objects compiled with -g and _GLIBCXX_DEBUG are about 15 times larger than optimized ones:
       # with 100M the cache of the debug builds does not hold a full build and ccache keeps missing
       PLUMED_CCACHE_SIZE: ${{ contains( matrix.variant, '-debug-' ) && '500M' || '100M' }}
@@ -168,23 +169,20 @@ jobs:
         echo "CPPFLAGS=$CPPFLAGS -I$HOME/opt/chemfiles/include" >> $GITHUB_ENV
         echo "LDFLAGS=$LDFLAGS -L$HOME/opt/chemfiles/lib -Wl,-rpath,$HOME/opt/chemfiles/lib" >> $GITHUB_ENV
         echo "PLUMED_CONFIG=$PLUMED_CONFIG --enable-libchemfiles" >> $GITHUB_ENV
-    # doxygen is built from source in its own prefix, so that it can be cached;
-    # .ci/install.doxygen skips the build when the right version is already there
+    # Keep Doxygen in its own prefix so the docs job can cache the pinned build.
     - uses: actions/cache@v5
       if: contains( matrix.variant, '-doc-' )
       with:
         path: ~/opt/doxygen
-        key: doxygen-${{ steps.image.outputs.os }}-Release_1_13_2-${{ hashFiles('.ci/install.doxygen') }}
+        key: doxygen-${{ steps.image.outputs.os }}-${{ env.DOXYGEN_RELEASE }}-${{ hashFiles('.ci/install.doxygen') }}
     - name: Install tools for setting up the manuals
       if: contains( matrix.variant, '-doc-' )
       run: |
         python -m pip install --upgrade pip
         pip install --user -r ./new-manual/requirements.txt
-        sudo apt-get install -y graphviz
-        sudo apt-get install -y doxygen-latex
-        DOXYGEN_PREFIX="$HOME/opt/doxygen" .ci/install.doxygen Release_1_13_2
+        sudo apt-get install -y bison flex graphviz
+        DOXYGEN_PREFIX="$HOME/opt/doxygen" .ci/install.doxygen "$DOXYGEN_RELEASE"
         echo "$HOME/opt/doxygen/bin" >> $GITHUB_PATH
-        echo "PLUMED_CONFIG=$PLUMED_CONFIG --enable-pdfdoc" >> $GITHUB_ENV
         # make sure all tests are run
         echo "PLUMED_ALL_TESTS=yes" >> $GITHUB_ENV
     - name: Install lcov

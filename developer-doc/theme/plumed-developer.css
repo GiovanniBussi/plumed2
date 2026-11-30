@@ -1,0 +1,46 @@
+html {
+    --primary-color: #3f51b5;
+    --primary-dark-color: #33439a;
+    --primary-light-color: #dce1ff;
+}
+
+html.dark-mode {
+    --primary-color: #a7b5ff;
+    --primary-dark-color: #7e94ff;
+    --primary-light-color: #283464;
+}
+
+@media (prefers-color-scheme: dark) {
+    html:not(.light-mode) {
+        --primary-color: #a7b5ff;
+        --primary-dark-color: #7e94ff;
+        --primary-light-color: #283464;
+    }
+}
+
+#projectlogo img {
+    width: 42px;
+    height: 42px;
+}
+
+#project-links {
+    padding-inline: var(--spacing-medium);
+    text-align: right;
+    white-space: nowrap;
+}
+
+#project-links a {
+    color: var(--primary-color);
+    font-size: var(--navigation-font-size);
+}
+
+/* Image-map coordinates are specified at the original graph size. */
+.contents :is(.center, .dotgraph):has(> img[usemap]) {
+    overflow-x: auto;
+}
+
+.contents img[usemap] {
+    display: block;
+    max-width: none;
+    margin-inline: auto;
+}
