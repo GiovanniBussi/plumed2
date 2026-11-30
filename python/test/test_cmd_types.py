@@ -110,6 +110,30 @@ class TestBufferSafety(unittest.TestCase):
                 p.cmd("getApiVersion", output)
             self.assertEqual(output[0], 0)
 
+    def test_readonly_legacy_kernel(self):
+        for api in (8, 9):
+            # Model the API-version query while keeping a real kernel for commands.
+            class VersionedPlumed(plumed.Plumed):
+                reported_api = api
+
+                def cmd(self, key, val=None):
+                    if key == "getApiVersion":
+                        val[0] = self.reported_api
+                        return
+                    return super().cmd(key, val)
+
+            with self.subTest(api=api), VersionedPlumed() as p:
+                values = np.array([2], dtype=np.intc)
+                values.flags.writeable = False
+                if api < 9:
+                    with self.assertRaisesRegex(ValueError, "PLUMED 2.8"):
+                        p.cmd("setNatoms", values)
+                    # Writable buffers retain their old-kernel compatibility.
+                    values.flags.writeable = True
+                    p.cmd("setNatoms", values)
+                else:
+                    p.cmd("setNatoms", values)
+
     def test_contiguous_output(self):
         with plumed.Plumed() as p:
             output = np.zeros((1, 1), dtype=np.intc)
