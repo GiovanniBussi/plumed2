@@ -34,6 +34,12 @@ html.dark-mode {
     font-size: var(--navigation-font-size);
 }
 
+@media screen and (max-width: 767px), screen and (max-height: 500px) and (pointer: coarse) {
+    #nav-path {
+        display: none;
+    }
+}
+
 /* Image-map coordinates are specified at the original graph size. */
 .contents :is(.center, .dotgraph):has(> img[usemap]) {
     overflow-x: auto;
