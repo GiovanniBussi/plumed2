@@ -19,16 +19,16 @@ coverage_libraries := "*/blas/*" "*/lapack/*" "*/lepton/*" "*/asmjit/*" "*/xdrfi
 # GCC assigns several Fortran wrappers in Plumed.h the same start line but
 # different end lines. It can also report hits only on the inlined body.
 # Keep these diagnostics visible without rejecting the coverage report.
-coverage_flags := --ignore-errors inconsistent
+coverage_ignored_errors := inconsistent
 
 coverage:
 # capture only sources under src/, including vendored libraries
-	lcov $(coverage_flags) -c -d ../src/ --no-external --output-file coverage-full.info
+	lcov --rc ignore_errors=$(coverage_ignored_errors) -c -d ../src/ --no-external --output-file coverage-full.info
 # some vendored libraries may be absent from a particular coverage build
-	lcov $(coverage_flags) --ignore-errors unused -o coverage.info -r coverage-full.info $(coverage_libraries)
+	lcov --rc ignore_errors=$(coverage_ignored_errors),unused -o coverage.info -r coverage-full.info $(coverage_libraries)
 # generate coverage
-	genhtml $(coverage_flags) -o coverage -t "plumed test coverage" coverage.info
+	genhtml --rc ignore_errors=$(coverage_ignored_errors) -o coverage -t "plumed test coverage" coverage.info
 # keep only third-party libraries
-	lcov $(coverage_flags) --ignore-errors unused -o coverage-libs.info -e coverage-full.info $(coverage_libraries)
+	lcov --rc ignore_errors=$(coverage_ignored_errors),unused -o coverage-libs.info -e coverage-full.info $(coverage_libraries)
 # generate coverage
-	genhtml $(coverage_flags) -o coverage-libs -t "plumed test coverage (other modules)" coverage-libs.info
+	genhtml --rc ignore_errors=$(coverage_ignored_errors) -o coverage-libs -t "plumed test coverage (other modules)" coverage-libs.info
