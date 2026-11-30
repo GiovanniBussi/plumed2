@@ -190,7 +190,9 @@ jobs:
     - name: Install lcov
       if: contains( matrix.variant, '-coverage-' )
       run: |
-        .ci/install.lcov v1.16
+        sudo apt-get install -y libcapture-tiny-perl libdatetime-perl libdevel-stacktrace-perl libtimedate-perl
+        .ci/install.lcov v2.6
+        lcov --version
         echo "PLUMED_CONFIG=$PLUMED_CONFIG --disable-external-lapack --disable-external-blas --enable-gcov CXXFLAGS=-O" >> $GITHUB_ENV
         # make sure all tests are run
         echo "PLUMED_ALL_TESTS=yes" >> $GITHUB_ENV
@@ -419,14 +421,26 @@ jobs:
         # These native-linked fixtures exercise discovery, hard dependencies,
         # autoloading and feature inquiries through the instrumented loader.
         python3 extensions/tests/module_features.py --base "$HOME/opt"
-    - name: Coverage
+    - name: Generate coverage reports
+      # The nightly run publishes nothing: pushes to master already do.
+      if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
+      run: make -C developer-doc coverage
+    - name: Upload coverage reports
+      if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: coverage-reports
+        path: |
+          developer-doc/coverage/
+          developer-doc/coverage-libs/
+          developer-doc/coverage.info
+          developer-doc/coverage-libs.info
+        if-no-files-found: error
+    - name: Publish coverage reports
       env:
         GIT_TOKEN: ${{ secrets.GIT_TOKEN_PLUMEDBOT }}
-      # the nightly run publishes nothing: pushes to master already do
       if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
-      run: |
-         make -C developer-doc coverage
-         .ci/push coverage
+      run: .ci/push coverage
     # Replaces the deprecated codecov.io/bash uploader, disabled in 2024 because it was hanging.
     # Upload the lcov report built above (third-party libraries already removed, consistently
     # with .codecov.yml) instead of letting the action search for and re-process gcov files.
