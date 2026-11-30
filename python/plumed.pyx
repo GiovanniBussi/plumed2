@@ -85,6 +85,7 @@ cdef _decode_path(cplumed.plumed_error_filesystem_path path):
 
 cdef class Plumed:
      cdef cplumed.plumed c_plumed
+     cdef int api_version
      #cdef int initialized #not used
      def __cinit__(self):
          # this is guaranteed to be called once
@@ -123,6 +124,7 @@ cdef class Plumed:
                     raise RuntimeError("Error loading PLUMED kernel at path " + kernel)
          api=array.array('i',[0])
          self.cmd( "getApiVersion", api)
+         self.api_version=api[0]
          if(api[0]>=10):
            self.cmd("setNestedExceptions",1)
          self.cmd( "setRealPrecision", 8)
@@ -285,6 +287,10 @@ cdef class Plumed:
                raise ValueError("ndarrays must be aligned")
             if val.size == 0:
                raise ValueError("empty arrays are not supported by cmd")
+            # Kernels before 2.8 (API 9) ignore safe-pointer constness flags.
+            # Preserve rejection of readonly storage when writes cannot be checked.
+            if not val.flags.writeable and self.api_version < 9:
+               raise ValueError("read-only arrays require PLUMED 2.8 or newer")
             # See https://numpy.org/doc/stable/user/basics.types.html
             if( val.dtype==np.double):
                self.cmd_ndarray_double(ckey, val)
