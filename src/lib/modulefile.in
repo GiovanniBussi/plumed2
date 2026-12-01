@@ -50,13 +50,8 @@ if { [ string length $soext ]  != 0 } {
 
 family plumed_kernel
 setenv PLUMED_HPC_BUILD_ID $build_id
+setenv PLUMED_HPC_KERNEL_MODULE [module-info name]
 prepend-path MODULEPATH [file join $extension_modulefiles $build_id]
-
-# this is checking if PLUMED_KERNEL is already set
-if { [module-info mode load] && [ info exists ::env(PLUMED_KERNEL) ] } {
-    puts stderr "WARNING: PLUMED_KERNEL variable was already set, you are now overriding it"
-    puts stderr " (typically means that you are loading two plumed modules, both defining dynamic libraries)"
-}
 
 # if we use a relative soname (as it is common in Linux) then the (DY)LD_LIBRARY_PATH should be set.
 if { $use_absolute_soname != "yes" } {

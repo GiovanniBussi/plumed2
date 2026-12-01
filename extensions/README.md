@@ -128,7 +128,8 @@ setting `PLUMED_MODULEFILE_DEPENDENCIES=/path/to/site-modules.json` for
 
 `module avail` then shows matching extensions after loading the kernel.
 `module load plumed-ext-gpu_cuda_hip` loads its site and PLUMED dependencies
-and exposes its registration and headers. Inside PLUMED, use
+and exposes its registration and headers. The modulefile selects its exact
+library if more than one variant is installed. Inside PLUMED, use
 `LOAD MODULE=gpu_cuda_hip` to activate it.
 
 Load a separately installed module explicitly before using its actions:

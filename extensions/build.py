@@ -1022,15 +1022,20 @@ for name in order:
             destination.parent.mkdir(parents=True, exist_ok=True)
             text = header.read_text()
 
-            # Match ordinary installed headers: module-qualified includes are
-            # relative to this header, independent of the caller's include path.
+            # Keep includes relative to the installed header. With a chosen
+            # base, kernel and already-installed extension headers live there.
             def installed_include(
                 match, include_root=include_root, destination=destination
             ):
                 module, rest = match.groups()
-                if module not in modules:
+                if module not in modules and module != "config":
                     return match[0]
-                target = os.path.relpath(include_root / module, destination.parent)
+                location = include_root
+                if not native and (
+                    module == "config" or module in builtin or module in installed
+                ):
+                    location = base_headers
+                target = os.path.relpath(location / module, destination.parent)
                 return '#include "' + target + "/" + rest
 
             text = re.sub(
@@ -1073,9 +1078,8 @@ for name in order:
                 modulefile(
                     name,
                     build_id,
-                    args.libdir if native else install_libdir,
+                    (args.libdir if native else install_libdir) / library.name,
                     args.includedir if native else install_headers.parent,
-                    soext,
                     [
                         *hpc_dependencies.get(name, []),
                         *(

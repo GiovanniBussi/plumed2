@@ -30,9 +30,10 @@ def tcl_word(value):
     return '"' + str(value).translate(str.maketrans(quote)) + '"'
 
 
-def modulefile(name, build_id, libdir, includedir, soext, dependencies):
+def modulefile(name, build_id, library, includedir, dependencies):
     family = "plumed_ext_" + name.replace("-", "_")
-    library_path = "DYLD_LIBRARY_PATH" if soext == "dylib" else "LD_LIBRARY_PATH"
+    libdir = library.parent
+    library_path = "DYLD_LIBRARY_PATH" if library.suffix == ".dylib" else "LD_LIBRARY_PATH"
     description = tcl_word(f"PLUMED extension {name} for kernel {build_id}")
     incompatible = tcl_word(f"Load the PLUMED kernel with build ID {build_id} first")
     load_dependencies = "".join(
@@ -45,9 +46,13 @@ def modulefile(name, build_id, libdir, includedir, soext, dependencies):
         f"    $env(PLUMED_HPC_BUILD_ID) ne {tcl_word(build_id)})}} {{\n"
         f"    error {incompatible}\n"
         "}\n"
+        "if {[info exists env(PLUMED_HPC_KERNEL_MODULE)]} {\n"
+        "    prereq $env(PLUMED_HPC_KERNEL_MODULE)\n"
+        "}\n"
         f"family {family}\n"
         + load_dependencies
         + f"prepend-path PLUMED_PLUGIN_PATH {tcl_word(libdir / 'plumed/plugins')}\n"
+        f'append-path --delim ";" PLUMED_MODULE_OVERRIDE {tcl_word(f"{name}={library}")}\n'
         f"prepend-path CPATH {tcl_word(includedir)}\n"
         f"prepend-path INCLUDE {tcl_word(includedir)}\n"
         f"prepend-path LIBRARY_PATH {tcl_word(libdir)}\n"
