@@ -70,5 +70,16 @@ jobs:
               timeout 90 "$RUNNER_TEMP/probe" "$kernel" "$extension" "$module" "$mode"
               LD_PRELOAD="$deps/lib/libtorch_cpu.so" timeout 90 "$RUNNER_TEMP/probe" "$kernel" "$extension" "$module" "$mode"
             done
+            echo "LOADER TRACE module=$module cold"
+            LD_DEBUG=files "$RUNNER_TEMP/probe" "$kernel" "$extension" "$module" load 2>&1 |
+              grep -E 'relocation dependency|NODELETE|RESIDENCY' |
+              grep -E 'torch|plumed'
+            if [[ "$module" == metatomic ]]; then
+              echo "LOADER TRACE module=metatomic both native libraries preloaded"
+              LD_DEBUG=files LD_PRELOAD="$deps/lib/libtorch_cpu.so:$deps/lib/libmetatomic_torch.so" \
+                "$RUNNER_TEMP/probe" "$kernel" "$extension" "$module" action 2>&1 |
+                grep -E 'relocation dependency|NODELETE|RESIDENCY' |
+                grep -E 'torch|plumed|metatomic'
+            fi
           )
         done
