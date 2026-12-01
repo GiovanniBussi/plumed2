@@ -31,25 +31,5 @@ jobs:
           make -j 4 install
           cc -shared -fPIC -D__PLUMED_HAS_DLOPEN=1 src/wrapper/Plumed.c .ci/pycv-unload-trace.c -ldl -o .ci/wrapper.so
           export PLUMED_LOAD_NODEEPBIND=yes
-          set +e
-          timeout -s USR2 -k 5 12 python -u .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons" load
-          printf 'Minimal kernel process status: %s\n' "$?"
-          set -e
-      - name: Compare ordinary pycv with colvar built into the kernel
-        run: |
-          ./configure CXXFLAGS='-O2 -fno-gnu-unique' --disable-dependency-tracking --disable-doc --disable-python \
-            --disable-static-archive --disable-libsearch --disable-mpi --disable-openmp \
-            --enable-modules=none:+setup:+cltools:+refdist:+colvar --prefix="$RUNNER_TEMP/base-usual"
-          make -j 4
-          make install
-          PYTHON_BIN="$(command -v python)" ./configure --with-extension-base="$RUNNER_TEMP/base-usual" \
-            --enable-extension-modules=pycv --prefix="$RUNNER_TEMP/addons-usual"
-          make -j 4 install
-          export PLUMED_LOAD_NODEEPBIND=yes
-          set +e
-          timeout -s USR2 -k 5 20 python -u -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base-usual" "$RUNNER_TEMP/addons-usual"
-          printf 'Usual base, release pin process status: %s\n' "$?"
-          for exercise in load action; do
-            PLUMED_TEST_NO_PYCV_PIN=1 timeout -s USR2 -k 5 20 python -u -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base-usual" "$RUNNER_TEMP/addons-usual" "$exercise"
-            printf 'Usual base, without pin (%s), process status: %s\n' "$exercise" "$?"
-          done
+          timeout -s USR2 -k 5 35 python -u -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons"
+          CXX=g++ python extensions/tests/lifetime.py --base "$RUNNER_TEMP/base"
