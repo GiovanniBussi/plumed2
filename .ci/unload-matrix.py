@@ -88,18 +88,26 @@ def run_matrix(args):
                             errors="replace",
                             timeout=45,
                         )
-                        out, err, status = result.stdout, result.stderr, result.returncode
+                        out, err, status = (
+                            result.stdout,
+                            result.stderr,
+                            result.returncode,
+                        )
                     except subprocess.TimeoutExpired as timeout:
                         out = (timeout.stdout or b"").decode(errors="replace")
                         err = (timeout.stderr or b"").decode(errors="replace")
                         status = 124
-                    (artifacts / f"{key}.log").write_text(out + "\n--- stderr ---\n" + err)
+                    (artifacts / f"{key}.log").write_text(
+                        out + "\n--- stderr ---\n" + err
+                    )
                     events = re.findall(
                         r"^(?:RESIDENCY |CALL_SURVIVOR |SURVIVOR_OK |FINALIZE_PYTHON|PROBE_RETURN).*$",
                         out,
                         re.MULTILINE,
                     )
-                    print(f"RESULT {key} exit={status} {' | '.join(events)}", flush=True)
+                    print(
+                        f"RESULT {key} exit={status} {' | '.join(events)}", flush=True
+                    )
                     if status:
                         relevant = [
                             line
@@ -112,7 +120,9 @@ def run_matrix(args):
                         ]
                         print("\n".join(relevant[-10:]), flush=True)
                     if args.module != "pycv":
-                        failures += bool(status) or out.count("stage=after_kernel_close") != 2
+                        failures += (
+                            bool(status) or out.count("stage=after_kernel_close") != 2
+                        )
                     else:
                         # Unpinned action cases may crash. A missing baseline or LOAD
                         # marker indicates a broken fixture, regardless of the pin.

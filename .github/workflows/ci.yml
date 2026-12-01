@@ -1,99 +1,37 @@
-name: GPU kernel-side preload diagnostics
+name: PYCV kernel-side preload diagnostics
 on:
   push:
     branches:
-      - agents/issue-1655/ci-gpu-kernel-preload
+      - agents/issue-1655/ci-pycv-kernel-preload
 permissions:
   contents: read
 jobs:
   lifetime:
-    name: ${{ matrix.toolchain }} ${{ matrix.version }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    name: PYCV ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {toolchain: cuda, version: '12.9'}
-          - {toolchain: cuda, version: '13.0'}
-          - {toolchain: hip, version: '6.2.4'}
-          - {toolchain: hip, version: '7.2.4'}
-          - {toolchain: openacc, version: '26.9'}
+        os: [ubuntu-24.04, macos-15]
     env:
       PLUMED_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
       CPU_COUNT: '4'
     steps:
       - uses: actions/checkout@v6
-      - name: Build the instrumented CPU kernel
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Build the instrumented CPU kernel and three host styles
         env:
-          TOOLCHAIN: ${{ matrix.toolchain }}
-        run: |
-          if [[ $TOOLCHAIN == openacc ]]; then
-            export BASE_EXTRA=:+function:+gridtools:+isdb:+matrixtools:+secondarystructure:+symfunc
-          fi
-          bash .ci/build-unload-base.sh
-      - name: Install CUDA toolkit
-        if: matrix.toolchain == 'cuda'
-        env:
-          CUDA_VERSION: ${{ matrix.version }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/mamba"
-          curl -fsSL --retry 5 --retry-all-errors \
-            https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.0.5-0.tar.bz2 \
-            | tar -xj -C "$RUNNER_TEMP/mamba" bin/micromamba
-          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba/cache"
-          cuda="$RUNNER_TEMP/cuda"
-          for attempt in 1 2 3; do
-            if "$RUNNER_TEMP/mamba/bin/micromamba" create -y -q -p "$cuda" -c conda-forge \
-              "cuda-version=$CUDA_VERSION" cuda-nvcc-impl cuda-cudart-dev cuda-cccl; then
-              break
-            fi
-            test "$attempt" != 3
-            rm -rf "$cuda"
-            sleep 10
-          done
-          "$cuda/bin/nvcc" --version
-          echo "$cuda/bin" >> "$GITHUB_PATH"
-          echo "CUDA_ROOT=$cuda" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$cuda/lib:$cuda/targets/x86_64-linux/lib" >> "$GITHUB_ENV"
-      - name: Install ROCm toolkit
-        if: matrix.toolchain == 'hip'
-        env:
-          ROCM_VERSION: ${{ matrix.version }}
-        run: |
-          sudo mkdir --parents --mode=0755 /etc/apt/keyrings
-          curl -fsSL --retry 5 https://repo.radeon.com/rocm/rocm.gpg.key \
-            | gpg --dearmor | sudo tee /etc/apt/keyrings/rocm.gpg > /dev/null
-          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/$ROCM_VERSION noble main" \
-            | sudo tee /etc/apt/sources.list.d/rocm.list
-          printf 'Package: *\nPin: release o=repo.radeon.com\nPin-Priority: 600\n' | sudo tee /etc/apt/preferences.d/rocm-pin-600
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends rocm-hip-runtime-dev rocthrust-dev rocprim-dev hipcub-dev
-          /opt/rocm/bin/hipcc --version
-          echo "/opt/rocm/bin" >> "$GITHUB_PATH"
-          echo "LD_LIBRARY_PATH=/opt/rocm/lib" >> "$GITHUB_ENV"
-      - name: Install NVIDIA HPC SDK
-        if: matrix.toolchain == 'openacc'
-        env:
-          NVVER: ${{ matrix.version }}
-        run: |
-          curl -fsSL --retry 5 https://developer.download.nvidia.com/hpc-sdk/ubuntu/DEB-GPG-KEY-NVIDIA-HPC-SDK \
-            | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-hpcsdk-archive-keyring.gpg
-          echo 'deb [signed-by=/usr/share/keyrings/nvidia-hpcsdk-archive-keyring.gpg] https://developer.download.nvidia.com/hpc-sdk/ubuntu/amd64 /' \
-            | sudo tee /etc/apt/sources.list.d/nvhpc.list
-          sudo apt-get update -q
-          sudo apt-get install -y "nvhpc-${NVVER//./-}"
-          sdk="/opt/nvidia/hpc_sdk/Linux_x86_64/$NVVER"
-          "$sdk/compilers/bin/nvc++" --version
-          echo "NVCXX=$sdk/compilers/bin/nvc++" >> "$GITHUB_ENV"
-          echo "$sdk/cuda/bin" >> "$GITHUB_PATH"
-      - name: Relink extensions and measure repeated loads
-        env:
-          TOOLCHAIN: ${{ matrix.toolchain }}
-        run: bash .ci/gpu-unload-matrix.sh "$TOOLCHAIN"
+          BUILD_PYTHON_PROBES: '1'
+          BASE_EXTRA: ':+function'
+        run: bash .ci/build-unload-base.sh
+      - name: Measure PYCV LOAD, action construction and surviving bindings
+        run: bash .ci/pycv-unload-matrix.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: traces-${{ matrix.toolchain }}-${{ matrix.version }}
+          name: traces-${{ matrix.os }}
           path: ${{ runner.temp }}/traces
