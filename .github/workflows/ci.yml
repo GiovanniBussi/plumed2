@@ -33,3 +33,9 @@ jobs:
   windows:
     uses: ./.github/workflows/windows.yml
     secrets: inherit
+  conda:
+    uses: ./.github/workflows/condaWF.yml
+    with:
+      full_matrix: false
+      test_openacc: true
+    secrets: inherit
