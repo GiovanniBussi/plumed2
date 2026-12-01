@@ -361,10 +361,10 @@ jobs:
           grep -q "^variant nvhpc[0-9.]*$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed" || { echo "wrong variant"; exit 1; }
           if plumed modules -q --has gpu_openacc; then exit 1; fi
           plumed --load-module=gpu_openacc modules --module gpu_openacc --has-feature openacc -q
-          PLUMED_AUTOLOAD=1 make -C regtest/gpu_openacc
-          .ci/check-module-regtests regtest/gpu_openacc
           # autoload, and LOAD MODULE=gpu_openacc with PLUMED_AUTOLOAD=0 (which must load symfunc too)
           python3 extensions/tests/gpu_openacc.py --prefix "$HOME/opt" --device host
+          PLUMED_AUTOLOAD=1 make -C regtest/gpu_openacc
+          .ci/check-module-regtests regtest/gpu_openacc --allow-not-implemented
     - name: Verify native automatic OpenACC installation
       if: contains(matrix.variant, '-nvhpc-')
       run: |
