@@ -161,16 +161,20 @@ The `type:` field in each module's `module.yml` says when it is compiled:
 * `always` covers the basic infrastructure, such as `core` and `tools`.
 * `default-on` modules are selected unless explicitly disabled.
 * `default-auto` modules are selected when their declared requirements are usable.
-* `default-off` modules are considered when requested or under `all`.
+* `default-off` modules are considered under `all`, when explicitly requested,
+  or when required by another selected module.
+
+The current source tree has no `default-off` modules, so plain
+`./configure` selects the same modules as `./configure --enable-modules=all`.
 
 The same YAML file declares native module dependencies in `use:`, required
 library features in `requires:`, and separate build placement in `placement:`.
 See the [declaration reference](conda/module-options.md).
 
-    ./configure --enable-modules=+drr          # require DRR
-    ./configure --enable-modules=-isdb         # omit ISDB
+    ./configure --enable-modules=+pycv         # keep defaults and require pycv
+    ./configure --enable-modules=-kenref       # keep other defaults and omit KEnRef
     ./configure --enable-modules=all           # consider every module
-    ./configure --enable-modules=none:+bias    # only infrastructure and bias
+    ./configure --enable-modules=none:+pycv    # always-enabled modules, pycv and its dependencies
     ./configure --with-module-placement=fourier=kernel
 
 A plain source build and the Conda packages use the same default split.

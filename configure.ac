@@ -324,7 +324,9 @@ plumed_module_disable() {
 }
 
 AC_ARG_ENABLE([modules],
-  AS_HELP_STRING([--enable-modules], [all/none/reset or : separated list such as +crystallization:-ves default: reset; missing dependencies are enabled with warnings, explicit exclusions are errors]),
+  AS_HELP_STRING([--enable-modules], [choose modules with a colon-separated expression (default: reset).
+    +NAME requires a module alongside the current selection. -NAME excludes it.
+    all also considers default-off modules. none starts with always-enabled modules, as in none:+bias.]),
   [
    if test "${enableval}" = yes ; then
      enableval=reset
@@ -1899,8 +1901,8 @@ AC_SUBST(CUDA_FLAGS)
 AC_SUBST(KERNEL_LDFLAGS)
 
 # Optional probes prepend their library flags. Drop those contributions when
-# their consumers live entirely in separate extensions. Builder probes retain
-# responsibility for each extension's own compile and link flags.
+# their consumers live entirely in separate extensions or were skipped.
+# Preserve an explicit feature switch when no module consumes the feature.
 kernel_requirements=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" requirements) ||
   AC_MSG_ERROR([cannot read final module requirements])
 module_feature_location() {
@@ -1914,12 +1916,13 @@ module_feature_location() {
     esac
   done
 }
-remove_extension_feature() {
+remove_non_kernel_feature() {
   feature_name=$[]1
   feature_libs=$[]2
   feature_locations=$(module_feature_location "$feature_name")
   case "$feature_locations" in
-    (*kernel*|"") return ;;
+    (*kernel*) return ;;
+    ("") test "${3-no}" != yes || return ;;
   esac
   # The compiler/linker for the extension probes this feature separately.
   feature_define="__PLUMED_HAS_${feature_name}"
@@ -1931,21 +1934,21 @@ remove_extension_feature() {
     esac
   fi
 }
-remove_extension_feature BOOST_SERIALIZATION "$boost_added_LIBS"
-remove_extension_feature FFTW "$fftw_added_LIBS"
-remove_extension_feature LIBMETATOMIC "$metatomic_added_LIBS"
+remove_non_kernel_feature BOOST_SERIALIZATION "$boost_added_LIBS" "${enable_boost_serialization-no}"
+remove_non_kernel_feature FFTW "$fftw_added_LIBS" "${enable_fftw-no}"
+remove_non_kernel_feature LIBMETATOMIC "$metatomic_added_LIBS" "${enable_libmetatomic-no}"
 # A kernel build of metatomic uses the Torch libraries even if other Torch
 # modules are routed separately.
 case "$(module_feature_location LIBMETATOMIC)" in
   (*kernel*) ;;
-  (*) remove_extension_feature LIBTORCH "$torch_added_LIBS" ;;
+  (*) remove_non_kernel_feature LIBTORCH "$torch_added_LIBS" "${enable_libtorch-no}" ;;
 esac
 # Retain Torch registration libraries when their modules are in the kernel.
 case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC)" in
   (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
 esac
-remove_extension_feature LIBITENSOR "$ITENSOR_LIBS"
-remove_extension_feature KENREF "$KENREF_LIBS"
+remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)
     # With --enable-rpath, include the directories configured by pkg-config.
@@ -1964,7 +1967,7 @@ esac
 
 case "$(module_feature_location PYTHON_EMBED)" in
   (*kernel*) LIBS="$LIBS $python_embed_libs" ;;
-  (*) remove_extension_feature PYTHON_EMBED ""
+  (*) remove_non_kernel_feature PYTHON_EMBED ""
       PYTHON_EMBED_CPPFLAGS= ;;
 esac
 

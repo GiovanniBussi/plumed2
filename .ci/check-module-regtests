@@ -18,8 +18,8 @@ for test in "$dir"/rt-*/; do
     echo "+ ERROR in $test: the test did not run"
     fail=1
   elif [[ "$allow_not_implemented" == --allow-not-implemented ]] &&
-       grep -Eiq '^plumed_modules="([^"]* )?notimplemented( [^"]*)?"' "$test/config" &&
        grep -Fxq "SKIP_ON_CI found!" "$report" &&
+       grep -Eiq '^plumed_modules="([^"]* )?notimplemented( [^"]*)?"' "$test/config" &&
        ! grep -Eq 'FAILURE|NOT_APPLICABLE|DEFERRED' "$report"; then
     echo "+ skipped unimplemented test $test"
     skipped=$((skipped+1))
