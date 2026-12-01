@@ -652,6 +652,8 @@ NVCXX
 EXTENSION_PYTHON
 PYTHON_EMBED_CPPFLAGS
 use_debug_glibcxx
+ITENSOR_LIBS
+HDF5_LIBS
 KENREF_INCLUDE
 KENREF_LIBS
 HAVE_KENREF
@@ -9986,6 +9988,7 @@ if test $libitensor = true && test "$enable_libhdf5" != no ; then
   libhdf5=true;
 fi
 
+feature_saved_LIBS="$LIBS"
 if test $libhdf5 = true ; then
   # distributions may install hdf5.h in a subdirectory (e.g. Debian/Ubuntu: /usr/include/hdf5/serial):
   # if it is not found as it is, the flags given by pkg-config are used
@@ -10135,6 +10138,11 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBHDF5" >&2;}
     fi
 
 fi
+HDF5_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  HDF5_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
 
 if test $libchemfiles = true ; then
 
@@ -10402,10 +10410,11 @@ $as_echo "$as_me: WARNING: cannot enable __PLUMED_HAS_LIBITENSOR" >&2;}
   CXXFLAGS="$save_CXXFLAGS"
 fi
 
-itensor_added_LIBS=
+ITENSOR_LIBS=
 if test "$LIBS" != "$feature_saved_LIBS"; then
-  itensor_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+  ITENSOR_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
+
 
 # in non-debug mode, add -DNDEBUG
 if test "$debug" = false ; then
@@ -10834,7 +10843,7 @@ rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
  ;;
 esac
-remove_extension_feature LIBITENSOR "$itensor_added_LIBS"
+remove_extension_feature LIBITENSOR "$ITENSOR_LIBS"
 remove_extension_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

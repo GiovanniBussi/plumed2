@@ -402,15 +402,17 @@ jobs:
         (
           cd "$RUNNER_TEMP/native-openacc"
           unset PLUMED_ROOT PLUMED_KERNEL PLUMED_PLUGIN_PATH
+          prefix="$RUNNER_TEMP/auto-openacc"
           ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python \
             --enable-modules=-gpu_cuda_hip:-gpu_voronoi \
-            --prefix="$RUNNER_TEMP/auto-openacc" ACCTARGET=gpu,host
+            --prefix="$prefix" ACCTARGET=gpu,host
           grep -Eq '^PLUMED_NATIVE_EXTENSIONS=.*gpu_openacc' Makefile.conf
           make -j 4
           make install
-          "$RUNNER_TEMP/auto-openacc/bin/plumed" config module symfunc
-          if "$RUNNER_TEMP/auto-openacc/bin/plumed" modules -q --has gpu_openacc; then exit 1; fi
-          python3 extensions/tests/gpu_openacc.py --prefix "$RUNNER_TEMP/auto-openacc" --device host
+          export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          "$prefix/bin/plumed" config module symfunc
+          if "$prefix/bin/plumed" modules -q --has gpu_openacc; then exit 1; fi
+          python3 extensions/tests/gpu_openacc.py --prefix "$prefix" --device host
         )
 
     - name: Diagnose the gpu_openacc module (only on failure)

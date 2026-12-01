@@ -44,8 +44,8 @@ int main(){metatomic_torch::version(); metatensor_torch::version(); mts_version(
         "libraries": ["hdf5_hl", "hdf5"],
     },
     "LIBITENSOR": {
-        "source": '#include <itensor/all.h>\nint main(){auto i=itensor::Index(2,"i"); auto t=itensor::ITensor(i); return 0;}',
-        "libraries": ["itensor", "openblas", "hdf5"],
+        "source": '#include <itensor/all.h>\nint main(){auto i=itensor::Index(2,"i"); auto j=itensor::Index(2,"j"); auto t=itensor::ITensor(i,j); return 0;}',
+        "libraries": ["itensor", "openblas", "hdf5_hl", "hdf5"],
         "flags": ["-fconcepts"],
     },
     "KENREF": {
@@ -92,7 +92,7 @@ class FeatureProbes:
         configured = self.resolved.get(feature)
         if configured:
             includes += configured[0]
-            native += configured[1]
+            native = list(configured[1])
         for packages in definition.get("pkg_config", []) if not configured else ():
             pkg_environment = dict(os.environ, PKG_CONFIG_ALLOW_SYSTEM_LIBS="1")
             try:

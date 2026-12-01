@@ -97,6 +97,10 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     run(program, "driver", "--noatoms", "--plumed", input_file, cwd=scratch)
 
     own_library = next(libdir.glob("libplumed-ext-refdist.*"))
+    if own_library.suffix == ".so" and shutil.which("readelf"):
+        dynamic = run("readelf", "-d", own_library, capture_output=True, text=True)
+        assert "$ORIGIN" in dynamic.stdout
+        assert "${exec_prefix}" not in dynamic.stdout
     assert (
         Path(
             run(

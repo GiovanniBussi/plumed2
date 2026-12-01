@@ -146,6 +146,7 @@ jobs:
             grep -E '^PLUMED_NATIVE_EXTENSIONS=' Makefile.conf | grep -qw "$module"
           done
           make -j 4 install
+          export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           if readelf -d "$prefix/lib/libplumedKernel.so" | grep -q libcudart; then exit 1; fi
           for module in gpu_cuda_hip gpu_voronoi; do
             if "$prefix/bin/plumed" modules -q --has "$module"; then exit 1; fi

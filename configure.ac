@@ -1494,6 +1494,7 @@ if test $libitensor = true && test "$enable_libhdf5" != no ; then
   libhdf5=true;
 fi
 
+feature_saved_LIBS="$LIBS"
 if test $libhdf5 = true ; then
   # distributions may install hdf5.h in a subdirectory (e.g. Debian/Ubuntu: /usr/include/hdf5/serial):
   # if it is not found as it is, the flags given by pkg-config are used
@@ -1520,6 +1521,11 @@ int main() { return 0; }
     }
   ], [__PLUMED_HAS_LIBHDF5], [ hdf5_hl hdf5 ], [true])
 fi
+HDF5_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  HDF5_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+AC_SUBST([HDF5_LIBS])
 
 if test $libchemfiles = true ; then
   PLUMED_CHECK_CXX_PACKAGE([libchemfiles],[
@@ -1555,10 +1561,11 @@ if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
   CXXFLAGS="$save_CXXFLAGS"
 fi
 
-itensor_added_LIBS=
+ITENSOR_LIBS=
 if test "$LIBS" != "$feature_saved_LIBS"; then
-  itensor_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+  ITENSOR_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
+AC_SUBST([ITENSOR_LIBS])
 
 # in non-debug mode, add -DNDEBUG
 if test "$debug" = false ; then
@@ -1937,7 +1944,7 @@ esac
 case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC)" in
   (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
 esac
-remove_extension_feature LIBITENSOR "$itensor_added_LIBS"
+remove_extension_feature LIBITENSOR "$ITENSOR_LIBS"
 remove_extension_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)
