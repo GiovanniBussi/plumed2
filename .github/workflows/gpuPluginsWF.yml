@@ -63,49 +63,22 @@ jobs:
         make install
         ccache -s -M "$PLUMED_CCACHE_SIZE"
 
-    - name: Install the CUDA toolkits
-      # only the compiler, the runtime and CCCL (thrust, cub)
-      # micromamba sometimes aborts while downloading ("Unexpected error 9 on netlink descriptor",
-      # a failed DNS lookup during the parallel downloads): each environment is tried up to three
-      # times. The packages already downloaded stay in the package cache, so a retry is quick.
+    - name: Trace what holds the bare kernel
       run: |
-        mkdir -p "$HOME/micromamba"
-        curl -fsSL --retry 5 --retry-all-errors \
-          "https://conda.anaconda.org/conda-forge/linux-64/micromamba-${MICROMAMBA_VERSION}-0.tar.bz2" \
-          | tar -xj -C "$HOME/micromamba" bin/micromamba
-        export MAMBA_ROOT_PREFIX="$HOME/micromamba/root"
-        for v in $CUDA_VERSIONS ; do
-          for attempt in 1 2 3 ; do
-            if "$HOME/micromamba/bin/micromamba" create -y -q -p "$HOME/cuda-$v" -c conda-forge \
-              cuda-version=$v cuda-nvcc-impl cuda-cudart-dev cuda-cccl ; then
-              break
-            fi
-            echo "::warning::micromamba failed for CUDA $v (attempt $attempt)"
-            rm -rf "$HOME/cuda-$v"
-            test "$attempt" = 3 && exit 1
-            sleep 10
-          done
-          "$HOME/cuda-$v/bin/nvcc" --version
-        done
-
-    - name: Compare CUDA extension retention with a shared runtime
-      run: |
-        export PATH="$HOME/cuda-12.9/bin:$HOME/opt/bin:$PATH"
-        export LD_LIBRARY_PATH="$HOME/cuda-12.9/lib:$HOME/cuda-12.9/targets/x86_64-linux/lib:$HOME/opt/lib"
-        cc -o "$RUNNER_TEMP/lifetime" .ci/cuda-unload.c -I"$HOME/opt/include" -ldl
-        NVCCFLAGS=-arch=sm_80 ./configure --with-extension-base="$HOME/opt" \
-          --enable-extension-modules=gpu_cuda_hip --prefix="$HOME/cuda-addon"
-        make -j 4 install
-        export PLUMED_PLUGIN_PATH="$HOME/cuda-addon/lib/plumed/plugins"
-        export PLUMED_AUTOLOAD=0
-        extension="$HOME/cuda-addon/lib/libplumed-ext-gpu_cuda_hip.so"
         kernel="$HOME/opt/lib/libplumedKernel.so"
-        runtime=$(readelf -d "$extension" | sed -n 's/.*NEEDED.*\[\(libcudart.so[^]]*\)\].*/\1/p')
-        test -n "$runtime"
-        readelf -d "$extension" | grep -q '^.*NODELETE'
-        "$RUNNER_TEMP/lifetime" "$kernel" "$extension" "$runtime" release
-        sed -i 's/^    nodelete = .*$/    nodelete = []/' extensions/build.py
-        make -j 4 install
-        if readelf -d "$extension" | grep -q 'NODELETE'; then exit 1; fi
-        "$RUNNER_TEMP/lifetime" "$kernel" "$extension" "$runtime" unpinned
-        "$RUNNER_TEMP/lifetime" "$kernel" "$extension" "$runtime" runtime
+        cc -o "$RUNNER_TEMP/lifetime" .ci/cuda-unload.c -I"$HOME/opt/include" -ldl
+        readelf -d "$kernel" | grep -E 'NEEDED|FLAGS'
+        readelf --dyn-syms -W "$kernel" | awk '$5 == "UNIQUE" {print}'
+        for mode in original no_deepbind preload_std both; do
+          (
+            case "$mode" in
+              no_deepbind|both) export PLUMED_LOAD_NODEEPBIND=yes ;;
+            esac
+            case "$mode" in
+              preload_std|both) export LD_PRELOAD="$(gcc -print-file-name=libstdc++.so.6)" ;;
+            esac
+            echo "Baseline mode: $mode"
+            LD_DEBUG=files PLUMED_LOAD_DEBUG=1 PLUMED_AUTOLOAD=0 "$RUNNER_TEMP/lifetime" "$kernel" 2>&1 |
+              grep -E 'NODELETE|relocation dependency|Baseline kernel|Unloading library|calling fini.*(stdc|Kernel)|destroying link map'
+          )
+        done

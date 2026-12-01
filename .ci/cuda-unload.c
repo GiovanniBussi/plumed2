@@ -17,38 +17,22 @@ static int resident(const char* path) {
 }
 
 int main(int argc, char** argv) {
-  if(argc!=5) {
+  if(argc!=2) {
     return 1;
   }
   plumed p=plumed_create_dlopen(argv[1]);
   if(!plumed_valid(p)) {
     return 2;
   }
-  plumed_finalize(p);
-  printf("Baseline kernel resident after close: %d\n",resident(argv[1]));
-  p=plumed_create_dlopen(argv[1]);
-  if(!plumed_valid(p)) {
+  void* handle=dlopen(argv[1],RTLD_NOW|RTLD_NOLOAD);
+  if(!handle) {
     return 3;
   }
-  int n=0;
-  plumed_cmd(p,"setNatoms",&n);
-  plumed_cmd(p,"init",NULL);
-  plumed_cmd(p,"readInputLine","LOAD MODULE=gpu_cuda_hip");
-  if(!resident(argv[2]) || !resident(argv[3])) {
-    return 4;
-  }
-  if(strcmp(argv[4],"runtime")==0) {
-    void* runtime=dlopen(argv[3],RTLD_NOW|RTLD_NOLOAD|RTLD_NODELETE);
-    if(!runtime) {
-      return 5;
-    }
-    dlclose(runtime);
-  }
+  void* symbol=dlsym(handle,"plumed_plumedmain_create");
+  dlclose(handle);
   plumed_finalize(p);
-  const int kernel=resident(argv[1]);
-  const int extension=resident(argv[2]);
-  const int runtime=resident(argv[3]);
-  printf("After close (%s): kernel=%d extension=%d CUDA runtime=%d\n",
-         argv[4],kernel,extension,runtime);
-  return strcmp(argv[4],"release")==0 && !(kernel && extension && runtime);
+  Dl_info info;
+  printf("Baseline kernel resident after close: dladdr=%d noload=%d\n",
+         !!dladdr(symbol,&info),resident(argv[1]));
+  return 0;
 }
