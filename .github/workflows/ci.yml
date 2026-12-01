@@ -1,8 +1,8 @@
-name: Linux explicit LibTorch preload
+name: Linux kernel-side LibTorch preload
 on:
   push:
     branches:
-      - agents/issue-1655/ci-linux-torch-explicit-preload
+      - agents/issue-1655/ci-linux-torch-kernel-preload
 jobs:
   lifetime:
     runs-on: ubuntu-24.04
@@ -39,6 +39,7 @@ jobs:
         deps="$RUNNER_TEMP/deps"
         base="$RUNNER_TEMP/base"
         export LD_LIBRARY_PATH="$deps/lib"
+        cp .ci/kernel-preload-probe.cpp src/core/KernelPreloadProbe.cpp
         ./configure --enable-cxx=20 CXXFLAGS='-O2 -fno-gnu-unique' \
           CPPFLAGS="-I$deps/include -I$deps/include/torch/csrc/api/include" LDFLAGS="-L$deps/lib -Wl,-rpath,$deps/lib" \
           --disable-dependency-tracking --disable-doc --disable-python \
@@ -54,7 +55,11 @@ jobs:
         export LD_LIBRARY_PATH="$deps/lib"
         export PLUMED_PLUGIN_PATH="$addons/lib/plumed/plugins"
         export PLUMED_LOAD_NODEEPBIND=yes
-        g++ -std=c++17 -I"$base/include" .ci/torch-unload.cpp -ldl -o "$RUNNER_TEMP/probe"
+        g++ -std=c++17 -I"$base/include" .ci/torch-unload.cpp -ldl -o "$RUNNER_TEMP/probe-runtime"
+        g++ -std=c++17 -DTEST_LINKED_KERNEL -I"$base/include" .ci/torch-unload.cpp \
+          "$base/lib/libplumedKernel.so" -Wl,-rpath,"$base/lib" -ldl -o "$RUNNER_TEMP/probe-linked"
+        if readelf -d "$RUNNER_TEMP/probe-runtime" | grep NEEDED | grep -q libplumedKernel; then exit 1; fi
+        readelf -d "$RUNNER_TEMP/probe-linked" | grep NEEDED | grep libplumedKernel
         for entry in pytorch/rt-pytorch_model_2d isdb-pytorch/rt-emmivox-fixed metatomic/rt-basic; do
           module=${entry%/*}
           "$base/bin/plumed" "--load-module=$module" modules --module "$module" --has-feature libtorch -q
@@ -64,36 +69,40 @@ jobs:
           if [[ "$module" == metatomic ]]; then cp "$RUNNER_TEMP"/metatomic-models/*.pt "$fixture/"; fi
         done
         failed=0
-        for module in pytorch isdb-pytorch metatomic; do
-          cd "$RUNNER_TEMP/$module"
-          kernel="$base/lib/libplumedKernel.so"
-          extension="$addons/lib/libplumed-ext-$module.so"
-          selections=(torch)
-          if [[ "$module" == metatomic ]]; then selections+=(metatomic both); fi
-          run_case() {
-            local mode=$1 scope=$2 selection=$3 environment_preload=$4 status=0
-            echo "CASE module=$module mode=$mode scope=$scope dependencies=$selection"
-            if [[ -n "$environment_preload" ]]; then
-              timeout 90 env LD_PRELOAD="$environment_preload" "$RUNNER_TEMP/probe" \
-                "$kernel" "$extension" "$module" "$mode" "$scope" "$selection" || status=$?
-            else
-              timeout 90 env -u LD_PRELOAD "$RUNNER_TEMP/probe" \
-                "$kernel" "$extension" "$module" "$mode" "$scope" "$selection" || status=$?
-            fi
-            echo "CASE_EXIT module=$module mode=$mode scope=$scope dependencies=$selection status=$status"
-            if [[ "$status" != 0 ]]; then failed=1; fi
-          }
-          for mode in load action; do
-            run_case "$mode" cold none ""
-            for selection in "${selections[@]}"; do
-              case "$selection" in
-                torch) preload="$deps/lib/libtorch_cpu.so" ;;
-                metatomic) preload="$deps/lib/libmetatomic_torch.so" ;;
-                both) preload="$deps/lib/libtorch_cpu.so:$deps/lib/libmetatomic_torch.so" ;;
-              esac
-              run_case "$mode" env "$selection" "$preload"
-              run_case "$mode" local "$selection" ""
-              run_case "$mode" global "$selection" ""
+        for kernel_mode in local global linked; do
+          probe="$RUNNER_TEMP/probe-runtime"
+          if [[ "$kernel_mode" == linked ]]; then probe="$RUNNER_TEMP/probe-linked"; fi
+          for module in pytorch isdb-pytorch metatomic; do
+            cd "$RUNNER_TEMP/$module"
+            kernel="$base/lib/libplumedKernel.so"
+            extension="$addons/lib/libplumed-ext-$module.so"
+            selections=(torch)
+            if [[ "$module" == metatomic ]]; then selections+=(metatomic both); fi
+            run_case() {
+              local mode=$1 scope=$2 selection=$3 environment_preload=$4 status=0
+              echo "CASE kernel_mode=$kernel_mode module=$module mode=$mode scope=$scope dependencies=$selection"
+              if [[ -n "$environment_preload" ]]; then
+                timeout 90 env LD_PRELOAD="$environment_preload" PLUMED_CI_DEPENDENCY_SCOPE="$scope" "$probe" \
+                  "$kernel" "$extension" "$module" "$mode" "$scope" "$selection" "$kernel_mode" || status=$?
+              else
+                timeout 90 env -u LD_PRELOAD PLUMED_CI_DEPENDENCY_SCOPE="$scope" "$probe" \
+                  "$kernel" "$extension" "$module" "$mode" "$scope" "$selection" "$kernel_mode" || status=$?
+              fi
+              echo "CASE_EXIT kernel_mode=$kernel_mode module=$module mode=$mode scope=$scope dependencies=$selection status=$status"
+              if [[ "$status" != 0 ]]; then failed=1; fi
+            }
+            for mode in load action; do
+              run_case "$mode" cold none ""
+              for selection in "${selections[@]}"; do
+                case "$selection" in
+                  torch) preload="$deps/lib/libtorch_cpu.so" ;;
+                  metatomic) preload="$deps/lib/libmetatomic_torch.so" ;;
+                  both) preload="$deps/lib/libtorch_cpu.so:$deps/lib/libmetatomic_torch.so" ;;
+                esac
+                run_case "$mode" env "$selection" "$preload"
+                run_case "$mode" local "$selection" ""
+                run_case "$mode" global "$selection" ""
+              done
             done
           done
         done
