@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - agents/issue-1655/ci-pycv-mac-intel-preload
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

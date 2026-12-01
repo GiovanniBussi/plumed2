@@ -11,23 +11,23 @@ make -j 4 install
 base="$RUNNER_TEMP/base"
 if [[ $(uname) == Linux ]]; then
   ext=so
-  ld=(-ldl)
+  ld=-ldl
   shared=(-shared -fPIC)
 else
   ext=dylib
-  ld=()
+  ld=
   shared=(-dynamiclib -fPIC)
 fi
 kernel="$base/lib/libplumedKernel.$ext"
 source=.ci/native-unload-probe.cpp
-c++ -std=c++17 -I"$base/include" "$source" "${ld[@]}" -o "$RUNNER_TEMP/probe-runtime"
+c++ -std=c++17 -I"$base/include" "$source" ${ld:+"$ld"} -o "$RUNNER_TEMP/probe-runtime"
 c++ -std=c++17 -DTEST_LINKED_KERNEL -I"$base/include" "$source" \
-  "$kernel" "-Wl,-rpath,$base/lib" "${ld[@]}" -o "$RUNNER_TEMP/probe-linked"
+  "$kernel" "-Wl,-rpath,$base/lib" ${ld:+"$ld"} -o "$RUNNER_TEMP/probe-linked"
 if [[ ${BUILD_PYTHON_PROBES:-0} == 1 ]]; then
   c++ -std=c++17 -DTEST_PROBE_DSO -I"$base/include" "${shared[@]}" "$source" \
-    "${ld[@]}" -o "$RUNNER_TEMP/probe-runtime.$ext"
+    ${ld:+"$ld"} -o "$RUNNER_TEMP/probe-runtime.$ext"
   c++ -std=c++17 -DTEST_PROBE_DSO -DTEST_LINKED_KERNEL -I"$base/include" "${shared[@]}" "$source" \
-    "$kernel" "-Wl,-rpath,$base/lib" "${ld[@]}" -o "$RUNNER_TEMP/probe-linked.$ext"
+    "$kernel" "-Wl,-rpath,$base/lib" ${ld:+"$ld"} -o "$RUNNER_TEMP/probe-linked.$ext"
 fi
 if [[ $(uname) == Linux ]]; then
   if readelf -d "$RUNNER_TEMP/probe-runtime" | grep 'NEEDED.*libplumedKernel'; then exit 1; fi
