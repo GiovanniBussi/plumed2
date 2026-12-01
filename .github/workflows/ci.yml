@@ -21,9 +21,19 @@ jobs:
           | tar -xj -C "$RUNNER_TEMP/mamba" bin/micromamba
         export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba/cache"
         "$RUNNER_TEMP/mamba/bin/micromamba" create -y -p "$RUNNER_TEMP/deps" -c conda-forge \
-          'libtorch=2.14.*=cpu_generic*' 'pytorch=2.14.*=cpu_generic*' \
-          'libmetatomic-torch>=0.1.12,<0.2' metatomic-torch python=3.12
+          'libtorch=2.14.*=cpu_generic*' 'libmetatomic-torch>=0.1.12,<0.2'
         "$RUNNER_TEMP/mamba/bin/micromamba" list -p "$RUNNER_TEMP/deps" | grep -E 'torch|metatomic'
+    - name: Prepare the metatomic TorchScript fixture in a separate Python environment
+      run: |
+        python3 -m venv "$RUNNER_TEMP/model-python"
+        model_python="$RUNNER_TEMP/model-python/bin/python"
+        "$model_python" -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0+cpu'
+        metatomic_version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$RUNNER_TEMP"/deps/conda-meta/libmetatomic-torch-*.json)
+        "$model_python" -m pip install "metatomic-torch==$metatomic_version"
+        mkdir "$RUNNER_TEMP/metatomic-models"
+        cp regtest/metatomic/rt-basic/cv.py "$RUNNER_TEMP/metatomic-models/"
+        cd "$RUNNER_TEMP/metatomic-models"
+        "$model_python" cv.py
     - name: Install a CPU kernel and three separate Torch modules
       run: |
         deps="$RUNNER_TEMP/deps"
@@ -55,7 +65,7 @@ jobs:
           cp -L regtest/"$entry"/* "$fixture/"
           (
             cd "$fixture"
-            if [[ "$module" == metatomic ]]; then "$deps/bin/python" cv.py; fi
+            if [[ "$module" == metatomic ]]; then cp "$RUNNER_TEMP"/metatomic-models/*.pt .; fi
             kernel="$base/lib/libplumedKernel.so"
             extension="$addons/lib/libplumed-ext-$module.so"
             for mode in load action; do
