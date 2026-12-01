@@ -42,7 +42,7 @@ jobs:
         ./configure --enable-cxx=20 CXXFLAGS='-O2 -fno-gnu-unique' \
           CPPFLAGS="-I$deps/include -I$deps/include/torch/csrc/api/include" LDFLAGS="-L$deps/lib -Wl,-rpath,$deps/lib" \
           --disable-dependency-tracking --disable-doc --disable-python \
-          --disable-static-archive --disable-libsearch --disable-mpi --disable-openmp \
+          --disable-static-archive --disable-mpi --disable-openmp \
           --enable-modules=none:+setup:+cltools:+colvar:+function:+generic:+bias:+pytorch:+isdb-pytorch:+metatomic --prefix="$base"
         make -j 4 install
         if readelf -d "$base/lib/libplumedKernel.so" | grep 'NEEDED' | grep -E 'torch|metatomic'; then exit 1; fi
