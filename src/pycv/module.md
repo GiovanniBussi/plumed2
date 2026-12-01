@@ -87,14 +87,16 @@ make install
 installed next to PLUMED), or with `LOAD MODULE=pycv` when autoloading is
 disabled (`PLUMED_AUTOLOAD=0`). `plumed modules --has pycv` checks that it is available.
 
-When only one Python version is needed (e.g. on a cluster), pycv can instead be
-compiled into the kernel, requesting it by name:
+An ordinary source build includes pycv in the kernel when Python support is enabled
+and configure finds a usable embedding toolchain. Select the interpreter with:
 ```sh
-./configure --enable-modules=+pycv PYTHON_BIN=python3.12
+./configure PYTHON_BIN=python3.12
 ```
 The kernel then links the shared libpython of that Python (`PYTHON_BIN`, by default
 `python3`, which must have `pybind11` >=3.0), and works only with that Python
-version; `--enable-modules=all` does not include pycv. When PLUMED runs within a
+version. Use `--disable-python` to disable Python support or
+`--enable-modules=-pycv` to omit just pycv. A named `+pycv` request makes missing
+embedding support a configuration error. When PLUMED runs within a
 Python program whose executable contains its own interpreter (as the Python of
 Debian, Ubuntu and conda), the kernel must be loaded without `RTLD_DEEPBIND`
 (`export PLUMED_LOAD_NODEEPBIND=yes`, otherwise pycv stops with an error):

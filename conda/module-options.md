@@ -51,17 +51,17 @@ can go into the kernel. `toolchain: python` declares C++ sources that embed a
 Python interpreter (pybind11): they are compiled with the headers of one Python
 and the library is linked to its `libpython`, so there is one build for each
 Python version, registered with the variant `python<version>` (for instance
-`python3.12`). It goes into the kernel only when enabled by name, with the Python
-of `PYTHON_BIN` (`--enable-modules=+pycv PYTHON_BIN=python3.12`: the kernel then
-links libpython); the packages and wheels never do, so they do not depend on Python.
+`python3.12`). Native configure can select pycv automatically when Python is
+enabled and `PYTHON_BIN` provides a usable embedding toolchain. Conda packages
+and wheels keep Python embedding out of the kernel.
 `toolchain` can also be `openacc`: every source is compiled
 and the library is linked by nvc++ (NVIDIA HPC SDK). Objects compiled by nvc++ use
 NVIDIA's OpenMP runtime, which must not be mixed with the one of the kernel, so such
 a module is always a separate library: `toolchain: openacc` requires
 `placement: extension`. `placement` is `any` (the default: into the kernel with
 `--enable-modules`, or as an extension against an installed base) or `extension`
-(only as an extension). `--enable-modules=all` enables neither modules with a
-toolchain other than `cxx` nor `placement: extension` modules; a CUDA module is
+(only as an extension). Native `--enable-modules=all` considers C++ and Python
+modules with kernel placement. A CUDA module is
 enabled only by name (`--enable-modules=+gpu_cuda_hip`), and only then does
 configure look for nvcc or hipcc (or check the Python, for toolchain python).
 A `placement: extension` module enabled by name is a configure error: it is built

@@ -324,10 +324,11 @@ AC_ARG_ENABLE([modules],
          case "$modules_mod:$modules_kind" in
            (none:default-on) plumed_module_disable "$modules_name" ;;
            (all:default-off|all:default-auto)
-             # Other toolchains and extension-only modules must be requested by name.
-             if test "$(src/maketools/module-header toolchain "$modules_file")" = cxx &&
-                test "$(src/maketools/module-header placement "$modules_file")" = any; then
-               plumed_module_enable "$modules_name"
+             # Python embedding uses the native compiler, unlike GPU toolchains.
+             if test "$(src/maketools/module-header placement "$modules_file")" = any; then
+               case "$(src/maketools/module-header toolchain "$modules_file")" in
+                 cxx|python) plumed_module_enable "$modules_name" ;;
+               esac
              fi ;;
          esac
        done ;;
@@ -1082,20 +1083,18 @@ AC_SUBST(PYTHON_BIN)
 # set if PYTHON_BIN has build in its environment
 AC_SUBST(PYTHON_BUILD_FOUND)
 
-# the Python requested for the modules with toolchain python (it can be cleared below)
-python_embed_bin="$PYTHON_BIN"
-
 # if PYTHON_BIN is defined, it is expected to be the full path to python
 # Otherwise, search from a list of names (only when the python interface is
 # enabled, so that --disable-python does not look for python at all):
 if test "$python" = true && test -z "$PYTHON_BIN" ; then
     AC_CHECK_PROGS([PYTHON_BIN],[python3])
 fi
-if test -n "$PYTHON_BIN" ; then
-    AC_MSG_NOTICE([Python executable is $PYTHON_BIN])
-  if test $python = true  ; then
-    AC_MSG_CHECKING([python wrapper: support for required python modules (python3, setuptools, build)])
-    testimport="
+# Save the interpreter before the wrapper's separate dependencies are checked.
+python_embed_bin="$PYTHON_BIN"
+if test "$python" = true && test -n "$PYTHON_BIN" ; then
+  AC_MSG_NOTICE([Python executable is $PYTHON_BIN])
+  AC_MSG_CHECKING([python wrapper: support for required python modules (python3, setuptools, build)])
+  testimport="
 from setuptools import setup
 from setuptools import Extension
 import build
@@ -1103,16 +1102,13 @@ import sys
 if sys.version_info < (3,):
     raise ImportError('PLUMED>= 2.6 only supports Python 3')
 "
-    if echo "$testimport" | "$PYTHON_BIN" 1>/dev/null 2>/dev/null;  then
-       AC_MSG_RESULT([yes])
-       AC_DEFINE([__PLUMED_HAS_PYTHON])
-       PYTHON_BUILD_FOUND=yes
-    else
-       AC_MSG_RESULT([no])
-       AC_MSG_WARN([cannot enable python interface])
-    fi
+  if echo "$testimport" | "$PYTHON_BIN" 1>/dev/null 2>/dev/null;  then
+     AC_MSG_RESULT([yes])
+     AC_DEFINE([__PLUMED_HAS_PYTHON])
+     PYTHON_BUILD_FOUND=yes
   else
-    AC_MSG_WARN([cannot enable python interface])
+     AC_MSG_RESULT([no])
+     AC_MSG_WARN([cannot build the Python wrapper without setuptools and build])
   fi
 fi
 
@@ -1536,6 +1532,62 @@ fi
 # I leave it by default, since it seems harmless
 AC_DEFINE([_REENTRANT])
 
+# Apply embedding flags only after the selected interpreter passes the link probe.
+plumed_check_python_embed() {
+  if test -z "$python_embed_bin" || ! command -v "$python_embed_bin" >/dev/null 2>&1; then
+    python_embed_reason="Python interpreter not found (set PYTHON_BIN)"
+    return 1
+  fi
+  case "$(uname)" in
+  (Darwin) python_embed_soext=dylib ;;
+  (*) python_embed_soext=so ;;
+  esac
+  if ! python_embed_settings=$("$python_embed_bin" "$srcdir/extensions/python_embed.py" "$python_embed_bin" "$python_embed_soext" 2>conftest_python.err) ; then
+    python_embed_reason=$(cat conftest_python.err)
+    rm -f conftest_python.err
+    return 1
+  fi
+  rm -f conftest_python.err
+  python_embed_version=$(echo "$python_embed_settings" | sed -n 1p)
+  python_embed_cppflags=$(echo "$python_embed_settings" | sed -n 2p)
+  python_embed_libs=$(echo "$python_embed_settings" | sed -n 3p)
+  cat > conftest_python.cpp <<_PLUMED_PYTHON_EOF
+#include <pybind11/embed.h>
+int main() {
+  pybind11::scoped_interpreter interpreter;
+  return 0;
+}
+_PLUMED_PYTHON_EOF
+  python_embed_ok=no
+  if eval "$CXX $CXXFLAGS $CPPFLAGS $python_embed_cppflags conftest_python.cpp -o conftest_python$EXEEXT $LDFLAGS $python_embed_libs $LIBS" >conftest_python.log 2>&1 ; then
+    python_embed_ok=yes
+  fi
+  if test "$python_embed_ok" = no ; then
+    cat conftest_python.log >&AS_MESSAGE_LOG_FD
+    rm -f conftest_python*
+    python_embed_reason="cannot compile and link a program embedding Python $python_embed_version (see config.log)"
+    return 1
+  fi
+  rm -f conftest_python*
+  return 0
+}
+
+PYTHON_EMBED_CPPFLAGS=
+if module_needs_feature PYTHON_EMBED; then
+  AC_MSG_CHECKING([for a usable Python embedding toolchain])
+  python_embed_reason="Python support is disabled"
+  if test "$python" = true && plumed_check_python_embed; then
+    AC_MSG_RESULT([Python $python_embed_version ($python_embed_bin)])
+    PYTHON_EMBED_CPPFLAGS=$python_embed_cppflags
+    LIBS="$LIBS $python_embed_libs"
+    AC_DEFINE([__PLUMED_HAS_PYTHON_EMBED],[1],[Define to 1 if the kernel embeds Python])
+  else
+    AC_MSG_RESULT([no])
+    AC_MSG_NOTICE([Python embedding unavailable: $python_embed_reason])
+  fi
+fi
+AC_SUBST(PYTHON_EMBED_CPPFLAGS)
+
 # Remove unavailable candidates before routing modules to build targets. Walk the
 # hard dependencies for each root so missing capabilities propagate through USE.
 modules_unavailable=$(
@@ -1567,7 +1619,6 @@ CUDA_COMPILER=
 CUDA_FLAGS=
 KERNEL_LDFLAGS=
 cuda_modules=
-python_modules=
 PLUMED_NATIVE_EXTENSIONS=
 AC_ARG_VAR([EXTENSION_PYTHON],[Python with PyYAML for building separate extensions])
 AC_ARG_VAR([NVCXX],[NVIDIA C++ compiler for OpenACC extensions])
@@ -1603,9 +1654,6 @@ _PLUMED_OPENACC_EOF
   fi
   if test "$(src/maketools/module-header toolchain "$modules_file")" = cuda ; then
     cuda_modules="$cuda_modules $modules_name"
-  fi
-  if test "$(src/maketools/module-header toolchain "$modules_file")" = python ; then
-    python_modules="$python_modules $modules_name"
   fi
 done
 AC_SUBST([PLUMED_NATIVE_EXTENSIONS])
@@ -1730,59 +1778,6 @@ fi
 AC_SUBST(CUDA_COMPILER)
 AC_SUBST(CUDA_FLAGS)
 AC_SUBST(KERNEL_LDFLAGS)
-
-#### Modules with "toolchain: python" in module.yml ####
-# Only when such a module is requested by name (e.g. --enable-modules=+pycv): they are
-# compiled with the headers of the Python given by PYTHON_BIN (default: python3) and of
-# its pybind11 (>=3.0), and the kernel links its shared libpython: the kernel then
-# works with that Python version only (as an extension, one build per Python version).
-PYTHON_EMBED_CPPFLAGS=
-if test -n "$python_modules" ; then
-  test -n "$python_embed_bin" || python_embed_bin=python3
-  case "$(uname)" in
-  (Darwin) python_embed_soext=dylib ;;
-  (*) python_embed_soext=so ;;
-  esac
-  AC_MSG_CHECKING([the Python embedded by the modules$python_modules])
-  if ! command -v "$python_embed_bin" >/dev/null 2>&1 ; then
-    AC_MSG_RESULT([no])
-    AC_MSG_ERROR([PYTHON_BIN=$python_embed_bin not found: it is needed by the modules$python_modules (set PYTHON_BIN, or disable them)])
-  fi
-  if ! python_embed_settings=$("$python_embed_bin" "$srcdir/extensions/python_embed.py" "$python_embed_bin" "$python_embed_soext" 2>conftest_python.err) ; then
-    AC_MSG_RESULT([no])
-    AC_MSG_ERROR([$(cat conftest_python.err): it is needed by the modules$python_modules (set PYTHON_BIN, or disable them)])
-  fi
-  rm -f conftest_python.err
-  python_embed_version=$(echo "$python_embed_settings" | sed -n 1p)
-  PYTHON_EMBED_CPPFLAGS=$(echo "$python_embed_settings" | sed -n 2p)
-  python_embed_libs=$(echo "$python_embed_settings" | sed -n 3p)
-  AC_MSG_RESULT([Python $python_embed_version ($python_embed_bin)])
-  AC_MSG_CHECKING([whether a program embedding Python $python_embed_version compiles and links])
-  cat > conftest_python.cpp <<_PLUMED_PYTHON_EOF
-#include <pybind11/embed.h>
-int main() {
-  pybind11::scoped_interpreter interpreter;
-  return 0;
-}
-_PLUMED_PYTHON_EOF
-  python_embed_ok=no
-  if eval "$CXX $CXXFLAGS $CPPFLAGS $PYTHON_EMBED_CPPFLAGS conftest_python.cpp -o conftest_python$EXEEXT $LDFLAGS $python_embed_libs $LIBS" >conftest_python.log 2>&1 ; then
-    python_embed_ok=yes
-  fi
-  AC_MSG_RESULT([$python_embed_ok])
-  if test "$python_embed_ok" = no ; then
-    cat conftest_python.log >&AS_MESSAGE_LOG_FD
-    cat conftest_python.log
-    rm -f conftest_python*
-    AC_MSG_ERROR([cannot compile or link a program embedding Python $python_embed_version (see above), needed by the modules$python_modules])
-  fi
-  rm -f conftest_python*
-  LIBS="$LIBS $python_embed_libs"
-  # the feature python_embed of the kernel (plumed modules --has-feature python_embed)
-  AC_DEFINE([__PLUMED_HAS_PYTHON_EMBED])
-  AC_MSG_NOTICE([The modules$python_modules embed Python $python_embed_version: the kernel works only with this Python version])
-fi
-AC_SUBST(PYTHON_EMBED_CPPFLAGS)
 
 #### Options for dynamic library to work properly ####
 AC_SUBST(SOEXT)

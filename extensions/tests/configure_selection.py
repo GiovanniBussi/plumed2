@@ -220,12 +220,39 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             assert result.returncode == 0, result.stdout + result.stderr
             assert "Skipping module fourier: fourier needs FFTW" in result.stdout
             assert not selected_from_config(root, "fourier", headers)
+            assert "Python embedding unavailable: Python support is disabled" in result.stdout
+            assert not selected_from_config(root, "pycv", headers)
             if expression == "all":
                 assert "skipping the kenref module" in result.stdout
                 assert not (root / "kenref-deps").exists()
         else:
             assert result.returncode != 0
             assert "requested fourier needs FFTW" in result.stderr, result.stderr
+
+    for expression, expected in (("reset", 0), ("none:+pycv", 1)):
+        result = subprocess.run(
+            [
+                "bash",
+                "configure",
+                "--enable-modules=" + expression,
+                "--enable-python",
+                "--disable-mpi",
+                "--disable-openmp",
+                "--disable-doc",
+                f"PYTHON_BIN={root / 'missing-python'}",
+            ],
+            cwd=root,
+            text=True,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        assert result.returncode == expected, result.stdout + result.stderr
+        assert "Python embedding unavailable: Python interpreter not found" in result.stdout
+        if expected == 0:
+            assert not selected_from_config(root, "pycv", headers)
+        else:
+            assert "requested pycv needs PYTHON_EMBED" in result.stderr
 
     result = resolve("none", "--enable-kenref")
     assert "compiler cannot create executables" in result.stderr, result.stderr
