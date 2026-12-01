@@ -1,8 +1,8 @@
-name: Linux LibTorch lifetimes
+name: Linux native LibTorch lifetimes
 on:
   push:
     branches:
-      - agents/issue-1655/ci-linux-torch-unload
+      - agents/issue-1655/ci-linux-torch-native
 jobs:
   lifetime:
     runs-on: ubuntu-24.04
@@ -39,20 +39,18 @@ jobs:
         deps="$RUNNER_TEMP/deps"
         base="$RUNNER_TEMP/base"
         export LD_LIBRARY_PATH="$deps/lib"
-        ./configure CXXFLAGS='-O2 -fno-gnu-unique' LDFLAGS="-L$deps/lib -Wl,-rpath,$deps/lib" \
+        ./configure --enable-cxx=20 CXXFLAGS='-O2 -fno-gnu-unique' \
+          CPPFLAGS="-I$deps/include -I$deps/include/torch/csrc/api/include" LDFLAGS="-L$deps/lib -Wl,-rpath,$deps/lib" \
           --disable-dependency-tracking --disable-doc --disable-python \
           --disable-static-archive --disable-libsearch --disable-mpi --disable-openmp \
-          --enable-modules=none:+setup:+cltools:+colvar:+function:+generic:+bias --prefix="$base"
+          --enable-modules=none:+setup:+cltools:+colvar:+function:+generic:+bias:+pytorch:+isdb-pytorch:+metatomic --prefix="$base"
         make -j 4 install
         if readelf -d "$base/lib/libplumedKernel.so" | grep 'NEEDED' | grep -E 'torch|metatomic'; then exit 1; fi
-        ./configure --with-extension-base="$base" --enable-extension-modules=pytorch:isdb-pytorch:metatomic \
-          --prefix="$RUNNER_TEMP/addons"
-        CPPFLAGS="-I$deps/include -I$deps/include/torch/csrc/api/include" make -j 2 install
     - name: Measure residency in a runtime-loaded PLUMED host
       run: |
         deps="$RUNNER_TEMP/deps"
         base="$RUNNER_TEMP/base"
-        addons="$RUNNER_TEMP/addons"
+        addons="$base"
         export LD_LIBRARY_PATH="$deps/lib"
         export PLUMED_PLUGIN_PATH="$addons/lib/plumed/plugins"
         export PLUMED_LOAD_NODEEPBIND=yes
