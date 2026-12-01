@@ -8,6 +8,11 @@ on:
         type: boolean
         required: false
         default: true
+      test_openacc:
+        description: Build and verify the OpenACC package on Linux
+        type: boolean
+        required: false
+        default: false
       upload_test_packages:
         description: Publish a dated test snapshot after successful package checks
         type: boolean
@@ -46,8 +51,8 @@ jobs:
         curl -fLO https://raw.githubusercontent.com/GiovanniBussi/conda-ci/master/conda-ci
         source ./conda-ci install
         source ./conda-ci install-conda-build
-    - name: Provision NVHPC for the published OpenACC package
-      if: ${{ inputs.upload_test_packages && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && matrix.os == 'ubuntu-latest' }}
+    - name: Provision NVHPC for the OpenACC package
+      if: ${{ matrix.os == 'ubuntu-latest' && (inputs.test_openacc || (inputs.upload_test_packages && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')) }}
       run: |
         source activate base
         python extensions/conda_recipe.py

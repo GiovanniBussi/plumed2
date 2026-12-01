@@ -211,9 +211,10 @@ jobs:
       if: contains( matrix.variant, '-nvhpc-' )
       # The base of the gpu_openacc module is built with GCC and OpenMP, as users build it (the module
       # does not use OpenMP, see extensions/build.py), without symfunc: symfunc, which the module needs,
-      # is installed as a separate extension, as in the conda packages.
+      # is installed as a separate extension for this dependency-closure test.
+      # VES and PAMM form additional fixtures for the runtime loader tests.
       run: |
-        echo "PLUMED_MODULES=all:-symfunc" >> $GITHUB_ENV
+        echo "PLUMED_MODULES=all:-symfunc:-gpu_openacc:-ves:-pamm:-adjmat" >> $GITHUB_ENV
     - name: Install INTEL compiler
       # install INTEL at last since it modifies CC and CXX
       if: contains( matrix.variant, '-intel-' )
@@ -290,6 +291,27 @@ jobs:
       run: |
         ./src/lib/plumed --no-mpi config has libchemfiles
 
+    - name: Verify installed C++ extension visibility and dependency closure
+      if: contains(matrix.variant, '-nvhpc-')
+      run: |
+        pip install --user -r extensions/requirements.txt
+        git worktree add "$RUNNER_TEMP/cxx-extension-source" HEAD
+        export PLUMED_PLUGIN_PATH="$RUNNER_TEMP/cxx-extensions/lib/plumed/plugins"
+        (
+          cd "$RUNNER_TEMP/cxx-extension-source"
+          ./configure --with-extension-base="$HOME/opt" --enable-extension-modules=ves:pamm \
+            --prefix="$RUNNER_TEMP/cxx-extensions"
+          make
+          make install
+        )
+        python3 extensions/tests/installed.py --base "$HOME/opt" --extensions "$RUNNER_TEMP/cxx-extensions"
+        "$CXX" -std=c++17 -pthread -I"$HOME/opt/include" extensions/tests/visibility.cpp \
+          "$HOME/opt/lib/libplumedWrapper.a" -ldl -o "$RUNNER_TEMP/visibility"
+        PLUMED_AUTOLOAD=0 PLUMED_KERNEL="$HOME/opt/lib/libplumedKernel.so" "$RUNNER_TEMP/visibility"
+        "$CXX" -std=c++17 -pthread -I"$HOME/opt/include" extensions/tests/context.cpp \
+          -L"$HOME/opt/lib" -Wl,-rpath,"$HOME/opt/lib" -lplumedKernel -o "$RUNNER_TEMP/context"
+        PLUMED_AUTOLOAD=0 "$RUNNER_TEMP/context"
+
     - name: Install NVHPC compiler
       if: contains( matrix.variant, '-nvhpc-' )
       run: |
@@ -353,11 +375,31 @@ jobs:
           readelf -d "$library" | grep NEEDED | grep -q 'libplumed-ext-symfunc' || { echo "symfunc not linked"; exit 1; }
           grep -q "^requires symfunc$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed" || { echo "symfunc not required"; exit 1; }
           grep -q "^variant nvhpc[0-9.]*$" "$HOME/opt/lib/plumed/plugins/gpu_openacc.plumed" || { echo "wrong variant"; exit 1; }
-          plumed modules --module gpu_openacc --has-feature openacc -q || { echo "no feature openacc"; exit 1; }
-          make -C regtest/gpu_openacc
+          if plumed modules -q --has gpu_openacc; then exit 1; fi
+          plumed --load-module=gpu_openacc modules --module gpu_openacc --has-feature openacc -q
+          PLUMED_AUTOLOAD=1 make -C regtest/gpu_openacc
           make -C regtest checkfail
           # autoload, and LOAD MODULE=gpu_openacc with PLUMED_AUTOLOAD=0 (which must load symfunc too)
           python3 extensions/tests/gpu_openacc.py --prefix "$HOME/opt" --device host
+    - name: Verify native automatic OpenACC installation
+      if: contains(matrix.variant, '-nvhpc-')
+      run: |
+        export PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '/comm_libs/' | paste -sd: -)
+        export OMPI_MCA_pml=ob1 OMPI_MCA_btl=self,vader OMPI_MCA_osc=^ucx
+        git worktree add "$RUNNER_TEMP/native-openacc" HEAD
+        (
+          cd "$RUNNER_TEMP/native-openacc"
+          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_PLUGIN_PATH
+          ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python \
+            --enable-modules=-gpu_cuda_hip:-gpu_voronoi \
+            --prefix="$RUNNER_TEMP/auto-openacc" ACCTARGET=gpu,host
+          grep -Eq '^PLUMED_NATIVE_EXTENSIONS=.*gpu_openacc' Makefile.conf
+          make -j 4
+          make install
+          "$RUNNER_TEMP/auto-openacc/bin/plumed" config module symfunc
+          if "$RUNNER_TEMP/auto-openacc/bin/plumed" modules -q --has gpu_openacc; then exit 1; fi
+          python3 extensions/tests/gpu_openacc.py --prefix "$RUNNER_TEMP/auto-openacc" --device host
+        )
 
     - name: Diagnose the gpu_openacc module (only on failure)
       # temporary: shows which OpenMP runtimes are loaded and the output of rt-volume-around
@@ -495,8 +537,9 @@ jobs:
         grep -qx "variant python$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" \
           "$HOME/pycv/lib/plumed/plugins/pycv.plumed"
         export PLUMED_PLUGIN_PATH="$HOME/pycv/lib/plumed/plugins"
-        plumed modules -q --has pycv
-        plumed modules --module pycv --has-feature python_embed -q
+        if plumed modules -q --has pycv; then exit 1; fi
+        plumed --load-module=pycv modules --module pycv --has-feature python_embed -q
+        export PLUMED_AUTOLOAD=1
         make -C regtest/pycv
         .ci/check-module-regtests regtest/pycv
         # the python package is the one installed with the base (PYTHONPATH from linux-setup)

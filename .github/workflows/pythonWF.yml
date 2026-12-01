@@ -110,7 +110,9 @@ jobs:
         make install CXX="$CXX"
         grep -qx "variant python${{ matrix.pyversion }}" "$HOME/pycv/lib/plumed/plugins/pycv.plumed"
         export PLUMED_PLUGIN_PATH="$HOME/pycv/lib/plumed/plugins"
-        plumed modules -q --has pycv
+        if plumed modules -q --has pycv; then exit 1; fi
+        plumed --load-module=pycv modules -q --has pycv
+        export PLUMED_AUTOLOAD=1
         make -C regtest/pycv
         .ci/check-module-regtests regtest/pycv
         (cd regtest/pycv/pythontests && python -m pytest -v)
