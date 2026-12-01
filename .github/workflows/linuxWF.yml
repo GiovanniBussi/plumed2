@@ -498,14 +498,16 @@ jobs:
       if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
       run: |
          make -C developer-doc coverage
-         .ci/push coverage
+         if [[ $GITHUB_REF != refs/heads/agents/issue-1655/ci-* ]]; then
+           .ci/push coverage
+         fi
     # Replaces the deprecated codecov.io/bash uploader, disabled in 2024 because it was hanging.
     # Upload the lcov report built above (third-party libraries already removed, consistently
     # with .codecov.yml) instead of letting the action search for and re-process gcov files.
     # Errors are not fatal: a Codecov outage should not make CI fail.
     - name: Upload coverage to Codecov
       # the nightly run publishes nothing: pushes to master already do
-      if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' }}
+      if: ${{ contains( matrix.variant, '-coverage-' ) && github.event_name != 'schedule' && !startsWith(github.ref, 'refs/heads/agents/issue-1655/ci-') }}
       uses: codecov/codecov-action@v7
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
@@ -515,7 +517,7 @@ jobs:
         fail_ci_if_error: false
     - name: Push doc
       # the nightly run publishes nothing: pushes to master already do
-      if: ${{ contains( matrix.variant, '-doc-' ) && github.event_name != 'schedule' }}
+      if: ${{ contains( matrix.variant, '-doc-' ) && github.event_name != 'schedule' && !startsWith(github.ref, 'refs/heads/agents/issue-1655/ci-') }}
       env:
         GIT_TOKEN: ${{ secrets.GIT_TOKEN_PLUMEDBOT }}
       run: |
