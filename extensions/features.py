@@ -192,7 +192,9 @@ class FeatureProbes:
                 )
         cpp += ["-U__PLUMED_HAS_" + feature for feature in disabled]
         enabled.update({feature: False for feature in disabled})
-        return cpp, list(dict.fromkeys(libraries)), enabled
+        # A later archive can require another occurrence of a library that
+        # was passed earlier and discarded by the linker under --as-needed.
+        return cpp, libraries, enabled
 
 
 def dependency_identity(name, dependencies):

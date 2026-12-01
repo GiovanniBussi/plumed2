@@ -319,6 +319,15 @@ class ModuleOptions(unittest.TestCase):
         self.assertEqual(flags, ["-U__PLUMED_HAS_FFTW"])
         self.assertFalse(features["FFTW"])
 
+    def test_feature_link_flags_keep_archive_dependency_order(self):
+        probe = object.__new__(FeatureProbes)
+        provider = ["-lhdf5_hl", "-lhdf5"]
+        archive = ["-litensor", "-lopenblas"]
+        flags = {"LIBHDF5": provider, "LIBITENSOR": archive + provider}
+        probe.probe = lambda feature: (True, [], flags[feature])
+        _, libraries, _ = probe.module_flags([], required=flags)
+        self.assertEqual(libraries, provider + archive + provider)
+
     def test_feature_policy_conflict(self):
         with self.assertRaises(ValueError):
             self.policy(

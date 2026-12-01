@@ -987,9 +987,11 @@ for name in order:
     metadata = work / f"{name}.json"
     installed_report = dict(native_report[name])
     installed_report.pop("native_link_flags")
-    installed_report["native_libraries"] = [
-        flag[2:] for flag in native_flags + numeric_flags if flag.startswith("-l")
-    ]
+    installed_report["native_libraries"] = list(
+        dict.fromkeys(
+            flag[2:] for flag in native_flags + numeric_flags if flag.startswith("-l")
+        )
+    )
     metadata.write_text(json.dumps(installed_report, indent=2) + "\n")
     if args.action == "install":
         include_root = install_headers
