@@ -288,7 +288,13 @@ class ModuleOptions(unittest.TestCase):
         )
         self.assertEqual(
             json.loads(record.read_text()),
-            [["--example=" + str(self.root / "with space")], "-O2 -DTEST=1"],
+            [
+                [
+                    "--example=" + str(self.root / "with space"),
+                    "--enable-modules=none:tools",
+                ],
+                "-O2 -DTEST=1",
+            ],
         )
 
     def test_required_optional_disabled_probes(self):
@@ -344,7 +350,7 @@ class ModuleOptions(unittest.TestCase):
         tests = regression_selection(catalog)["tests"]
         self.assertEqual(len(tests), 6)
         fourier = next(case for case in tests if case["module"] == "fourier")
-        self.assertIn("plumed-ext-symfunc", fourier["packages"])
+        self.assertNotIn("plumed-ext-symfunc", fourier["packages"])
         self.assertTrue(all(not case["force_requirements"] for case in tests))
         self.assertTrue(
             all(
