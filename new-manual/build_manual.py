@@ -38,7 +38,7 @@ def cd(newdir):
         os.chdir(prevdir)
 
 
-def getActionDocumentation(actionFile: str, syntax: dict) -> tuple[dict, dict]:
+def getActionDocumentation(actionFile: str, syntax: dict) -> tuple[dict, dict, str]:
     docs = {}
     tags = {}
     with open(actionFile, "r") as f:
@@ -77,7 +77,7 @@ def getActionDocumentation(actionFile: str, syntax: dict) -> tuple[dict, dict]:
                     tags[actioname] = taglist
             elif indocs and "/*" not in line and "*/" not in line:
                 founddocs += line + "\n"
-    return docs, tags
+    return docs, tags, Path(actionFile).parent.name
 
 
 def getActionDocumentationFromPlumed(syntax):
@@ -94,9 +94,15 @@ def getActionDocumentationFromPlumed(syntax):
     else:
         with Pool(cpu_count()) as pool:
             actionpages = pool.map(run_action_page, files)
-    for doclist, taglist in actionpages:
+    for doclist, taglist, module in actionpages:
         docs.update(doclist)
         tags.update(taglist)
+        # Runtime metadata marks dynamically loaded actions as external.
+        # The manual has their source files and can link to the source module.
+        for name in doclist:
+            entry = syntax.get(name, syntax["cltools"].get(name, {}))
+            if entry.get("module") == "external":
+                entry["module"] = module
     return docs, tags
 
 
