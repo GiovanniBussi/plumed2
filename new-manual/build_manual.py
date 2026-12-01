@@ -438,25 +438,22 @@ LOAD MODULE=fourier
 
 ## Choosing modules for a source build
 
-Use `./configure --enable-modules=-module-name` to omit a module. Use
-`./configure --enable-modules=+module-name` to require one. Configure reports a
-missing requirement as an error for a named request.
+Plain `./configure` starts with the default selection. With
+`./configure --enable-modules=+pycv`, the other defaults still apply and pycv
+must build successfully. An unavailable requirement for pycv is an error.
+KEnRef, for example, is still probed and enabled if its library is usable.
 
-To enable or disable multiple modules one should provide them as a : separated list. Notice that `+modulename` and `modulename` both activate the module, whereas
-`-modulename` deactivates it. E.g.
-
-```bash
-./configure --enable-modules=+adjmat:-ves
-```
-
-will disable the ves module and enable the adjmat module. The : can be omitted when you use + and -. The following command can
-be used in place of the previous one:
+Combine requests in a single colon-separated expression. To require pycv
+and skip KEnRef while keeping the other defaults, use:
 
 ```bash
-./configure --enable-modules=+adjmat-ves
+./configure --enable-modules=+pycv:-kenref
 ```
 
-If you repeat the `--enable-modules` keyword only the last instance will be used. Thus `./configure --enable-modules=adjmat --enable-modules=-ves` will _not_ do what you expect!
+Use `--enable-modules=none:+pycv` for the always-enabled modules, pycv,
+and its required modules. A bare module name has the same effect as a
+name prefixed with `+`. If you repeat `--enable-modules`, configure uses
+the last occurrence.
 
 Module overrides are stored in the `PLUMED_MODULE_ENABLED` and `PLUMED_MODULE_DISABLED` variables in the
 generated `Makefile.conf`. Modules in neither list follow their current
@@ -466,7 +463,9 @@ Legacy `.on` and `.off` files are ignored.
 
 There are also some shortcuts available:
 
-- `./configure --enable-modules=all` considers all optional modules, including those declared off by default. Configure skips unavailable dependencies and does not download them.
+- `./configure --enable-modules=all` also considers modules declared `default-off`.
+  The current tree has none, so `all` and plain configure select the same modules.
+  Both selections skip modules with unavailable requirements and use local dependencies.
 - `./configure --enable-modules=none` or `./configure --disable-modules` can be used to disable all optional modules. This produces a minimal PLUMED which can be used as a library but which has no command line tools and no collective variables or biasing methods.
 - `./configure --enable-modules=reset` or `./configure --enable-modules` can be used to enable the default modules.
 
