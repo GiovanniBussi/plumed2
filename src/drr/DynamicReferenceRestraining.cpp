@@ -39,7 +39,6 @@
 
 using namespace PLMD;
 using namespace bias;
-using namespace std;
 
 namespace PLMD {
 namespace drr {
@@ -639,7 +638,7 @@ DynamicReferenceRestraining::DynamicReferenceRestraining(
     mass[i] = kappa[i] * tau[i] * tau[i] / (4 * pi * pi);
     log << "eABF/DRR: Fictitious mass[" << i << "] is " << mass[i] << '\n';
     c1[i] = exp(-0.5 * friction[i] * dt);
-    c2[i] = sqrt(ekbt[i] * (1.0 - c1[i] * c1[i]) / mass[i]);
+    c2[i] = std::sqrt(ekbt[i] * (1.0 - c1[i] * c1[i]) / mass[i]);
   }
 
   for (size_t i = 0; i < ndims; ++i) {

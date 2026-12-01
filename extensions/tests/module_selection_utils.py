@@ -13,12 +13,13 @@ def module_headers(source):
     }
 
 
-def default_selection(headers):
+def default_selection(headers, auto_available=()):
     """Return default seeds and their declared dependencies, independent of policy."""
     seeds = {
         name
         for name, header in headers.items()
         if header["type"] in ("always", "default-on")
+        or (header["type"] == "default-auto" and name in auto_available)
     }
     selected = set(seeds)
     while True:

@@ -5,6 +5,18 @@ Each extension is rebuilt for every base update and pinned to its exact version
 and conda build. Serial, MPICH and Open MPI use the same extension through mpiw.
 Only hard native dependencies are honored; shortcut dependencies are not tracked.
 
+## Source builds
+
+Without a module option, `./configure` selects `default-on` modules and any
+`default-auto` module whose libraries and toolchain are usable. The keyword
+`all` also considers `default-off` modules. Missing requirements are reported
+and automatic candidates are skipped. A named request such as
+`--enable-modules=+fourier` fails if its requirements are unavailable.
+Use `--enable-modules=-fourier` to omit that module, or start with
+`--enable-modules=none` to select only the mandatory modules and add others by
+name. Automatic selection and `all` discover existing dependencies.
+KEnRef's separate `--enable-kenref` option permits fetching its library.
+
 ## Build against an installed base
 
 Use the same source version and a compatible compiler/toolchain as the base:
@@ -18,14 +30,16 @@ make install
 
 This builds VES, PAMM and its hard adjmat dependency; it does not rebuild or
 install a kernel. A hard dependency already installed as an extension of the base,
-for the same build (e.g. by an earlier `make install`, or by the conda package
-`plumed-ext-adjmat`), is linked instead of being built again, unless it is selected. Python 3 is needed for this build interface, not at runtime.
+for the same build (e.g. by an earlier `make install`), is linked instead of being built again, unless it is selected. Python 3 is needed for this build interface, not at runtime.
 
 A source build can also build a selected C++ module declared with
-`placement: extension` alongside the kernel. The same applies to an explicitly
-selected OpenACC module when the NVIDIA compiler is available. The extension
+`placement: extension` alongside the kernel. OpenACC uses this route when the
+NVIDIA compiler and dynamic loading are available. The extension
 build uses Python 3 with PyYAML. Set `EXTENSION_PYTHON` to choose that interpreter.
-The kernel-only build can omit it. The source build keeps extension files in
+A build without separately placed modules does not require PyYAML. For HPC
+packaging, exclude the modules you plan to ship separately with
+`--enable-modules=-NAME`, install the base, and use the installed-base
+build above with separate prefixes. The source build keeps extension files in
 `_extensions/native` until installation, and its regression targets search
 those registrations through `PLUMED_PLUGIN_PATH`.
 The installed base supplies its compiler flags and public headers. An explicitly
@@ -51,11 +65,9 @@ interpreter is that Python, which must also provide numpy. Native configure
 includes pycv in the kernel when Python support is enabled and the chosen
 interpreter has usable embedding headers and libraries. See the pycv documentation
 for selecting the interpreter and controlling module selection.
-Available optional native features are detected with compile/link probes against
-this installation, independently of the base's feature macros. For this loading
-proof of concept every selected module is built even when an optional library
-is unavailable. Such a module can offer fewer actions; developers will later
-classify which libraries are compulsory.
+Each extension checks its declared native requirements with compile and link
+probes. A missing required library prevents the build. Optional features
+declared by the module may still be disabled when unavailable.
 
 Each package owns its library in `PREFIX/lib` and a small `.plumed` registration
 file in `PREFIX/lib/plumed/plugins`. The file declares `module`, exact `build`,
@@ -78,36 +90,37 @@ process. A missing directory is normal. Broken selected registrations or failed
 loads are errors. Recursive extension activation from library initialization
 is rejected with the name of the module being loaded.
 
-Disable eager loading with `PLUMED_AUTOLOAD=0`; named loading still works:
+Load a separately installed module explicitly before using its actions:
 
 ```plumed
-LOAD MODULE=ves
+LOAD MODULE=fourier
 ```
 
 ```sh
-PLUMED_AUTOLOAD=0 plumed --load-module=ves driver --plumed plumed.dat --noatoms
-plumed modules --has ves
+plumed --load-module=fourier driver --plumed plumed.dat --noatoms
+plumed --load-module=fourier modules --has fourier
 plumed modules --list
 ```
 
 Explicit loading affects only the requesting object or CLI context. Hard
 dependencies become available silently in that context. Repeated loads, including
 already-built-in modules, succeed without changing visibility elsewhere.
+`PLUMED_AUTOLOAD=1` opts into eager loading of all registered extensions.
 Autoloaded modules are shared while kernel clients are alive. Their shared
 handles are released after the last client's actions and per-object handles,
 before the wrapper closes the kernel. A later client can autoload them again.
 `plumed modules --list` reports built-in and successfully loaded modules.
-`plumed modules --has ves pamm` checks all requested modules and returns 0 only
+`plumed modules --has ves opes` checks all requested modules and returns 0 only
 when all are visible; `-q` suppresses output. Runtime native feature checks use
 `plumed modules --has-feature libtorch`; they combine the base features with
 features exported by visible extension libraries. This reports availability in
 this invocation, including silently loaded dependencies, rather than installation
-alone. `PLUMED_AUTOLOAD=0` affects these queries normally.
+alone.
 
 Action metadata commands (`manual`, `gentemplate --list`, `gen_json`, and
 `gen_vim`) use the same runtime selection. For example,
-`PLUMED_AUTOLOAD=0 plumed --load-module=ves gentemplate --list` lists the base
-and VES actions, with their logical names. Installed Bash completion also
+`plumed --load-module=fourier gentemplate --list` lists the base
+and Fourier actions, with their logical names. Installed Bash completion also
 forwards explicit global `--load-module` selections into its inquiry, so commands
 provided by optional modules can be completed. The installed JSON and Vim files
 are build-time snapshots; use `gen_json` for a fresh JSON snapshot. Interactive
@@ -116,7 +129,7 @@ Vim support updates its own cache as described in `new-manual/vim.md`.
 Both `plumed config` and standalone `plumed-config` describe the static base
 build, including module and library features. The standalone script can be used
 when cross compiling without executing the target kernel. For example, installing
-PyTorch can make `plumed modules --has-feature libtorch` succeed while
+PyTorch allows `plumed --load-module=pytorch modules --has-feature libtorch` while
 `plumed config has libtorch` still describes a base built without Torch.
 
 Two variants with the same module identity are an error. HPC modulefiles should
@@ -235,9 +248,9 @@ to build. The module `plumedCommunications`, imported by the user's Python code,
 is part of the library and is registered in `sys.modules` when pycv starts the
 interpreter or runs inside a Python process.
 
-Like other extensions, pycv loads automatically. With `PLUMED_AUTOLOAD=0`, use
+For a separate pycv installation, use
 `LOAD MODULE=pycv` in the input or `plumed --load-module=pycv ...` on the command
-line. `plumed modules --has pycv` checks runtime availability.
+line. `plumed --load-module=pycv modules --has pycv` checks runtime availability.
 
 On macOS the module is linked with `-undefined dynamic_lookup`, and the build
 installs a private `libplumed-ext-pycv-python.dylib` dependency that links
@@ -275,7 +288,7 @@ version/build and the shared CUDA runtime. The kernel has no CUDA compiler or
 runtime dependency. Compiler tools and CCCL headers are build requirements only.
 Up to PLUMED 2.10 these actions were in the `cudaCoord` plugin.
 
-The module autoloads as `gpu_cuda_hip`. With autoloading disabled use
+Use
 `LOAD MODULE=gpu_cuda_hip` or `plumed --load-module=gpu_cuda_hip ...`.
 The loader rejects multiple variants exposed through `PLUMED_PLUGIN_PATH`,
 including variants outside the active conda prefix.
@@ -340,14 +353,13 @@ NVIDIA GPU and serial-host targets (`ACCTARGET=gpu,host`), with machine code for
 multiple GPU architectures. These are runtime choices within one package, not
 alternative device-specific packages. AMD and Apple GPUs are not supported by
 this compiler backend. The module needs `symfunc`, which is not in the main
-kernel: the package depends on `plumed-ext-symfunc`, whose library it links.
+kernel: PLUMED resolves a separately installed symfunc when that layout is used.
+The Conda kernel already includes symfunc.
 Before PLUMED 2.11 was released these actions were in the `openaccPTM`
 plugin (package `plumed-ext-openacc-ptm`, never released).
 
-The module autoloads normally, or can be loaded with `LOAD MODULE=gpu_openacc` /
-`plumed --load-module=gpu_openacc ...` when `PLUMED_AUTOLOAD=0`.
-`plumed modules --has gpu_openacc` checks availability and
-`plumed modules --has-feature openacc` checks the visible compiled feature.
+Use `LOAD MODULE=gpu_openacc` or `plumed --load-module=gpu_openacc ...`.
+`plumed --load-module=gpu_openacc modules --has-feature openacc` checks the compiled feature.
 
 Select the execution target with `NVCOMPILER_ACC_DEVICE_TYPE=HOST` or `NVIDIA`.
 The recipe statically links the NVIDIA runtime, includes its license notices,
@@ -397,13 +409,13 @@ when OPES is supplied by the main package. No shortcut dependencies are added.
 
 ### Per-module build features and regression prerequisites
 
-`plumed modules --module drr --has-feature boost_serialization -q` tests a
+`plumed --load-module=drr modules --module drr --has-feature boost_serialization -q` tests a
 feature in DRR's build. Kernel-built modules report the kernel feature vector;
 separate modules report their own final enabled compile-time features. Features
 from other modules or dependencies are not unioned into a scoped query. Without
 `--module`, the existing aggregate inquiry remains available. `--module NAME
 --list` lists that visible module's enabled features. Queries do not activate a
-module: use normal autoloading or pre-query `--load-module=NAME` when needed.
+module: pass `--load-module=NAME` before the query.
 
 Regression configs declare `plumed_needs="drr:boost_serialization"`.
 The runner

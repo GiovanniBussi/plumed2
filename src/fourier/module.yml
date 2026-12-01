@@ -14,4 +14,3 @@ conda:
     run: [fftw * nompi_*]
   tests:
     regtests: [fourier/rt-fftw]
-    packages: [plumed-ext-symfunc]

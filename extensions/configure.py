@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 import python_embed
-from inventory import generate_catalog
+from inventory import generate_catalog, package_extensions
 
 root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
@@ -66,12 +66,15 @@ catalog = generate_catalog()
 modules = args.enable_extension_modules.replace(":", " ").split()
 if modules == ["all"]:
     # Modules compiled with another toolchain are built only when named.
+    candidates = (
+        package_extensions(catalog["modules"])
+        if os.environ.get("PLUMED_CONDA_BUILD") == "1"
+        else catalog["modules"]
+    )
     modules = [
         name
-        for name, module in catalog["modules"].items()
-        if module["type"] in ("default-off", "default-auto")
-        and module["toolchain"] == "cxx"
-        and name not in builtin
+        for name in candidates
+        if catalog["modules"][name]["toolchain"] == "cxx" and name not in builtin
     ]
 if not modules:
     parser.error("select at least one extension module")

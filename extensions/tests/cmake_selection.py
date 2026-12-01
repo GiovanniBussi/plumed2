@@ -12,9 +12,16 @@ from module_selection_utils import default_selection, module_headers
 
 source = Path(__file__).resolve().parents[2]
 headers = module_headers(source)
-_, default_modules = default_selection(headers)
-# This backend deliberately omits KEnRef when its external library is unsupported.
-default_modules -= {"kenref"}
+_, default_modules = default_selection(
+    headers,
+    {
+        name
+        for name, header in headers.items()
+        if header.get("toolchain", "cxx") == "cxx"
+        and header.get("placement", "any") == "any"
+        and not header.get("requires")
+    },
+)
 nondefault_modules = set(headers) - default_modules
 # CMake configures the runtime config.txt in the source tree. Preserve an
 # existing Autotools snapshot when testing module selection in a shared checkout.
@@ -27,7 +34,13 @@ try:
             (
                 "all:-isdb-pytorch",
                 {"isdb", "ves"},
-                {"isdb-pytorch", "gpu_cuda_hip", "gpu_voronoi", "gpu_openacc", "fourier"},
+                {
+                    "isdb-pytorch",
+                    "gpu_cuda_hip",
+                    "gpu_voronoi",
+                    "gpu_openacc",
+                    "fourier",
+                },
             ),
             ("none+ves-isdb", {"ves"}, {"isdb", "isdb-pytorch"}),
             ("none:ves", {"ves", "bias", "cltools"}, {"colvar"}),
@@ -42,6 +55,9 @@ try:
             ("-bias:none:ves", {"ves", "bias", "cltools"}, set()),
             ("none:ves:-ves:-bias", set(), {"ves", "bias", "cltools"}),
             ("none:ves:none", set(), {"ves", "bias", "cltools"}),
+            ("+fourier:reset", default_modules, nondefault_modules),
+            ("none:+fourier:-fourier", set(), {"fourier"}),
+            ("-bias", {"colvar"}, {"bias", "ves"}),
         ):
             result = subprocess.run(
                 [
@@ -92,7 +108,13 @@ try:
             )
             assert "enabling module" not in result.stderr
         # Named requests diagnose the missing build support.
-        for module in ("gpu_cuda_hip", "gpu_voronoi", "gpu_openacc", "isdb-pytorch", "fourier"):
+        for module in (
+            "gpu_cuda_hip",
+            "gpu_voronoi",
+            "gpu_openacc",
+            "isdb-pytorch",
+            "fourier",
+        ):
             result = subprocess.run(
                 [
                     os.environ.get("CMAKE", "cmake"),

@@ -1,5 +1,5 @@
 name: metatomic
-type: default-off
+type: default-auto
 use: [core]
 requires: [LIBTORCH, LIBMETATOMIC]
 authors: Guillaume Fraux

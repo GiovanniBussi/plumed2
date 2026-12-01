@@ -81,10 +81,9 @@ LOAD MODULE=gpu_openacc
 CONTACT_MATRIX GROUP=1-1000 SWITCH={EXP D_0=0.2 R_0=0.1 D_MAX=0.66} USEGPU
 ```
 
-`LOAD MODULE` also loads the modules that `gpu_openacc` needs (`symfunc`). When the module is installed with the PLUMED that
-runs, PLUMED may also load it automatically at startup (unless `PLUMED_AUTOLOAD=0`), but the explicit `LOAD MODULE` makes
-the input work in both cases. The command line tools take `--load-module=gpu_openacc` (e.g.
-`plumed --load-module=gpu_openacc driver ...`).
+`LOAD MODULE` also activates any separately installed hard dependencies, such
+as symfunc. For command-line tools, use
+`plumed --load-module=gpu_openacc driver ...`.
 
 When PLUMED runs with MPI (e.g. an MD code with several MPI ranks, or `mpirun -np 4 plumed driver`), the actions with `USEGPU`
 are computed by the first rank, on its GPU, and the results are sent to the other ranks. With `MULTIGPU` (accepted by the actions

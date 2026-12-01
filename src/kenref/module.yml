@@ -11,6 +11,7 @@ tags:
   KENREF: bias that restrains an ensemble of replicas against NMR relaxation observables
 
 # Packaging options: see conda/module-options.md.
-# Keep the module enabled without the separately distributed KEnRef core library.
+# Publishing requires the separately distributed KEnRef core library.
 conda:
+  publish: false
   unavailable_libraries: [kenref_core]

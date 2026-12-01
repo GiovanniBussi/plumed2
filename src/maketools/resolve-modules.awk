@@ -15,7 +15,10 @@ function fail(message) {
 # Visit a candidate's USE graph until reaching a failed feature. A fresh
 # visitation set for each root makes cycles safe without memoizing partial paths.
 function missing(name, path, generation,    deps,n,i,result) {
-  if (name in missing_feature) return path " needs " missing_feature[name]
+  if (name in missing_feature) {
+    if (missing_feature[name] == "excluded") return path " is explicitly disabled"
+    return path " needs " missing_feature[name]
+  }
   if (seen[name] == generation) return ""
   seen[name]=generation
   n=split(use[name], deps, " ")

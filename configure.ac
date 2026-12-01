@@ -324,12 +324,7 @@ AC_ARG_ENABLE([modules],
          case "$modules_mod:$modules_kind" in
            (none:default-on) plumed_module_disable "$modules_name" ;;
            (all:default-off|all:default-auto)
-             # Python embedding uses the native compiler, unlike GPU toolchains.
-             if test "$(src/maketools/module-header placement "$modules_file")" = any; then
-               case "$(src/maketools/module-header toolchain "$modules_file")" in
-                 cxx|python) plumed_module_enable "$modules_name" ;;
-               esac
-             fi ;;
+             plumed_module_enable "$modules_name" ;;
          esac
        done ;;
      (-*)
@@ -414,6 +409,25 @@ if test "$enable_kenref" = yes; then
   modules_requested="${modules_requested}kenref "
   plumed_module_enable kenref
 fi
+plumed_skip_unavailable_modules() {
+  modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
+    AC_MSG_ERROR([cannot satisfy module requirements])
+  if test -n "$modules_skipped"; then
+    while read -r modules_name modules_reason; do
+      AC_MSG_NOTICE([Skipping module $modules_name: $modules_reason])
+      plumed_module_disable "$modules_name"
+    done <<_PLUMED_SKIPPED
+$modules_skipped
+_PLUMED_SKIPPED
+  fi
+}
+# Treat a user's exclusion like any other unavailable hard dependency for
+# automatic candidates. A named request still reports the dependency chain.
+modules_unavailable=
+for modules_name in $modules_excluded; do
+  modules_unavailable="$modules_unavailable $modules_name:excluded"
+done
+test -z "$modules_unavailable" || plumed_skip_unavailable_modules
 plumed_resolve_modules
 AC_MSG_NOTICE([Module overrides: PLUMED_MODULE_ENABLED=$PLUMED_MODULE_ENABLED PLUMED_MODULE_DISABLED=$PLUMED_MODULE_DISABLED])
 
@@ -487,7 +501,7 @@ PLUMED_CONFIG_ENABLE([rtld_default],[search for RTLD_DEFAULT macro],[yes])
 PLUMED_CONFIG_ENABLE([subprocess],[search for functions needed to manage a subprocess],[yes])
 PLUMED_CONFIG_ENABLE([execinfo],[search for execinfo],[yes])
 PLUMED_CONFIG_ENABLE([boost_serialization],[search for boost serialization],[no])
-PLUMED_CONFIG_ENABLE([fftw],[search for fftw],[yes])
+PLUMED_CONFIG_ENABLE([fftw],[search for fftw],[no])
 PLUMED_CONFIG_ENABLE([python],[search for python],[yes])
 PLUMED_CONFIG_ENABLE([libtorch],[search for libtorch],[no]) #added by luigibonati
 PLUMED_CONFIG_ENABLE([libmetatomic],[search for libmetatomic],[no])
@@ -1048,6 +1062,9 @@ module_needs_feature() {
     { for (i=2; i<=NF; i++) if ($[]i == capability) found=1 }
     END { exit !found }'
 }
+if test "${enable_fftw+set}" != set && module_needs_feature FFTW; then
+  fftw=true
+fi
 if test "${enable_boost_serialization+set}" != set && module_needs_feature BOOST_SERIALIZATION; then
   boost_serialization=true
 fi
@@ -1061,6 +1078,7 @@ if test "${enable_libitensor+set}" != set && module_needs_feature LIBITENSOR; th
   libitensor=true
 fi
 
+feature_saved_LIBS="$LIBS"
 if test $boost_serialization = true ; then
   PLUMED_CHECK_CXX_PACKAGE([boost serialization],[
 #include <fstream>
@@ -1074,8 +1092,19 @@ int main() {
 # notice: macports install libraries with -mt suffix
 fi
 
+boost_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  boost_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
+feature_saved_LIBS="$LIBS"
 if test $fftw = true ; then
   PLUMED_CHECK_PACKAGE([fftw3.h],[fftw_execute],[__PLUMED_HAS_FFTW],[fftw3])
+fi
+
+fftw_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  fftw_added_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 
 # python executable: if PYTHON_BUILD_FOUND is on will store the python executable
@@ -1144,29 +1173,39 @@ AC_DEFUN([KENREF_CHECK_LIBS], [
   KENREF_INCLUDE=""
   kenref_flavor=""
 
-  AC_MSG_CHECKING([for kenref_core >= $KENREF_MIN_VERSION with external Eigen3])
-  if pkg-config --exists "kenref_core >= $KENREF_MIN_VERSION" 2>/dev/null \
-     && pkg-config --exists eigen3 2>/dev/null ; then
-    # kenref_core.pc already `Requires: eigen3`, so --cflags carries the eigen3 -I exactly once.
-    # Do NOT append eigen3's own --cflags as well, or the include lands twice.
-    KENREF_INCLUDE=`pkg-config --cflags kenref_core`
-    KENREF_LIBS=`PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 pkg-config --libs kenref_core`
-    have_kenref=yes
-    kenref_flavor="kenref_core + external eigen3"
-    AC_MSG_RESULT([yes])
-  else
-    AC_MSG_RESULT([no])
-    AC_MSG_CHECKING([for self-contained kenref_and_eigen3 >= $KENREF_MIN_VERSION])
-    if pkg-config --exists "kenref_and_eigen3 >= $KENREF_MIN_VERSION" 2>/dev/null ; then
-      KENREF_INCLUDE=`pkg-config --cflags kenref_and_eigen3`
-      KENREF_LIBS=`PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 pkg-config --libs kenref_and_eigen3`
-      have_kenref=yes
-      kenref_flavor="kenref_and_eigen3 (self-contained)"
-      AC_MSG_RESULT([yes])
-    else
-      AC_MSG_RESULT([no])
+  for kenref_pair in kenref_core:kenref_plumed kenref_and_eigen3:kenref_plumed_and_eigen3; do
+    kenref_core_pc=${kenref_pair%:*}
+    kenref_plumed_pc=${kenref_pair#*:}
+    if ! pkg-config --exists "$kenref_core_pc >= $KENREF_MIN_VERSION" "$kenref_plumed_pc" 2>/dev/null; then
+      continue
     fi
-  fi
+    KENREF_INCLUDE=$(pkg-config --cflags "$kenref_core_pc")
+    KENREF_PLUMED_INCLUDE=$(pkg-config --cflags "$kenref_plumed_pc")
+    KENREF_LIBS=$(PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 pkg-config --libs "$kenref_core_pc")
+    kenref_save_CPPFLAGS="$CPPFLAGS"
+    kenref_save_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS -I$srcdir/src -DKENREF_DOUBLE $KENREF_PLUMED_INCLUDE $KENREF_INCLUDE"
+    LIBS="$KENREF_LIBS $LIBS"
+    AC_MSG_CHECKING([whether $kenref_core_pc links with the exported PLUMED interface])
+    AC_LINK_IFELSE([AC_LANG_SOURCE([[
+#include "KEnRefBias.h"
+#include "core/ModelRegistry.h"
+#if !__has_include("KEnRefBias_setup.cpp")
+#error missing KEnRef PLUMED interface source
+#endif
+int main() { ::kenref::bootstrapModels(); }
+    ]])], [have_kenref=yes], [have_kenref=no])
+    AC_MSG_RESULT([$have_kenref])
+    CPPFLAGS="$kenref_save_CPPFLAGS"
+    LIBS="$kenref_save_LIBS"
+    if test "$have_kenref" = yes; then
+      kenref_flavor="$kenref_core_pc + $kenref_plumed_pc"
+      break
+    fi
+    KENREF_INCLUDE=""
+    KENREF_PLUMED_INCLUDE=""
+    KENREF_LIBS=""
+  done
 
   if test "$have_kenref" = yes ; then
     AC_MSG_NOTICE([KEnRef: using $kenref_flavor])
@@ -1324,40 +1363,7 @@ if test "$kenref_skipped" != yes && test "$HAVE_KENREF" = yes ; then
   # without the library still compiles (the guarded translation units simply produce nothing).
   AC_DEFINE([__PLUMED_HAS_KENREF],[1],[Define to 1 if you have the KEnRef library])
 
-  # Resolve the module's COMPILE includes ONCE, here, while PKG_CONFIG_PATH is set, and bake them into
-  # Makefile.conf (KENREF_PLUMED_INCLUDE -> src/kenref/Makefile's KENREF_PLUMED_CPPFLAGS). This mirrors how the
-  # LINK flags already flow (configure -> LIBS -> DYNAMIC_LIBS): the module never calls pkg-config at make
-  # time, so a later `sudo make install` (which re-parses src/kenref/Makefile as root with PKG_CONFIG_PATH
-  # stripped) still gets the flags configure captured. kenref_plumed.pc exposes -I core -I plumedinterface
-  # -I src (+ eigen3) -- the Option-A source paths kenref_core.pc lacks.
-  # Mirror the two library flavours: kenref_plumed `Requires: eigen3`, so when eigen3.pc is absent the
-  # LIBRARY check above can still succeed via kenref_and_eigen3 while this one fails. kenref_plumed_and_eigen3
-  # is the self-contained counterpart (embedded Eigen, no Requires:), so the two halves stay in step.
-  kenref_plumed_pc=""
-  if pkg-config --exists kenref_plumed 2>/dev/null ; then
-    kenref_plumed_pc=kenref_plumed
-  elif pkg-config --exists kenref_plumed_and_eigen3 2>/dev/null ; then
-    kenref_plumed_pc=kenref_plumed_and_eigen3
-  fi
-  if test -z "$kenref_plumed_pc" ; then
-    # Report what pkg-config itself says rather than guessing a cause. `--cflags` alone cannot tell the
-    # two apart: it returns empty both when the .pc is missing and when the .pc is present but one of its
-    # `Requires:` cannot be resolved -- and the old message blamed the export for both.
-    kenref_pc_err=`pkg-config --print-errors --exists kenref_plumed 2>&1`
-    AC_MSG_ERROR([KEnRef: kenref_core was found, but the module's plumedinterface include paths are not
-  available -- neither kenref_plumed.pc nor its self-contained counterpart kenref_plumed_and_eigen3.pc
-  could be used. pkg-config reports:
-      $kenref_pc_err
-  Two things cause this. Either the KEnRef install was not built with -DKENREF_EXPORT_PLUMEDINTERFACE=ON
-  (so no such .pc exists -- rebuild it, and put its prefix on PKG_CONFIG_PATH), or the .pc is there but a
-  dependency of it is not: kenref_plumed.pc has `Requires: eigen3`, so a missing eigen3.pc fails it even
-  though the library check above may have succeeded through the self-contained kenref_and_eigen3 flavour.
-  In that case add eigen3.pc to PKG_CONFIG_PATH, or install a KEnRef that also ships
-  kenref_plumed_and_eigen3.pc (Eigen embedded, no Requires:).])
-  fi
-  KENREF_PLUMED_INCLUDE=`pkg-config --cflags $kenref_plumed_pc`
-  AC_SUBST([KENREF_PLUMED_INCLUDE])
-  AC_MSG_NOTICE([KEnRef: module compile includes from $kenref_plumed_pc baked into Makefile.conf: $KENREF_PLUMED_INCLUDE])
+  AC_MSG_NOTICE([KEnRef: module compile includes from $kenref_plumed_pc: $KENREF_PLUMED_INCLUDE])
 else
   # Either neither switch was given, or the module was implied by --enable-modules and the library turned
   # out to be absent. In both cases: no dependency, no module.
@@ -1376,10 +1382,8 @@ if test $libmetatomic = true && test "$enable_libtorch" != no ; then
 fi
 
 #added by luigibonati
+feature_saved_LIBS="$LIBS"
 if test $libtorch = true ; then
-  # disable as-needed in linking libraries (both static and shared)
-  PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed])
-
   # CUDA and CPU libtorch libs have different libraries
   # first test CUDA program
   PLUMED_CHECK_CXX_PACKAGE([libtorch_cuda],[
@@ -1411,6 +1415,12 @@ if test $libtorch = true ; then
   fi
 fi
 
+torch_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  torch_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+fi
+
+feature_saved_LIBS="$LIBS"
 if test $libmetatomic = true && test "$__PLUMED_HAS_LIBTORCH" = yes ; then
   # find metatomic & related libraries
   PLUMED_CHECK_CXX_PACKAGE([libmetatomic],[
@@ -1442,6 +1452,11 @@ if test $libmetatomic = true && test "$__PLUMED_HAS_LIBTORCH" = yes ; then
       return 0;
     }
   ], [__PLUMED_HAS_LIBMETATOMIC], [metatomic_torch metatensor_torch metatensor], [true])
+fi
+
+metatomic_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  metatomic_added_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 
 # libitensor requires libhdf5
@@ -1489,6 +1504,7 @@ if test $libchemfiles = true ; then
   ], [__PLUMED_HAS_LIBCHEMFILES], [chemfiles])
 fi
 
+feature_saved_LIBS="$LIBS"
 if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
   # NOTE: ITensor headers use C++20 'requires' expressions. -fconcepts enables them on
   # GCC without forcing -std=c++20 globally. When PLUMED upgrades to -std=c++20
@@ -1507,9 +1523,11 @@ if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
     }
   ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas ], [true])
   CXXFLAGS="$save_CXXFLAGS"
-  if test "$__PLUMED_HAS_LIBITENSOR" = yes ; then
-    PLUMED_CHECK_CXXFLAG([-fconcepts])
-  fi
+fi
+
+itensor_added_LIBS=
+if test "$LIBS" != "$feature_saved_LIBS"; then
+  itensor_added_LIBS=${LIBS%" $feature_saved_LIBS"}
 fi
 
 # in non-debug mode, add -DNDEBUG
@@ -1579,7 +1597,6 @@ if module_needs_feature PYTHON_EMBED; then
   if test "$python" = true && plumed_check_python_embed; then
     AC_MSG_RESULT([Python $python_embed_version ($python_embed_bin)])
     PYTHON_EMBED_CPPFLAGS=$python_embed_cppflags
-    LIBS="$LIBS $python_embed_libs"
     AC_DEFINE([__PLUMED_HAS_PYTHON_EMBED],[1],[Define to 1 if the kernel embeds Python])
   else
     AC_MSG_RESULT([no])
@@ -1600,16 +1617,8 @@ modules_unavailable=$(
     done
   done
 )
-modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
-  AC_MSG_ERROR([cannot provide explicitly requested modules])
-if test -n "$modules_skipped"; then
-  while read -r modules_name modules_reason; do
-    AC_MSG_NOTICE([Skipping module $modules_name: $modules_reason])
-    plumed_module_disable "$modules_name"
-  done <<_PLUMED_SKIPPED
-$modules_skipped
-_PLUMED_SKIPPED
-fi
+plumed_skip_unavailable_modules
+modules_unavailable=
 
 #### Modules with "toolchain: cuda" in module.yml ####
 # Only when such a module is enabled: their .cu files are compiled by nvcc (or hipcc with
@@ -1629,8 +1638,13 @@ toolchain_modules=$(src/maketools/module-selection src --overrides "$PLUMED_MODU
 for modules_name in $toolchain_modules; do
   modules_file=src/$modules_name/module.yml
   if test "$(src/maketools/module-header placement "$modules_file")" = extension ; then
+    test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
+    if test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; then
+      modules_unavailable="$modules_unavailable $modules_name:shared-library-support"
+      continue
+    fi
     case "$(src/maketools/module-header toolchain "$modules_file")" in
-      cxx) ;;
+      cxx|cuda|python) ;;
       openacc)
         test -n "$NVCXX" || NVCXX=nvc++
         test -n "$ACCTARGET" || ACCTARGET=gpu
@@ -1643,14 +1657,18 @@ _PLUMED_OPENACC_EOF
           AC_MSG_RESULT([yes])
         else
           AC_MSG_RESULT([no])
-          AC_MSG_ERROR([cannot use $NVCXX for $modules_name, see config.log])
+          rm -f conftest_openacc.cpp conftest_openacc$EXEEXT
+          modules_unavailable="$modules_unavailable $modules_name:OpenACC-compiler-and-runtime"
+          continue
         fi
         rm -f conftest_openacc.cpp conftest_openacc$EXEEXT
         ;;
-      *) AC_MSG_ERROR([module $modules_name can only be built as an extension, against an installed base (--with-extension-base, see extensions/README.md)]) ;;
     esac
+    if ! "$EXTENSION_PYTHON" -c 'import yaml' >&AS_MESSAGE_LOG_FD 2>&1; then
+      modules_unavailable="$modules_unavailable $modules_name:PyYAML"
+      continue
+    fi
     PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name"
-    continue
   fi
   if test "$(src/maketools/module-header toolchain "$modules_file")" = cuda ; then
     cuda_modules="$cuda_modules $modules_name"
@@ -1658,7 +1676,7 @@ _PLUMED_OPENACC_EOF
 done
 AC_SUBST([PLUMED_NATIVE_EXTENSIONS])
 
-if test -n "$cuda_modules" ; then
+plumed_probe_cuda() {
   AC_MSG_NOTICE([Modules compiled with the cuda toolchain:$cuda_modules])
   cuda_cxxflags=
   for cuda_flag in $CXXFLAGS $OPENMP_CXXFLAGS ; do
@@ -1670,11 +1688,10 @@ if test -n "$cuda_modules" ; then
     cuda_path=`command -v "$HIPCC"`
     if test -z "$cuda_path" ; then
       AC_MSG_RESULT([no])
-      AC_MSG_ERROR([HIPCC=$HIPCC not found: it is needed by the modules$cuda_modules (set HIPCC, or disable them)])
+      return 1
     fi
     AC_MSG_RESULT([$cuda_path])
     CUDA_COMPILER="$HIPCC"
-    test -n "$HIP_ARCHITECTURES" || HIP_ARCHITECTURES=native
     CUDA_FLAGS="-x hip"
     for cuda_flag in $HIP_ARCHITECTURES ; do
       CUDA_FLAGS="$CUDA_FLAGS --offload-arch=$cuda_flag"
@@ -1683,7 +1700,7 @@ if test -n "$cuda_modules" ; then
     # hipcc does not use the C++ compiler, that may be an MPI wrapper
     if grep -q __PLUMED_HAS_MPI confdefs.h ; then
       cuda_mpi=`src/maketools/cuda-flags mpi-include $CXX` ||
-        AC_MSG_ERROR([cannot find the directory of mpi.h for hipcc])
+        return 1
       CUDA_FLAGS="$CUDA_FLAGS $cuda_mpi"
     fi
     if test -z "$CUDA_LIBDIR" ; then
@@ -1699,7 +1716,7 @@ if test -n "$cuda_modules" ; then
     cuda_path=`command -v "$NVCC"`
     if test -z "$cuda_path" ; then
       AC_MSG_RESULT([no])
-      AC_MSG_ERROR([NVCC=$NVCC not found: it is needed by the modules$cuda_modules (set NVCC, use --enable-hip for AMD GPUs, or disable them)])
+      return 1
     fi
     AC_MSG_RESULT([$cuda_path])
     CUDA_COMPILER="$NVCC"
@@ -1713,7 +1730,7 @@ if test -n "$cuda_modules" ; then
         fi
       done
     fi
-    test -n "$CUDA_LIBDIR" || AC_MSG_ERROR([cannot find the CUDA runtime library: set CUDA_LIBDIR])
+    test -n "$CUDA_LIBDIR" || return 1
     # The static runtime (the default, as nvcc does) lets the kernel load also on machines
     # without the CUDA toolkit or a GPU: the driver is opened at the first use.
     if test "$with_cudart" = static ; then
@@ -1761,23 +1778,116 @@ _PLUMED_CUDA_EOF
   AC_MSG_RESULT([$cuda_ok])
   if test "$cuda_ok" = no ; then
     cat conftest_cuda.log >&AS_MESSAGE_LOG_FD
-    cat conftest_cuda.log
     rm -f conftest*
-    AC_MSG_ERROR([cannot compile or link a CUDA file with $CUDA_COMPILER (see above), needed by the modules$cuda_modules])
+    return 1
   fi
   rm -f conftest*
-  LIBS="$LIBS $cuda_libs"
-  # When the kernel is loaded at runtime, the wrapper unloads it with dlclose when PLUMED is
-  # destroyed (PLUMED_LOAD_DLCLOSE). MD codes destroy PLUMED before freeing their own GPU memory,
-  # and unloading the kernel would finalize the GPU runtime it contains. With nodelete
-  # the kernel is never unloaded: the runtime is finalized at process exit.
-  if test "$(uname)" = Linux ; then
-    KERNEL_LDFLAGS="-Wl,-z,nodelete"
+
+}
+if test -n "$cuda_modules"; then
+  cuda_saved_libdir=$CUDA_LIBDIR
+  if plumed_probe_cuda; then
+    :
+  elif test "${enable_hip+set}" != set && test -z "$ac_env_NVCC_value" &&
+       test -z "$cuda_saved_libdir" && command -v "${HIPCC:-hipcc}" >/dev/null 2>&1; then
+    hip=true
+    CUDA_LIBDIR=
+    plumed_probe_cuda || CUDA_COMPILER=
+  else
+    CUDA_COMPILER=
+  fi
+  if test -z "$CUDA_COMPILER"; then
+    CUDA_FLAGS=
+    for modules_name in $cuda_modules; do
+      modules_unavailable="$modules_unavailable $modules_name:CUDA-or-HIP-compiler-and-runtime"
+    done
   fi
 fi
+plumed_skip_unavailable_modules
+for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
+  case " $PLUMED_MODULE_DISABLED " in
+    (*" $modules_name "*)
+      PLUMED_NATIVE_EXTENSIONS=$(echo "$PLUMED_NATIVE_EXTENSIONS" | sed "s/ $modules_name / /g; s/ $modules_name$//")
+      ;;
+  esac
+done
+EXTENSION_CUDA_BACKEND=nvcc
+test "$hip" != true || EXTENSION_CUDA_BACKEND=hipcc
+AC_SUBST(EXTENSION_CUDA_BACKEND)
+AC_SUBST(CUDA_LIBDIR)
+AC_SUBST(NVCCFLAGS)
+AC_SUBST(HIP_ARCHITECTURES)
+AC_SUBST(with_cudart)
+AC_SUBST(python_embed_bin)
+# Only modules remaining in the kernel contribute their CUDA runtime to it.
+for modules_name in $cuda_modules; do
+  case " $PLUMED_NATIVE_EXTENSIONS $PLUMED_MODULE_DISABLED " in
+    (*" $modules_name "*) continue ;;
+  esac
+  LIBS="$LIBS $cuda_libs"
+  # The host may hold GPU memory after the PLUMED wrapper closes the kernel.
+  if test "$(uname)" = Linux; then
+    KERNEL_LDFLAGS="-Wl,-z,nodelete"
+  fi
+  break
+done
 AC_SUBST(CUDA_COMPILER)
 AC_SUBST(CUDA_FLAGS)
 AC_SUBST(KERNEL_LDFLAGS)
+
+# Optional probes prepend their library flags. Drop those contributions when
+# their consumers live entirely in separate extensions. Builder probes retain
+# responsibility for each extension's own compile and link flags.
+kernel_requirements=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" requirements) ||
+  AC_MSG_ERROR([cannot read final module requirements])
+module_feature_location() {
+  printf '%s\n' "$kernel_requirements" | while read -r requirement_module requirement_features; do
+    case " $requirement_features " in
+      (*" $[]1 "*)
+        case " $PLUMED_NATIVE_EXTENSIONS " in
+          (*" $requirement_module "*) echo extension ;;
+          (*) echo kernel ;;
+        esac ;;
+    esac
+  done
+}
+remove_extension_feature() {
+  feature_name=$[]1
+  feature_libs=$[]2
+  feature_locations=$(module_feature_location "$feature_name")
+  case "$feature_locations" in
+    (*kernel*|"") return ;;
+  esac
+  # The compiler/linker for the extension probes this feature separately.
+  sed "/^#define __PLUMED_HAS_${feature_name} /d" confdefs.h > confdefs.tmp &&
+    mv confdefs.tmp confdefs.h
+  if test -n "$feature_libs"; then
+    case "$LIBS" in
+      (*"$feature_libs "*) LIBS=${LIBS%%"$feature_libs "*}${LIBS#*"$feature_libs "} ;;
+    esac
+  fi
+}
+remove_extension_feature BOOST_SERIALIZATION "$boost_added_LIBS"
+remove_extension_feature FFTW "$fftw_added_LIBS"
+remove_extension_feature LIBMETATOMIC "$metatomic_added_LIBS"
+# A kernel build of metatomic uses the Torch libraries even if other Torch
+# modules are routed separately.
+case "$(module_feature_location LIBMETATOMIC)" in
+  (*kernel*) ;;
+  (*) remove_extension_feature LIBTORCH "$torch_added_LIBS" ;;
+esac
+# Retain Torch registration libraries when their modules are in the kernel.
+case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC)" in
+  (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
+esac
+remove_extension_feature LIBITENSOR "$itensor_added_LIBS"
+remove_extension_feature KENREF "$KENREF_LIBS"
+case "$(module_feature_location PYTHON_EMBED)" in
+  (*kernel*) LIBS="$LIBS $python_embed_libs" ;;
+  (*) remove_extension_feature PYTHON_EMBED ""
+      PYTHON_EMBED_CPPFLAGS= ;;
+esac
+
 
 #### Options for dynamic library to work properly ####
 AC_SUBST(SOEXT)

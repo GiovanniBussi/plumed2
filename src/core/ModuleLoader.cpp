@@ -358,7 +358,7 @@ void ModuleLoader::autoload(DLLoader& loader) {
   std::lock_guard<std::recursive_mutex> lock(shared.mutex);
   plumed_assert(shared.clients>0)<<"Module autoload requires a client lifetime";
   const char* enabled=std::getenv("PLUMED_AUTOLOAD");
-  if(enabled && std::string(enabled)=="0") {
+  if(!enabled || std::string(enabled)!="1") {
     return;
   }
   plumed_assert(shared.activating.empty())<<"Recursive module autoload while loading "<<shared.activating;

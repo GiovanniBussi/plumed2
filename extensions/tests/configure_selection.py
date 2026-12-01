@@ -139,16 +139,15 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         # No partial automatic additions on a conflict.
         assert not (root / "Makefile.conf").exists()
 
-    # Broad selection still excludes modules requiring a separate toolchain or
-    # extension placement, while an explicit GPU selection resolves dependencies.
+    # Broad selection considers special toolchains before probing availability.
     extension_only = root / "src/extension_probe/module.yml"
     extension_only.parent.mkdir()
     extension_only.write_text("type: default-off\nuse: []\nplacement: extension\n")
     headers["extension_probe"] = {"type": "default-off", "use": []}
     for expression, enabled in (
-        ("reset", False),
-        ("all", False),
-        ("gpu_cuda_hip:all", False),
+        ("reset", True),
+        ("all", True),
+        ("gpu_cuda_hip:all", True),
         ("all:+gpu_cuda_hip", True),
         ("none:+gpu_cuda_hip", True),
         ("none:+gpu_cuda_hip:-gpu_cuda_hip", False),
@@ -156,7 +155,9 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         result = resolve(expression)
         assert "compiler cannot create executables" in result.stderr, result.stderr
         assert selected_from_config(root, "gpu_cuda_hip", headers) == enabled
-        assert not selected_from_config(root, "extension_probe", headers)
+        assert selected_from_config(root, "extension_probe", headers) == (
+            "all" in expression
+        )
         if enabled:
             assert selected_from_config(root, "cltools", headers)
     extension_only.unlink()
@@ -189,14 +190,19 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             check=False,
         )
         assert result.returncode != 0
-        assert variable + "=" + missing + " not found" in result.stderr, (
-            result.stdout + result.stderr
-        )
+        assert (
+            "requested gpu_cuda_hip needs CUDA-or-HIP-compiler-and-runtime"
+            in result.stderr
+        ), result.stdout + result.stderr
     (root / "src/gpu_cuda_hip.off").unlink()
 
     # A missing capability is tolerable for defaults and broad selection.
     # A request by name must either provide the functionality or fail.
-    for expression, success in (("reset", True), ("all", True), ("none:+fourier", False)):
+    for expression, success in (
+        ("reset", True),
+        ("all", True),
+        ("none:+fourier", False),
+    ):
         result = subprocess.run(
             [
                 "bash",
@@ -209,7 +215,9 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
                 "--disable-python",
                 "--disable-doc",
             ],
-            env=dict(os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(root / "empty")),
+            env=dict(
+                os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(root / "empty")
+            ),
             cwd=root,
             text=True,
             capture_output=True,
@@ -220,7 +228,10 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             assert result.returncode == 0, result.stdout + result.stderr
             assert "Skipping module fourier: fourier needs FFTW" in result.stdout
             assert not selected_from_config(root, "fourier", headers)
-            assert "Python embedding unavailable: Python support is disabled" in result.stdout
+            assert (
+                "Python embedding unavailable: Python support is disabled"
+                in result.stdout
+            )
             assert not selected_from_config(root, "pycv", headers)
             if expression == "all":
                 assert "skipping the kenref module" in result.stdout
@@ -228,6 +239,60 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         else:
             assert result.returncode != 0
             assert "requested fourier needs FFTW" in result.stderr, result.stderr
+
+    # Valid-looking metadata and interface files are insufficient when the
+    # installed library cannot resolve the bootstrap symbol.
+    fake_include = root / "kenref-probe-include"
+    (fake_include / "core").mkdir(parents=True)
+    (fake_include / "core/ModelRegistry.h").write_text(
+        "namespace kenref { void bootstrapModels(); }\n"
+    )
+    for name in ("KEnRefBias.h", "KEnRefBias_setup.cpp"):
+        (fake_include / name).touch()
+    fake_pkgconfig = root / "kenref-probe-pkgconfig"
+    fake_pkgconfig.mkdir()
+    for name in ("kenref_and_eigen3", "kenref_plumed_and_eigen3"):
+        libraries = (
+            "-lplumed_missing_kenref_fixture" if name == "kenref_and_eigen3" else ""
+        )
+        (fake_pkgconfig / (name + ".pc")).write_text(
+            f"Name: {name}\nDescription: KEnRef probe fixture\nVersion: 2.0.0\n"
+            f"Cflags: -I{fake_include}\nLibs: {libraries}\n"
+        )
+    for expression, success in (("all", True), ("none:+kenref", False)):
+        result = subprocess.run(
+            [
+                "bash",
+                "configure",
+                "--enable-modules=" + expression,
+                "--disable-mpi",
+                "--disable-openmp",
+                "--disable-python",
+                "--disable-doc",
+            ],
+            env=dict(
+                os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(fake_pkgconfig)
+            ),
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        assert (result.returncode == 0) == success, result.stdout + result.stderr
+        assert (
+            "whether kenref_and_eigen3 links with the exported PLUMED interface... no"
+            in result.stdout
+        )
+        assert not (root / "kenref-deps").exists()
+        if success:
+            assert not selected_from_config(root, "kenref", headers)
+            assert (
+                "-lplumed_missing_kenref_fixture"
+                not in (root / "Makefile.conf").read_text()
+            )
+        else:
+            assert "installed kenref_core is unusable" in result.stderr
 
     for expression, expected in (("reset", 0), ("none:+pycv", 1)):
         result = subprocess.run(
@@ -248,7 +313,10 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             check=False,
         )
         assert result.returncode == expected, result.stdout + result.stderr
-        assert "Python embedding unavailable: Python interpreter not found" in result.stdout
+        assert (
+            "Python embedding unavailable: Python interpreter not found"
+            in result.stdout
+        )
         if expected == 0:
             assert not selected_from_config(root, "pycv", headers)
         else:

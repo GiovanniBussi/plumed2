@@ -52,6 +52,7 @@ lib:
 # the python interface that is installed is built (against the installed kernel)
 # during make install in src/lib, so the in-place one is not needed here
 install: lib vim json
+	sh src/maketools/remove-native-extensions "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/$(program_name)" "$(program_name)"
 	$(MAKE) -C src install
 ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
 	$(EXTENSION_PYTHON) extensions/build.py install --native-kernel "src/lib/install/lib$(program_name)Kernel.$(SOEXT)" --destdir "$(DESTDIR)" --libdir "$(libdir)" --includedir "$(includedir)"
@@ -62,15 +63,13 @@ ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
 native-extensions: lib
 	$(EXTENSION_PYTHON) extensions/build.py build --native-kernel "src/lib/libplumedKernel.$(SOEXT)"
 
-all check check_failed: native-extensions
+all install check check_failed: native-extensions
 check check_failed: export PLUMED_PLUGIN_PATH := $(abspath _extensions/native/plumed/plugins)$(if $(PLUMED_PLUGIN_PATH),:$(PLUMED_PLUGIN_PATH))
+check check_failed: export PLUMED_AUTOLOAD := 1
 endif
 
 uninstall:
 	$(MAKE) -C src uninstall
-ifneq ($(strip $(PLUMED_NATIVE_EXTENSIONS)),)
-	for name in $(PLUMED_NATIVE_EXTENSIONS); do rm -f "$(DESTDIR)$(libdir)/libplumed-ext-$$name.$(SOEXT)" "$(DESTDIR)$(libdir)/plumed/plugins/$$name.plumed" "$(DESTDIR)$(libdir)/plumed/plugins/$$name.json" || exit; done
-endif
 
 # standard target (according to GNU doc)
 html:

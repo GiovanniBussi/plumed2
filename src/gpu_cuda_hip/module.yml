@@ -1,5 +1,5 @@
 name: gpu_cuda_hip
-type: default-off
+type: default-auto
 use: [core, tools, cltools]
 toolchain: cuda
 authors: Daniele Rapetti

@@ -1,5 +1,5 @@
 name: pytorch
-type: default-off
+type: default-auto
 use: [core, function]
 requires: [LIBTORCH]
 authors: Luigi Bonati

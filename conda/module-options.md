@@ -20,8 +20,9 @@ Source modules declare their selection policy and direct native dependencies:
 
 ```yaml
 name: drr
-type: default-off
+type: default-auto
 use: [core, tools, bias, cltools, config]
+requires: [BOOST_SERIALIZATION]
 ```
 
 `type` must be `always`, `default-on`, `default-off` or `default-auto`. Native
@@ -60,12 +61,12 @@ NVIDIA's OpenMP runtime, which must not be mixed with the one of the kernel, so 
 a module is always a separate library: `toolchain: openacc` requires
 `placement: extension`. `placement` is `any` (the default: into the kernel with
 `--enable-modules`, or as an extension against an installed base) or `extension`
-(only as an extension). Native `--enable-modules=all` considers C++ and Python
-modules with kernel placement. A CUDA module is
-enabled only by name (`--enable-modules=+gpu_cuda_hip`), and only then does
-configure look for nvcc or hipcc (or check the Python, for toolchain python).
-A `placement: extension` module enabled by name is a configure error: it is built
-against an installed base (see `extensions/README.md`). The CMake build never compiles them.
+(only as an extension). Native configure checks the toolchain for automatically
+selected modules, including those considered by `--enable-modules=all`.
+Configure probes CUDA first and can fall back to HIP when no backend was
+specified. OpenACC uses the separate extension build during `make` and
+`make install`, with PyYAML as a build requirement. CMake supports C++
+modules with kernel placement and no additional required features.
 
 A module that uses only the headers of another module lists it in `include`:
 
@@ -142,13 +143,16 @@ The omitted `conda` section means empty declarations, unrestricted platforms
 and no dummy output. `platforms` restricts allowed conda subdirectories and
 intersects backend support. `dummy_package: true` preserves an empty
 `plumed-ext-NAME` compatibility output for a module built into the kernel.
-`unavailable_libraries` is informational and does not disable the module.
+`unavailable_libraries` records dependencies outside the current solve.
+Use `publish: false` for a module without a packaged dependency, such as KEnRef
+or ITensor, until the dependency is available.
 
 Hard package dependencies come from `use`, without duplication in `conda`.
-The base package inherits requirements of `always`/`default-on` modules and
-their native dependency closure. Restrictions propagate through hard dependencies.
-Libraries belonging only to default-off modules stay out of the base package.
-
+The base package includes modules requiring only the core libraries. Modules
+using another toolchain, separate placement, or additional native dependencies
+are extension candidates. Those requirements propagate through hard
+dependencies. For example, FFTW belongs to Fourier, while VES and OPES are
+built into the base.
 ## Variants
 
 ```yaml

@@ -82,10 +82,9 @@ with a Python that has `pybind11` (>=3.0) and its shared library, and `numpy` at
 make
 make install
 ```
-(see `extensions/README.md`). The installed module is loaded automatically
-(add its `lib/plumed/plugins` directory to `PLUMED_PLUGIN_PATH` if it is not
-installed next to PLUMED), or with `LOAD MODULE=pycv` when autoloading is
-disabled (`PLUMED_AUTOLOAD=0`). `plumed modules --has pycv` checks that it is available.
+(see `extensions/README.md`). Use `LOAD MODULE=pycv` before pycv actions. For a separate installation prefix,
+add its `lib/plumed/plugins` directory to `PLUMED_PLUGIN_PATH`. Verify
+availability with `plumed --load-module=pycv modules --has pycv`.
 
 An ordinary source build includes pycv in the kernel when Python support is enabled
 and configure finds a usable embedding toolchain. Select the interpreter with:

@@ -9,7 +9,7 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,8 +47,10 @@ if native:
             [str(root / "src/maketools/find_modules.sh")], text=True
         ).split()
     )
-    work = root / "_extensions" / (
-        "native-install" if args.action == "install" else "native"
+    work = (
+        root
+        / "_extensions"
+        / ("native-install" if args.action == "install" else "native")
     )
     if args.action == "install":
         if not (args.libdir and args.includedir):
@@ -146,7 +148,7 @@ def dependencies(name):
 
 
 # Dependencies already installed as extensions of the base, for its build (e.g. the
-# conda package plumed-ext-symfunc): linked, not built again unless they are selected.
+# a separately installed symfunc): linked, not built again unless selected.
 installed = {}
 registrations = (
     [] if native else sorted((base_libdir / "plumed/plugins").glob("*.plumed"))
@@ -326,7 +328,7 @@ def cuda_settings():
         hipcc = shutil.which(cuda_compiler[0])
         if not hipcc:
             raise SystemExit(f"{cuda_compiler[0]} not found")
-        targets = config.get("EXTENSION_HIP_ARCHITECTURES") or "native"
+        targets = config.get("EXTENSION_HIP_ARCHITECTURES", "")
         flags_ = ["-x", "hip"] + [
             "--offload-arch=" + target for target in targets.split()
         ]
@@ -675,6 +677,7 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
     return library
 
 
+installed_files = []
 for name in order:
     directory = work / name
     directory.mkdir(exist_ok=True)
@@ -715,9 +718,10 @@ for name in order:
     try:
         feature_flags, native_flags, enabled_features = module_probes.module_flags(
             catalog["modules"][name]["feature_guards"],
-            catalog["modules"][name]["requires"]
-            if native
-            else policy.get("required_features", []),
+            sorted(
+                (set(catalog["modules"][name]["requires"]) - {"PYTHON_EMBED"})
+                | set(policy.get("required_features", []))
+            ),
             policy.get("optional_features", []),
             policy.get("disabled_features", []),
         )
@@ -970,15 +974,41 @@ for name in order:
                 flags=re.MULTILINE,
             )
             destination.write_text(text)
+            installed_files.append(
+                ("include", destination.relative_to(include_root), destination)
+            )
     if native or args.action == "install":
         records = install_libdir / "plumed/plugins"
         records.mkdir(parents=True, exist_ok=True)
         shutil.copy2(metadata, records / metadata.name)
         if args.action == "install":
             shutil.copy2(library, install_libdir / library.name)
+            installed_files.append(("lib", library.name, install_libdir / library.name))
             if runtime_library:
-                shutil.copy2(runtime_library, install_libdir / runtime_library.name)
+                destination = install_libdir / runtime_library.name
+                shutil.copy2(runtime_library, destination)
+                installed_files.append(("lib", runtime_library.name, destination))
         shutil.copy2(registration, records / registration.name)
+        if args.action == "install":
+            for artifact in (metadata, registration):
+                destination = records / artifact.name
+                installed_files.append(
+                    ("lib", destination.relative_to(install_libdir), destination)
+                )
+
+if native and args.action == "install":
+    manifest = install_libdir / f".{config['program_name']}-native-extensions"
+    with tempfile.NamedTemporaryFile(
+        mode="w", dir=manifest.parent, delete=False
+    ) as report:
+        for location, relative, destination in installed_files:
+            with destination.open("rb") as installed:
+                checksum = subprocess.check_output(
+                    ["cksum"], stdin=installed, text=True
+                ).strip()
+            report.write(f"{checksum} {location}/{relative}\n")
+    os.chmod(report.name, 0o644)
+    os.replace(report.name, manifest)
 (work / "modules.json").write_text(json.dumps(order, indent=2) + "\n")
 
 (work / "native-dependencies.json").write_text(
