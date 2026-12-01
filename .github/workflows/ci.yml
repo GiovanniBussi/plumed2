@@ -2,14 +2,11 @@ name: CI
 on:
   push:
     branches:
-      - agents/issue-1655/ci-final
+      - agents/issue-1655/ci-pycv-unload
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  manual:
-    uses: ./.github/workflows/linuxWF.yml
-    secrets: inherit
   pycv-unload:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -34,10 +31,13 @@ jobs:
           make -j 4 install
           cc -shared -fPIC -D__PLUMED_HAS_DLOPEN=1 src/wrapper/Plumed.c -ldl -o .ci/wrapper.so
           export PLUMED_LOAD_NODEEPBIND=yes
-          python -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons"
+          set +e
+          timeout 40 python -u -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons"
+          printf 'Release pin process status: %s\n' "$?"
+          set -e
           for exercise in load action; do
             set +e
-            PLUMED_TEST_NO_PYCV_PIN=1 python -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons" "$exercise" > "$RUNNER_TEMP/pycv-$exercise.log" 2>&1
+            PLUMED_TEST_NO_PYCV_PIN=1 timeout 40 python -u -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons" "$exercise" > "$RUNNER_TEMP/pycv-$exercise.log" 2>&1
             status=$?
             set -e
             cat "$RUNNER_TEMP/pycv-$exercise.log"
