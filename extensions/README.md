@@ -20,6 +20,14 @@ This builds VES, PAMM and its hard adjmat dependency; it does not rebuild or
 install a kernel. A hard dependency already installed as an extension of the base,
 for the same build (e.g. by an earlier `make install`, or by the conda package
 `plumed-ext-adjmat`), is linked instead of being built again, unless it is selected. Python 3 is needed for this build interface, not at runtime.
+
+A source build can also build a selected C++ module declared with
+`placement: extension` alongside the kernel. The same applies to an explicitly
+selected OpenACC module when the NVIDIA compiler is available. The extension
+build uses Python 3 with PyYAML. Set `EXTENSION_PYTHON` to choose that interpreter.
+The kernel-only build can omit it. The source build keeps extension files in
+`_extensions/native` until installation, and its regression targets search
+those registrations through `PLUMED_PLUGIN_PATH`.
 The installed base supplies its compiler flags and public headers. An explicitly
 set CXX/CXXFLAGS/CPPFLAGS can adapt paths/toolchain activation for a package build;
 it remains the builder's responsibility to preserve C++ ABI compatibility.

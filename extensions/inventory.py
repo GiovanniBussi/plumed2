@@ -158,6 +158,7 @@ def generate_catalog(write=True):
             "source_use": metadata["use"],
             "toolchain": header_field(metadata, "toolchain"),
             "placement": header_field(metadata, "placement"),
+            "requires": header_field(metadata, "requires"),
             # headers only: not enabled, linked or required (see conda/module-options.md)
             "include": header_field(metadata, "include"),
             "recompile": recompiled_sources(declaration, metadata),
@@ -172,7 +173,7 @@ def generate_catalog(write=True):
                 if modules[directory.name]["toolchain"] != "cxx"
                 else (
                     "native"
-                    if modules[directory.name]["type"] == "default-off"
+                    if modules[directory.name]["type"] in ("default-off", "default-auto")
                     else "kernel"
                 )
             ),

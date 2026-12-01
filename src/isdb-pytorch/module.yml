@@ -1,6 +1,7 @@
 name: isdb-pytorch
 type: default-off
 use: [colvar, core, tools]
+requires: [LIBTORCH]
 authors: Max Bonomi and Carlo Camilloni
 description: PyTorch-dependent tools for integrative structural and dynamical biology
 dois: ["10.1093/bioinformatics/btx529"]

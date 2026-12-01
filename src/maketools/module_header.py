@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 # Optional build fields and their defaults (absent from the returned header).
-DEFAULTS = {"toolchain": "cxx", "placement": "any", "include": []}
+DEFAULTS = {"toolchain": "cxx", "placement": "any", "include": [], "requires": []}
 
 
 def check_obsolete(source):
@@ -21,11 +21,11 @@ def read_header(path, text=None):
     fields = {}
     for line in (Path(path).read_text() if text is None else text).splitlines():
         if not re.match(
-            r"""^["']?(type|use|toolchain|placement|include)["']?\s*:""", line
+            r"""^["']?(type|use|toolchain|placement|include|requires)["']?\s*:""", line
         ):
             continue
         key = line.split(":", 1)[0]
-        if re.fullmatch(r"type: (always|default-on|default-off)", line):
+        if re.fullmatch(r"type: (always|default-on|default-off|default-auto)", line):
             value = line[6:]
         elif re.fullmatch(r"use: \[([a-z][a-z0-9_-]*(, [a-z][a-z0-9_-]*)*)?\]", line):
             value = line[6:-1].split(", ") if line[6:-1] else []
@@ -37,9 +37,11 @@ def read_header(path, text=None):
             r"include: \[([a-z][a-z0-9_-]*(, [a-z][a-z0-9_-]*)*)?\]", line
         ):
             value = line[10:-1].split(", ") if line[10:-1] else []
+        elif re.fullmatch(r"requires: \[([A-Z][A-Z0-9_]*(, [A-Z][A-Z0-9_]*)*)?\]", line):
+            value = line[11:-1].split(", ") if line[11:-1] else []
         else:
             raise ValueError(
-                f"{path}: invalid type/use/toolchain/placement/include header syntax: {line}"
+                f"{path}: invalid type/use/toolchain/placement/include/requires header syntax: {line}"
             )
         if key in fields:
             raise ValueError(f"{path}: duplicate {key}")

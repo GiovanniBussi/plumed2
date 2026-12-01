@@ -23,7 +23,7 @@ catalog = generate_catalog()
 modules = {
     name: module
     for name, module in catalog["modules"].items()
-    if module["type"] == "default-off" and module["toolchain"] == "cxx"
+    if module["type"] in ("default-off", "default-auto") and module["toolchain"] == "cxx"
 }
 
 

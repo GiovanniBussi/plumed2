@@ -134,7 +134,7 @@ def regression_selection(catalog):
                 raise ValueError(f"Invalid conda.tests.regtests path: {fixture}")
             packages = (
                 ["plumed-ext-" + name]
-                if module["type"] == "default-off" or policy["dummy_package"]
+                if module["type"] in ("default-off", "default-auto") or policy["dummy_package"]
                 else ["plumed"]
             )
             tests.append(
@@ -193,6 +193,11 @@ def run_build(catalog, module, command, environment=None):
             for value in policy.get("configure_flags", [])
         ]
         if module == "kernel":
+            # Keep the existing packaged base independent of native auto probes.
+            # The package layout will supply this list when it is decoupled from
+            # module defaults.
+            builtin = default_modules(catalog["modules"])
+            command.append("--enable-modules=" + ":".join(["none", *builtin]))
             options = re.findall(
                 r"PLUMED_CONFIG_ENABLE\(\[([^]]+)\]",
                 (Path(__file__).resolve().parents[1] / "configure.ac").read_text(),

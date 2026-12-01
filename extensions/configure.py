@@ -69,7 +69,7 @@ if modules == ["all"]:
     modules = [
         name
         for name, module in catalog["modules"].items()
-        if module["type"] == "default-off"
+        if module["type"] in ("default-off", "default-auto")
         and module["toolchain"] == "cxx"
         and name not in builtin
     ]

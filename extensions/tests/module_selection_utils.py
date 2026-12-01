@@ -35,7 +35,9 @@ def default_selection(headers):
 
 def selected_from_config(root, name, headers):
     settings = dict(
-        line.split("=", 1) for line in (root / "Makefile.conf").read_text().splitlines()
+        line.split("=", 1)
+        for line in (root / "Makefile.conf").read_text().splitlines()
+        if line.startswith(("PLUMED_MODULE_ENABLED=", "PLUMED_MODULE_DISABLED="))
     )
     if headers[name]["type"] == "always":
         return True

@@ -23,16 +23,11 @@ original_config = config_snapshot.read_bytes() if config_snapshot.exists() else 
 try:
     with tempfile.TemporaryDirectory(prefix="plumed-cmake-modules-") as directory:
         for expression, present, absent in (
-            (
-                "reset:+isdb-pytorch",
-                default_modules | {"isdb-pytorch", "colvar"},
-                set(),
-            ),
-            # modules compiled by another toolchain are never selected by all
+            # Unsupported toolchains and required features are excluded by all.
             (
                 "all:-isdb-pytorch",
                 {"isdb", "ves"},
-                {"isdb-pytorch", "gpu_cuda_hip", "gpu_voronoi", "gpu_openacc"},
+                {"isdb-pytorch", "gpu_cuda_hip", "gpu_voronoi", "gpu_openacc", "fourier"},
             ),
             ("none+ves-isdb", {"ves"}, {"isdb", "isdb-pytorch"}),
             ("none:ves", {"ves", "bias", "cltools"}, {"colvar"}),
@@ -42,7 +37,6 @@ try:
                 {"bias"},
             ),
             ("none:colvar", {"colvar"}, {"bias"}),
-            ("none:isdb-pytorch", {"isdb-pytorch", "colvar"}, {"isdb"}),
             ("none:-bias:ves:+bias", {"ves", "bias", "cltools"}, set()),
             ("none:-bias:reset", default_modules, nondefault_modules),
             ("-bias:none:ves", {"ves", "bias", "cltools"}, set()),
@@ -97,8 +91,8 @@ try:
                 result.stderr
             )
             assert "enabling module" not in result.stderr
-        # nor can they be named (another toolchain, or extension only)
-        for module in ("gpu_cuda_hip", "gpu_voronoi", "gpu_openacc"):
+        # Named requests diagnose the missing build support.
+        for module in ("gpu_cuda_hip", "gpu_voronoi", "gpu_openacc", "isdb-pytorch", "fourier"):
             result = subprocess.run(
                 [
                     os.environ.get("CMAKE", "cmake"),

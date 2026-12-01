@@ -114,6 +114,15 @@ class FeatureProbes:
             list(map(str, command)), check=False, text=True, capture_output=True
         )
         log = result.stdout + result.stderr
+        if result.returncode and feature == "BOOST_SERIALIZATION":
+            # MacPorts can provide only the multithreaded library name.
+            command[command.index("-lboost_serialization")] = "-lboost_serialization-mt"
+            result = subprocess.run(
+                list(map(str, command)), check=False, text=True, capture_output=True
+            )
+            log += "\nRetry with boost_serialization-mt:\n" + result.stdout + result.stderr
+            if result.returncode == 0:
+                native[native.index("-lboost_serialization")] = "-lboost_serialization-mt"
         # Recent LibTorch headers require C++20. Upgrade only the modules using
         # these headers, retaining the kernel's C++ ABI and compiler settings.
         if result.returncode and feature in ("LIBTORCH", "LIBMETATOMIC"):

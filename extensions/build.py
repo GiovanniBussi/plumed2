@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build optional modules with the installed base's compiler and ABI settings."""
+"""Build shared modules against a native or installed kernel."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -24,25 +25,64 @@ for line in (root / "Makefile.conf").read_text().splitlines():
     match = re.match(r"^(\w+)=(.*)$", line)
     if match:
         config[match[1]] = match[2]
-base = Path(config["EXTENSION_BASE"])
-prefix = Path(config["EXTENSION_PREFIX"])
-build_id = config["EXTENSION_BUILD_ID"]
-selected = config["EXTENSION_MODULES"].split()
-catalog = generate_catalog()
-work = root / "_extensions"
-work.mkdir(exist_ok=True)
-environment = dict(os.environ, PLUMED_AUTOLOAD="0")
-builtin = set(
-    subprocess.check_output(
-        [str(base / "bin/plumed"), "--list-modules"], env=environment, text=True
-    ).split()
-)
-current_id = subprocess.check_output(
-    [str(base / "bin/plumed"), "--module-build-id"], env=environment, text=True
-).strip()
-if current_id != build_id:
-    raise SystemExit("The installed base changed: configure the extensions again")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("action", choices=("build", "install"))
+parser.add_argument("--native-kernel", type=Path)
+parser.add_argument("--destdir", default="")
+parser.add_argument("--libdir", type=Path)
+parser.add_argument("--includedir", type=Path)
+args = parser.parse_args()
+native = args.native_kernel is not None
 soext = config["SOEXT"]
+environment = dict(os.environ, PLUMED_AUTOLOAD="0")
+if native:
+    base_kernel = args.native_kernel.resolve(strict=True)
+    base_libdir = base_kernel.parent
+    base_headers = root / "src"
+    base = Path(config["prefix"])
+    selected = config["PLUMED_NATIVE_EXTENSIONS"].split()
+    build_id = (root / "src/config/module-build-id").read_text().strip()
+    builtin = set(
+        subprocess.check_output(
+            [str(root / "src/maketools/find_modules.sh")], text=True
+        ).split()
+    )
+    work = root / "_extensions" / (
+        "native-install" if args.action == "install" else "native"
+    )
+    if args.action == "install":
+        if not (args.libdir and args.includedir):
+            parser.error("native install needs --libdir and --includedir")
+        install_libdir = Path(args.destdir + str(args.libdir))
+        install_headers = (
+            Path(args.destdir + str(args.includedir)) / config["program_name"]
+        )
+    else:
+        install_libdir = work
+else:
+    base = Path(config["EXTENSION_BASE"])
+    prefix = Path(config["EXTENSION_PREFIX"])
+    base_libdir = base / "lib"
+    base_headers = base / "include/plumed"
+    base_kernel = base_libdir / f"libplumedKernel.{soext}"
+    install_libdir = prefix / "lib"
+    install_headers = prefix / "include/plumed"
+    selected = config["EXTENSION_MODULES"].split()
+    build_id = config["EXTENSION_BUILD_ID"]
+    work = root / "_extensions"
+    program = str(base / "bin/plumed")
+    builtin = set(
+        subprocess.check_output(
+            [program, "--list-modules"], env=environment, text=True
+        ).split()
+    )
+    current_id = subprocess.check_output(
+        [program, "--module-build-id"], env=environment, text=True
+    ).strip()
+    if current_id != build_id:
+        raise SystemExit("The installed base changed: configure the extensions again")
+catalog = generate_catalog(write=not native)
+work.mkdir(parents=True, exist_ok=True)
 # Modules with "toolchain: cuda": see extensions/configure.py and src/maketools/cuda-flags
 cuda_backend = config.get("EXTENSION_CUDA_BACKEND", "nvcc")
 cuda_compiler = shlex.split(config.get("EXTENSION_CUDA_COMPILER", "")) or [cuda_backend]
@@ -93,7 +133,6 @@ runtime_flags = [
     )
 ]
 cppflags += shlex.split(os.environ.get("CPPFLAGS", ""))
-base_kernel = base / "lib" / f"libplumedKernel.{soext}"
 
 
 # USE describes source dependencies. Of these, only omitted modules are separate
@@ -109,13 +148,16 @@ def dependencies(name):
 # Dependencies already installed as extensions of the base, for its build (e.g. the
 # conda package plumed-ext-symfunc): linked, not built again unless they are selected.
 installed = {}
-for registration in sorted((base / "lib/plumed/plugins").glob("*.plumed")):
+registrations = (
+    [] if native else sorted((base_libdir / "plumed/plugins").glob("*.plumed"))
+)
+for registration in registrations:
     fields = dict(
         line.split(" ", 1)
         for line in registration.read_text().splitlines()
         if " " in line
     )
-    library = base / "lib" / f"libplumed-ext-{registration.stem}.{soext}"
+    library = base_libdir / f"libplumed-ext-{registration.stem}.{soext}"
     if (
         registration.stem in catalog["modules"]
         and registration.stem not in selected
@@ -141,7 +183,7 @@ def visit(name):
     order.append(name)
 
 
-conda_build = os.environ.get("PLUMED_CONDA_BUILD") == "1"
+conda_build = not native and os.environ.get("PLUMED_CONDA_BUILD") == "1"
 
 
 def available(name):
@@ -158,6 +200,11 @@ for module in selected:
         )
         continue
     visit(module)
+
+if native and args.action == "build":
+    for registration in (work / "plumed/plugins").glob("*.plumed"):
+        if registration.stem not in order:
+            registration.unlink()
 
 
 def run(command, env=None):
@@ -209,8 +256,11 @@ for component in ("blas", "lapack"):
     )
 
 native_report = {}
+extension_ldflags = flags("LDFLAGS")
+if native:
+    extension_ldflags += flags("EXTENSION_NATIVE_LDFLAGS")
 probes = FeatureProbes(
-    compiler, cppflags, cxxflags, flags("LDFLAGS"), base, work / "probes"
+    compiler, cppflags, cxxflags, extension_ldflags, base, work / "probes"
 )
 
 
@@ -581,7 +631,7 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
                 *module_cppflags,
                 *module_cxxflags,
                 *settings["flags"],
-                "-I" + str(base / "include/plumed"),
+                "-I" + str(base_headers),
                 "-I" + str(root / "src"),
                 "-c",
                 root / "extensions/python_runtime.cpp",
@@ -600,7 +650,7 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
             *flags("LDFLAGS"),
             "-Wl,-install_name,@rpath/" + library.name,
             *search[1:],
-            "-L" + str(base / "lib"),
+            "-L" + str(base_libdir),
             "-o",
             library,
             obj,
@@ -651,7 +701,7 @@ for name in order:
     if toolchain == "python":
         module_cppflags += [python_settings()["macro"], *python_settings()["flags"]]
         module_cxxflags += python_settings()["cxxflags"]
-    module_ldflags = flags("LDFLAGS") + shlex.split(module_env.get("LDFLAGS", ""))
+    module_ldflags = extension_ldflags + shlex.split(module_env.get("LDFLAGS", ""))
     module_probes = probes
     if any(policy.get(key) for key in ("cppflags", "cxxflags", "ldflags")):
         module_probes = FeatureProbes(
@@ -665,7 +715,9 @@ for name in order:
     try:
         feature_flags, native_flags, enabled_features = module_probes.module_flags(
             catalog["modules"][name]["feature_guards"],
-            policy.get("required_features", []),
+            catalog["modules"][name]["requires"]
+            if native
+            else policy.get("required_features", []),
             policy.get("optional_features", []),
             policy.get("disabled_features", []),
         )
@@ -724,7 +776,7 @@ for name in order:
                     *language,
                     *feature_flags,
                     "-I" + str(module_headers),
-                    "-I" + str(base / "include/plumed"),
+                    "-I" + str(base_headers),
                     "-I" + str(root / "src"),
                     f'-DPLUMED_MODULE_DIR="{name}/"',
                     "-c",
@@ -748,7 +800,6 @@ for name in order:
         search = [
             "-Wl,-install_name,@rpath/" + library.name,
             "-Wl,-rpath,@loader_path",
-            "-Wl,-rpath," + str(base / "lib"),
         ]
     else:
         # -soname=name and -rpath=dir as single tokens: nvc++ passes the words of
@@ -756,9 +807,11 @@ for name in order:
         search = [
             "-Wl,-soname=" + library.name,
             "-Wl,-rpath=$ORIGIN",
-            "-Wl,-rpath=" + str(base / "lib"),
             "-Wl,-z,defs",
         ]
+    if not native or args.action == "build":
+        runpath_flag = "-Wl,-rpath," if soext == "dylib" else "-Wl,-rpath="
+        search.append(runpath_flag + str(base_libdir))
     # PyTorch keeps metatomic/tensor custom-class methods in a static registry.
     # Their native libraries must survive until that registry is destroyed,
     # even after the last PLUMED object releases its extension handles.
@@ -811,7 +864,7 @@ for name in order:
             *module_linker,
             *module_ldflags,
             *search,
-            "-L" + str(base / "lib"),
+            "-L" + str(base_libdir),
             "-o",
             library,
             *objects,
@@ -883,9 +936,8 @@ for name in order:
         flag[2:] for flag in native_flags + numeric_flags if flag.startswith("-l")
     ]
     metadata.write_text(json.dumps(installed_report, indent=2) + "\n")
-    if sys.argv[1] == "install":
-        (prefix / "lib/plumed/plugins").mkdir(parents=True, exist_ok=True)
-        include_root = prefix / "include/plumed"
+    if args.action == "install":
+        include_root = install_headers
         for header in (root / "src" / name).rglob("*"):
             if not header.is_file() or header.suffix not in (
                 ".h",
@@ -918,11 +970,15 @@ for name in order:
                 flags=re.MULTILINE,
             )
             destination.write_text(text)
-        shutil.copy2(metadata, prefix / "lib/plumed/plugins" / metadata.name)
-        shutil.copy2(library, prefix / "lib" / library.name)
-        if runtime_library:
-            shutil.copy2(runtime_library, prefix / "lib" / runtime_library.name)
-        shutil.copy2(registration, prefix / "lib/plumed/plugins" / registration.name)
+    if native or args.action == "install":
+        records = install_libdir / "plumed/plugins"
+        records.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(metadata, records / metadata.name)
+        if args.action == "install":
+            shutil.copy2(library, install_libdir / library.name)
+            if runtime_library:
+                shutil.copy2(runtime_library, install_libdir / runtime_library.name)
+        shutil.copy2(registration, records / registration.name)
 (work / "modules.json").write_text(json.dumps(order, indent=2) + "\n")
 
 (work / "native-dependencies.json").write_text(

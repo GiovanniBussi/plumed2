@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check real configure selection for hyphenated names and legacy expressions."""
 
+import os
 import re
 import shutil
 import subprocess
@@ -19,7 +20,8 @@ default_seeds, default_modules = default_selection(headers)
 default_additions = default_modules - default_seeds
 with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
     root = Path(scratch)
-    shutil.copy2(source / "configure", root / "configure")
+    for name in ("configure", "Makefile.conf.in", "sourceme.sh.in", "stamp-h.in"):
+        shutil.copy2(source / name, root / name)
     (root / "src/maketools").mkdir(parents=True)
     for name in (
         "module-header",
@@ -191,6 +193,39 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             result.stdout + result.stderr
         )
     (root / "src/gpu_cuda_hip.off").unlink()
+
+    # A missing capability is tolerable for defaults and broad selection.
+    # A request by name must either provide the functionality or fail.
+    for expression, success in (("reset", True), ("all", True), ("none:+fourier", False)):
+        result = subprocess.run(
+            [
+                "bash",
+                "configure",
+                "--enable-modules=" + expression,
+                "--disable-fftw",
+                "--disable-boost_serialization",
+                "--disable-mpi",
+                "--disable-openmp",
+                "--disable-python",
+                "--disable-doc",
+            ],
+            env=dict(os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(root / "empty")),
+            cwd=root,
+            text=True,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        if success:
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert "Skipping module fourier: fourier needs FFTW" in result.stdout
+            assert not selected_from_config(root, "fourier", headers)
+            if expression == "all":
+                assert "skipping the kenref module" in result.stdout
+                assert not (root / "kenref-deps").exists()
+        else:
+            assert result.returncode != 0
+            assert "requested fourier needs FFTW" in result.stderr, result.stderr
 
     result = resolve("none", "--enable-kenref")
     assert "compiler cannot create executables" in result.stderr, result.stderr

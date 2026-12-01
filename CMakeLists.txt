@@ -21,12 +21,11 @@ file(MAKE_DIRECTORY ${PLUMED_GEN})
 
 # ---------------------------------------------------------------- modules
 # PLUMED_MODULES has the syntax of ./configure --enable-modules: "reset" (the
-# default: the "always" and "default-on" modules of the src/*/module.yml
+# default: the "always", "default-on" and eligible "default-auto" modules
+# of the src/*/module.yml
 # files), "all", "none" (the "always" modules only), or a ":" separated list
-# such as "+ves:+funnel:-isdb". Modules that need a library this build does
-# not support (drr, fourier, metatomic, pytorch, ttsketch) compile without it,
-# as with ./configure when the library is missing; kenref, which ./configure
-# drops in that case, is never compiled.
+# such as "+ves:+funnel:-isdb". Module-specific library probes are provided by
+# Autoconf. This build skips modules that declare those requirements.
 set(PLUMED_MODULES "reset" CACHE STRING
     "Modules to compile, with the syntax of ./configure --enable-modules")
 include(${PLUMED_SRC}/cmake-msvc/PlumedModules.cmake)
@@ -34,25 +33,25 @@ plumed_check_obsolete_modules("${PLUMED_SRC}")
 set(_all_modules)
 set(_always_modules)
 set(_default_modules)
-# Modules compiled by another toolchain (toolchain: cuda in module.yml) or built only as
-# extensions (placement: extension) are not supported by this build: they are never
-# compiled, and asking for one, or for a module that needs one, is an error.
+# This build supports C++ modules with kernel placement and no module-specific
+# required features. Explicit requests for other modules report the limitation.
 set(_unsupported_modules)
 file(GLOB _module_type_files ${PLUMED_SRC}/src/*/module.yml)
 list(SORT _module_type_files)
 foreach(_mt ${_module_type_files})
-    plumed_read_module("${_mt}" _type _use _toolchain _placement)
+    plumed_read_module("${_mt}" _type _use _toolchain _placement _include _requires)
     get_filename_component(_dir ${_mt} DIRECTORY)
     get_filename_component(_mod ${_dir} NAME)
-    if(NOT _toolchain STREQUAL "cxx" OR NOT _placement STREQUAL "any")
+    if(NOT _toolchain STREQUAL "cxx" OR NOT _placement STREQUAL "any" OR _requires)
         list(APPEND _unsupported_modules ${_mod})
+        set(_unavailable_requires_${_mod} "${_requires}")
         continue()
     endif()
     list(APPEND _all_modules ${_mod})
     if(_type STREQUAL "always")
         list(APPEND _always_modules ${_mod})
     endif()
-    if(_type STREQUAL "always" OR _type STREQUAL "default-on")
+    if(_type STREQUAL "always" OR _type STREQUAL "default-on" OR _type STREQUAL "default-auto")
         list(APPEND _default_modules ${_mod})
     endif()
 endforeach()
@@ -85,7 +84,10 @@ foreach(_tok ${_tokens})
         string(REGEX REPLACE "^[+-]" "" _mod "${_tok}")
         if(_mod IN_LIST _unsupported_modules)
             if(NOT _tok MATCHES "^-")
-                message(FATAL_ERROR "PLUMED_MODULES: module ${_mod} is compiled with another toolchain or only as an extension (see its module.yml), not supported by the CMake build")
+                if(_unavailable_requires_${_mod})
+                    message(FATAL_ERROR "PLUMED_MODULES: module ${_mod} requires ${_unavailable_requires_${_mod}}, not supported by the CMake build")
+                endif()
+                message(FATAL_ERROR "PLUMED_MODULES: module ${_mod} uses another toolchain or extension-only placement, not supported by the CMake build")
             endif()
             continue()
         endif()
@@ -106,14 +108,9 @@ endforeach()
 plumed_resolve_modules("${PLUMED_SRC}" "${MODULES}" "${_excluded_modules}" FALSE MODULES)
 foreach(_mod IN LISTS MODULES)
     if(_mod IN_LIST _unsupported_modules)
-        message(FATAL_ERROR "PLUMED_MODULES: module ${_mod}, needed by the selected modules, is compiled with another toolchain or only as an extension (see its module.yml), not supported by the CMake build")
+        message(FATAL_ERROR "PLUMED_MODULES: required module ${_mod} is not supported by the CMake build (see its module.yml)")
     endif()
 endforeach()
-if(kenref IN_LIST MODULES)
-    message(STATUS "PLUMED_MODULES: kenref needs the KEnRef library, not supported by this build: skipped")
-    list(REMOVE_ITEM MODULES kenref)
-endif()
-# Match configure's final check after unavailable library modules are removed.
 plumed_resolve_modules("${PLUMED_SRC}" "${MODULES}" "${_excluded_modules}" TRUE MODULES)
 # The Windows CMake build uses the imported Win32 thread backend by default.
 # Keep the wrapper frontend enabled when this option is off so the fully

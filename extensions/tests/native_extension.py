@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Build a normally built-in module as a separate library in an isolated tree."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+source = Path(__file__).resolve().parents[2]
+environment = dict(os.environ, PLUMED_AUTOLOAD="0")
+environment.pop("PLUMED_PLUGIN_PATH", None)
+environment.pop("PLUMED_KERNEL", None)
+
+
+def run(*command, env=environment, expected=0, **kwargs):
+    result = subprocess.run(command, env=env, check=False, **kwargs)
+    assert result.returncode == expected, (command, result.returncode, result.stderr)
+    return result
+
+
+with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
+    scratch = Path(directory)
+    tree = scratch / "source"
+    shutil.copytree(
+        source,
+        tree,
+        symlinks=True,
+        ignore=shutil.ignore_patterns(
+            ".git", "_extensions", "autom4te.cache", "__pycache__", "Makefile.conf"
+        ),
+    )
+    declaration = tree / "src/refdist/module.yml"
+    declaration.write_text(declaration.read_text() + "\nplacement: extension\n")
+    prefix = scratch / "prefix"
+    libdir = prefix / "lib64"
+    stage = scratch / "stage"
+    run(
+        "./configure",
+        "--enable-modules=none:+setup:+cltools:+refdist",
+        "--disable-mpi",
+        "--disable-openmp",
+        "--disable-python",
+        "--disable-static-archive",
+        "--disable-doc",
+        f"EXTENSION_PYTHON={sys.executable}",
+        f"--prefix={prefix}",
+        f"--libdir={libdir}",
+        cwd=tree,
+    )
+    build = (os.environ.get("MAKE", "make"), "-j" + os.environ.get("CPU_COUNT", "4"))
+    run(*build, cwd=tree)
+    registers = tree / "_extensions/native/plumed/plugins"
+    assert (registers / "refdist.plumed").is_file()
+    run(
+        tree / "src/lib/plumed", "--load-module=refdist", "modules", "-q", "--has", "refdist",
+        env=dict(environment, PLUMED_PLUGIN_PATH=str(registers)),
+    )
+    assert not prefix.exists()
+
+    run(*build, "install", f"DESTDIR={stage}", cwd=tree)
+    staged_prefix = stage / prefix.relative_to("/")
+    staged_prefix.rename(prefix)
+    program = prefix / "bin/plumed"
+    registration = libdir / "plumed/plugins/refdist.plumed"
+    assert registration.is_file()
+    assert "requires \n" in registration.read_text()
+    run(program, "modules", "-q", "--has", "refdist", expected=1)
+    run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
+    input_file = scratch / "plumed.dat"
+    input_file.write_text("LOAD MODULE=refdist\n")
+    run(program, "driver", "--noatoms", "--plumed", input_file, cwd=scratch)
+
+print("Native extension build, staged installation, and explicit load passed")

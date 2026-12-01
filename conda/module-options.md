@@ -24,7 +24,12 @@ type: default-off
 use: [core, tools, bias, cltools, config]
 ```
 
-`type` must be `always`, `default-on` or `default-off`. `use` replaces the former
+`type` must be `always`, `default-on`, `default-off` or `default-auto`. Native
+configure considers `default-auto` modules by default and checks their required
+features. A top-level declaration such as `requires: [FFTW]` describes capabilities
+needed for the module to work. A named native configure request fails when any
+required feature is missing. Broad selection skips unavailable modules.
+`use` replaces the former
 Makefile `USE=` declaration, with the same dependency order and meaning. These
 are source dependencies, not action/shortcut requirements. Keep `config` where
 needed; it is generated build support rather than a selectable module. Cycles
@@ -97,7 +102,8 @@ read only by the extension build (`extensions/build.py`).
 
 For portable readers, the build fields have a deliberately restricted syntax:
 exactly one top-level line `type: VALUE` and one `use: [name, other-name]`, at
-most one `toolchain: VALUE`, one `placement: VALUE` and one `include: [name]`, with
+most one `toolchain: VALUE`, one `placement: VALUE`, one `include: [name]`
+and one `requires: [FEATURE]`, with
 one space after the colon and comma, no quotes, trailing comments, aliases or
 multiline forms. Dependency identifiers match `[a-z][a-z0-9_-]*`. The shared
 POSIX reader is `src/maketools/module-header`; Python and CMake enforce the same

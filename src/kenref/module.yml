@@ -1,6 +1,7 @@
 name: kenref
 type: default-off
 use: [core, tools, bias]
+requires: [KENREF]
 authors: Amr Alhossary and Colin Smith
 description: kinetic ensemble refinement of a replica ensemble against NMR observables
 dois:

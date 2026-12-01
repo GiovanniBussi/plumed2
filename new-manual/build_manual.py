@@ -541,6 +541,8 @@ def drawModuleNode(index, key, of):
         of.write("style " + str(index) + " fill:blue\n")
     elif getModuleType(key) == "default-on":
         of.write("style " + str(index) + " fill:green\n")
+    elif getModuleType(key) == "default-auto":
+        of.write("style " + str(index) + " fill:orange\n")
     elif getModuleType(key) == "default-off":
         of.write("style " + str(index) + " fill:red\n")
     else:

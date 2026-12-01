@@ -272,6 +272,8 @@ done
 PLUMED_MODULE_ENABLED=" "
 PLUMED_MODULE_DISABLED=" "
 modules_excluded=" "
+modules_requested=" "
+modules_mode=reset
 plumed_module_enable() {
   PLUMED_MODULE_ENABLED=`echo "$PLUMED_MODULE_ENABLED" | sed "s/ $[]1 / /g"`
   PLUMED_MODULE_ENABLED="$PLUMED_MODULE_ENABLED$[]1 "
@@ -310,6 +312,8 @@ AC_ARG_ENABLE([modules],
      case "$modules_mod" in
      (none|all|reset)
        modules_excluded=" "
+       modules_requested=" "
+       modules_mode=$modules_mod
        PLUMED_MODULE_ENABLED=" "
        PLUMED_MODULE_DISABLED=" "
        AC_MSG_NOTICE([Setting modules to ${modules_mod}])
@@ -319,7 +323,7 @@ AC_ARG_ENABLE([modules],
          modules_name=${modules_name#src/}
          case "$modules_mod:$modules_kind" in
            (none:default-on) plumed_module_disable "$modules_name" ;;
-           (all:default-off)
+           (all:default-off|all:default-auto)
              # Other toolchains and extension-only modules must be requested by name.
              if test "$(src/maketools/module-header toolchain "$modules_file")" = cxx &&
                 test "$(src/maketools/module-header placement "$modules_file")" = any; then
@@ -339,6 +343,7 @@ AC_ARG_ENABLE([modules],
          (*" $modules_mod "*) ;;
          (*) modules_excluded="$modules_excluded$modules_mod " ;;
        esac
+       modules_requested=$(echo "$modules_requested" | sed "s/ $modules_mod / /g")
        AC_MSG_NOTICE([Disabling module ${modules_mod}])
        plumed_module_disable "$modules_mod" ;;
      (+*)
@@ -347,6 +352,10 @@ AC_ARG_ENABLE([modules],
          AC_MSG_ERROR([trying to add module $modules_mod which does not exist])
        fi
        modules_excluded=`echo "$modules_excluded" | sed "s/ $modules_mod / /g"`
+       case "$modules_requested" in
+         (*" $modules_mod "*) ;;
+         (*) modules_requested="$modules_requested$modules_mod " ;;
+       esac
        AC_MSG_NOTICE([Enabling module ${modules_mod}])
        plumed_module_enable "$modules_mod" ;;
      (*)
@@ -354,6 +363,10 @@ AC_ARG_ENABLE([modules],
          AC_MSG_ERROR([trying to add module $modules_mod which does not exist])
        fi
        modules_excluded=`echo "$modules_excluded" | sed "s/ $modules_mod / /g"`
+       case "$modules_requested" in
+         (*" $modules_mod "*) ;;
+         (*) modules_requested="$modules_requested$modules_mod " ;;
+       esac
        AC_MSG_NOTICE([Enabling module ${modules_mod}])
        plumed_module_enable "$modules_mod" ;;
      esac
@@ -363,6 +376,19 @@ AC_ARG_ENABLE([modules],
   []
 )
 
+
+# Explicit selections are kept separately from default-auto candidates.
+if test "$modules_mode" = reset ; then
+  for modules_file in src/*/module.yml; do
+    test "$(src/maketools/module-header type "$modules_file")" = default-auto || continue
+    modules_name=${modules_file%/module.yml}
+    modules_name=${modules_name#src/}
+    case "$modules_excluded" in
+      (*" $modules_name "*) continue ;;
+    esac
+    plumed_module_enable "$modules_name"
+  done
+fi
 
 # Evaluate dependencies only after the complete ordered selection expression.
 # The resolver checks conflicts before printing any automatic additions.
@@ -384,6 +410,7 @@ if test "$enable_kenref" = yes; then
   case "$modules_excluded" in
     (*" kenref "*) AC_MSG_ERROR([kenref is explicitly disabled but --enable-kenref was given]) ;;
   esac
+  modules_requested="${modules_requested}kenref "
   plumed_module_enable kenref
 fi
 plumed_resolve_modules
@@ -468,7 +495,7 @@ PLUMED_CONFIG_ENABLE([libhdf5],[search for libhdf5 (needed for the HDF5 tables, 
 PLUMED_CONFIG_ENABLE([system-gemmi],[the gemmi CIF parser installed in the system instead of the copy in src/gemmi],[no])
 PLUMED_CONFIG_ENABLE([libchemfiles],[search for chemfiles, to read more trajectory formats in driver and benchmark],[no])
 PLUMED_CONFIG_ENABLE([linuxperf],[activate the compile options for a more accurate report with perf on linux],[no])
-PLUMED_CONFIG_ENABLE([kenref],[enable the KEnRef pathway (compile the kenref module + find/link libkenref_core); equivalent to --enable-modules=+kenref],[no]) # Added by Amr Alhossary
+PLUMED_CONFIG_ENABLE([kenref],[build kenref and allow fetching libkenref_core if it is missing],[no]) # Added by Amr Alhossary
 # KEnRef find-or-fetch controls: with --enable-kenref, if kenref_core is not already installed, configure
 # clones the KEnRef repo and delegates the build to its own CMake. Override the source / coordinates here.
 AC_ARG_WITH([kenref-src],
@@ -1011,6 +1038,28 @@ if test $zlib = true ; then
   PLUMED_CHECK_PACKAGE([zlib.h],[gzopen],[__PLUMED_HAS_ZLIB],[z])
 fi
 
+# Ask for library probes only when selected modules need them. Explicit feature
+# switches take precedence over the automatic probe request.
+modules_requirements=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" requirements) ||
+  AC_MSG_ERROR([cannot read module requirements])
+module_needs_feature() {
+  printf '%s\n' "$modules_requirements" | awk -v capability="$[]1" '
+    { for (i=2; i<=NF; i++) if ($[]i == capability) found=1 }
+    END { exit !found }'
+}
+if test "${enable_boost_serialization+set}" != set && module_needs_feature BOOST_SERIALIZATION; then
+  boost_serialization=true
+fi
+if test "${enable_libtorch+set}" != set && module_needs_feature LIBTORCH; then
+  libtorch=true
+fi
+if test "${enable_libmetatomic+set}" != set && module_needs_feature LIBMETATOMIC; then
+  libmetatomic=true
+fi
+if test "${enable_libitensor+set}" != set && module_needs_feature LIBITENSOR; then
+  libitensor=true
+fi
+
 if test $boost_serialization = true ; then
   PLUMED_CHECK_CXX_PACKAGE([boost serialization],[
 #include <fstream>
@@ -1149,15 +1198,8 @@ AC_DEFUN([KENREF_CHECK_LIBS], [
   AC_SUBST([KENREF_INCLUDE])
 ])dnl
 
-# ==============================================================================
-# KEnRef gating (Amr Alhossary) — CONVERGENCE.
-# --enable-kenref and --enable-modules=+kenref are two entry points to the SAME
-# pathway: passing EITHER one enables the whole KEnRef feature (the `kenref`
-# module is compiled AND the KEnRef core library is located & linked); passing
-# NEITHER disables it entirely (no dependency, module not built). Because the
-# module overrides are stored in Makefile.conf; both entry points converge to
-# the same configured module and library selection.
-# ==============================================================================
+# KEnRef is off by default. Named selection requires an installed library
+# unless the user specifically permits fetch/build with --enable-kenref.
 KENREF_MIN_VERSION=2.0.0          # floor that catches a stale/mismatched kenref_core (keep in lockstep
                                   # with KEnRef's CMake project(VERSION); v2.0.0 = model-abstraction restructure)
 
@@ -1174,16 +1216,7 @@ case " $(echo "$kenref_modules" | tr '\n' ' ') " in
   (*" kenref "*) kenref_module_on=yes ;;
 esac
 
-# Is the LIBRARY required, or merely welcome?
-#
-#   --enable-kenref              the user asked for KEnRef by name -> not finding it is an ERROR, and
-#                                configure may fetch and build it.
-#   --enable-modules=all (or +kenref) alone
-#                                the user asked to build every module they can. KEnRef is an external
-#                                dependency they never mentioned, so a missing library must NOT fail the
-#                                build and must NEVER trigger a download: skip the module and carry on.
-#                                This is what lets `--enable-modules=all` keep working on a machine that
-#                                has never heard of KEnRef -- which is exactly what PLUMED's own CI does.
+# Only this option permits fetching. Broad selection skips unavailable KEnRef.
 kenref_required=no
 test "$kenref" = true && kenref_required=yes
 
@@ -1205,8 +1238,10 @@ if test "$kenref" = true || test "$kenref_module_on" = yes ; then
      || pkg-config --exists "kenref_and_eigen3 >= $KENREF_MIN_VERSION" 2>/dev/null ; then
     AC_MSG_NOTICE([KEnRef: found an installed kenref_core >= $KENREF_MIN_VERSION via pkg-config])
   elif test "$kenref_required" = no ; then
-    # Enabled only by --enable-modules=all/+kenref, and no library present. Do not download anything and
-    # do not fail: switch the module back off and continue, as an unavailable optional dependency should.
+    case "$modules_requested" in
+      (*" kenref "*) AC_MSG_ERROR([kenref was requested but kenref_core was not found; install it or use --enable-kenref to allow fetching]) ;;
+    esac
+    # Broad selection uses only locally available dependencies.
     AC_MSG_NOTICE([KEnRef: kenref_core not found and --enable-kenref was not given -> skipping the kenref module])
     plumed_module_disable kenref
     kenref_skipped=yes
@@ -1258,10 +1293,26 @@ fi
 # because it was only implied by --enable-modules and no library is present.
 if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_module_on" = yes ) ; then
 
-  # authoritative check (finds it whether pre-installed or just built) + CFLAGS/LIBS wiring:
+  # Broad selection also needs the exported interface before adding link flags.
+  if test "$kenref_required" = no && ! pkg-config --exists kenref_plumed 2>/dev/null &&
+     ! pkg-config --exists kenref_plumed_and_eigen3 2>/dev/null; then
+    case "$modules_requested" in
+      (*" kenref "*) AC_MSG_ERROR([kenref was requested but its PLUMED interface was not found; check PKG_CONFIG_PATH]) ;;
+    esac
+    AC_MSG_NOTICE([KEnRef: PLUMED interface not found -> skipping the kenref module])
+    plumed_module_disable kenref
+    kenref_skipped=yes
+  fi
+fi
+
+if test "$kenref_skipped" != yes && ( test "$kenref" = true || test "$kenref_module_on" = yes ) ; then
+  # The same link probe handles installed and explicitly fetched libraries.
   KENREF_CHECK_LIBS
   if test "$HAVE_KENREF" != yes ; then
     if test "$kenref_required" = no ; then
+      case "$modules_requested" in
+        (*" kenref "*) AC_MSG_ERROR([kenref was requested but the installed kenref_core is unusable; see config.log]) ;;
+      esac
       AC_MSG_NOTICE([KEnRef: kenref_core unusable and --enable-kenref was not given -> skipping the kenref module])
       plumed_module_disable kenref
       kenref_skipped=yes
@@ -1324,7 +1375,7 @@ else
 fi
 
 # libmetatomic requires libtorch
-if test $libmetatomic = true ; then
+if test $libmetatomic = true && test "$enable_libtorch" != no ; then
   libtorch=true;
 fi
 
@@ -1364,7 +1415,7 @@ if test $libtorch = true ; then
   fi
 fi
 
-if test $libmetatomic = true ; then
+if test $libmetatomic = true && test "$__PLUMED_HAS_LIBTORCH" = yes ; then
   # find metatomic & related libraries
   PLUMED_CHECK_CXX_PACKAGE([libmetatomic],[
     // torch header creates a lot a pedantic warnings, which we can't do anything about
@@ -1398,7 +1449,7 @@ if test $libmetatomic = true ; then
 fi
 
 # libitensor requires libhdf5
-if test $libitensor = true ; then
+if test $libitensor = true && test "$enable_libhdf5" != no ; then
   libhdf5=true;
 fi
 
@@ -1442,7 +1493,7 @@ if test $libchemfiles = true ; then
   ], [__PLUMED_HAS_LIBCHEMFILES], [chemfiles])
 fi
 
-if test $libitensor = true ; then
+if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
   # NOTE: ITensor headers use C++20 'requires' expressions. -fconcepts enables them on
   # GCC without forcing -std=c++20 globally. When PLUMED upgrades to -std=c++20
   # everywhere, this PLUMED_CHECK_CXXFLAG call can be removed.
@@ -1485,6 +1536,29 @@ fi
 # I leave it by default, since it seems harmless
 AC_DEFINE([_REENTRANT])
 
+# Remove unavailable candidates before routing modules to build targets. Walk the
+# hard dependencies for each root so missing capabilities propagate through USE.
+modules_unavailable=$(
+  printf '%s\n' "$modules_requirements" | while read -r modules_name modules_features; do
+    for modules_feature in $modules_features; do
+      if ! grep "^#define __PLUMED_HAS_${modules_feature} 1$" confdefs.h >/dev/null; then
+        printf '%s:%s ' "$modules_name" "$modules_feature"
+        break
+      fi
+    done
+  done
+)
+modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
+  AC_MSG_ERROR([cannot provide explicitly requested modules])
+if test -n "$modules_skipped"; then
+  while read -r modules_name modules_reason; do
+    AC_MSG_NOTICE([Skipping module $modules_name: $modules_reason])
+    plumed_module_disable "$modules_name"
+  done <<_PLUMED_SKIPPED
+$modules_skipped
+_PLUMED_SKIPPED
+fi
+
 #### Modules with "toolchain: cuda" in module.yml ####
 # Only when such a module is enabled: their .cu files are compiled by nvcc (or hipcc with
 # --enable-hip); the kernel is still linked by the C++ compiler (LDSHARED), with the GPU runtime
@@ -1494,12 +1568,38 @@ CUDA_FLAGS=
 KERNEL_LDFLAGS=
 cuda_modules=
 python_modules=
+PLUMED_NATIVE_EXTENSIONS=
+AC_ARG_VAR([EXTENSION_PYTHON],[Python with PyYAML for building separate extensions])
+AC_ARG_VAR([NVCXX],[NVIDIA C++ compiler for OpenACC extensions])
+AC_ARG_VAR([ACCTARGET],[OpenACC targets for separate extensions, default gpu])
+AC_ARG_VAR([NVCXXFLAGS],[additional OpenACC compiler and linker flags])
 toolchain_modules=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED") ||
   AC_MSG_ERROR([invalid module selection for compiler checks])
 for modules_name in $toolchain_modules; do
   modules_file=src/$modules_name/module.yml
   if test "$(src/maketools/module-header placement "$modules_file")" = extension ; then
-    AC_MSG_ERROR([module $modules_name can only be built as an extension, against an installed base (--with-extension-base, see extensions/README.md)])
+    case "$(src/maketools/module-header toolchain "$modules_file")" in
+      cxx) ;;
+      openacc)
+        test -n "$NVCXX" || NVCXX=nvc++
+        test -n "$ACCTARGET" || ACCTARGET=gpu
+        AC_MSG_CHECKING([whether $NVCXX can compile and link an OpenACC program])
+        cat > conftest_openacc.cpp <<_PLUMED_OPENACC_EOF
+#include <openacc.h>
+int main() { return acc_get_num_devices(acc_device_default); }
+_PLUMED_OPENACC_EOF
+        if $NVCXX $NVCXXFLAGS -acc="$ACCTARGET" conftest_openacc.cpp -o conftest_openacc$EXEEXT >&AS_MESSAGE_LOG_FD 2>&1 ; then
+          AC_MSG_RESULT([yes])
+        else
+          AC_MSG_RESULT([no])
+          AC_MSG_ERROR([cannot use $NVCXX for $modules_name, see config.log])
+        fi
+        rm -f conftest_openacc.cpp conftest_openacc$EXEEXT
+        ;;
+      *) AC_MSG_ERROR([module $modules_name can only be built as an extension, against an installed base (--with-extension-base, see extensions/README.md)]) ;;
+    esac
+    PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name"
+    continue
   fi
   if test "$(src/maketools/module-header toolchain "$modules_file")" = cuda ; then
     cuda_modules="$cuda_modules $modules_name"
@@ -1508,6 +1608,7 @@ for modules_name in $toolchain_modules; do
     python_modules="$python_modules $modules_name"
   fi
 done
+AC_SUBST([PLUMED_NATIVE_EXTENSIONS])
 
 if test -n "$cuda_modules" ; then
   AC_MSG_NOTICE([Modules compiled with the cuda toolchain:$cuda_modules])
@@ -2242,6 +2343,22 @@ modules_final=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_E
   AC_MSG_ERROR([cannot report enabled modules])
 modules_final=$(echo "$modules_final" | tr '\n' ' ')
 AC_MSG_NOTICE([Enabled modules: $modules_final])
+
+if test -n "$PLUMED_NATIVE_EXTENSIONS"; then
+  if test -z "$SOEXT" || test "$__PLUMED_HAS_DLOPEN" != yes; then
+    AC_MSG_ERROR([separate modules require shared libraries and dynamic loading:$PLUMED_NATIVE_EXTENSIONS])
+  fi
+  test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
+  if ! "$EXTENSION_PYTHON" -c 'import yaml' >&AS_MESSAGE_LOG_FD 2>&1 ; then
+    AC_MSG_ERROR([EXTENSION_PYTHON=$EXTENSION_PYTHON needs PyYAML to build:$PLUMED_NATIVE_EXTENSIONS])
+  fi
+  for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
+    plumed_module_disable "$modules_name"
+  done
+  src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$PLUMED_NATIVE_EXTENSIONS" check ||
+    AC_MSG_ERROR([a kernel module depends on a separate extension])
+  AC_MSG_NOTICE([Separate modules:$PLUMED_NATIVE_EXTENSIONS])
+fi
 
 # Normalize the two persistent override lists; no module state files are written.
 PLUMED_MODULE_ENABLED=$(echo "$PLUMED_MODULE_ENABLED" | xargs)

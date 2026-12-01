@@ -288,7 +288,7 @@ class ModuleOptions(unittest.TestCase):
         )
         self.assertEqual(
             json.loads(record.read_text()),
-            [["--example=" + str(self.root / "with space")], "-O2 -DTEST=1"],
+            [["--example=" + str(self.root / "with space"), "--enable-modules=none:tools"], "-O2 -DTEST=1"],
         )
 
     def test_required_optional_disabled_probes(self):
