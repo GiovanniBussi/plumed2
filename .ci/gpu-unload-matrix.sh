@@ -74,9 +74,25 @@ for linkage in "${labels[@]}"; do
         nm --defined-only "$library" | grep -E 'acc_(init|shutdown)|__pgi_' > "$logs/$module-$variant.bundled"
         sed -n '1,12p' "$logs/$module-$variant.bundled"
       fi
-      python3 .ci/unload-matrix.py --base "$base" --addons "$addons" --logs "$logs" \
-        --probes "$RUNNER_TEMP" --fixture "$PWD" --module "$module" --variant "$variant" \
-        --runtime "${runtimes[@]}" || failed=1
+      driver=(python3 .ci/unload-matrix.py --base "$base" --addons "$addons" --logs "$logs"
+        --probes "$RUNNER_TEMP" --fixture "$PWD" --module "$module")
+      if [[ ${HIP_COMPONENT_SCAN:-0} == 1 && $toolchain == hip && $pin == unpinned ]]; then
+        driver+=(--expect-exit-crash)
+        test "${#runtimes[@]}" -eq 3
+        for mask in 1 2 3 4 5 6; do
+          selected=()
+          for index in 0 1 2; do
+            if (( mask & (1 << index) )); then selected+=("${runtimes[index]}"); fi
+          done
+          "${driver[@]}" --variant "$variant-subset$mask" --runtime "${selected[@]}" || failed=1
+        done
+        PLUMED_AUTOLOAD=0 PLUMED_LOAD_NODEEPBIND=yes PLUMED_PLUGIN_PATH="$addons/lib/plumed/plugins" \
+          timeout 40 gdb --batch -ex 'set pagination off' -ex run -ex 'thread apply all bt 16' \
+          --args "$RUNNER_TEMP/probe-runtime" "$base/lib/libplumedKernel.so" "$library" \
+          "$module" local cold load plain "" "${runtimes[@]}" > "$logs/$module-cold-backtrace.log" 2>&1 || true
+        tail -40 "$logs/$module-cold-backtrace.log"
+      fi
+      "${driver[@]}" --variant "$variant" --runtime "${runtimes[@]}" || failed=1
     done
   done
 done

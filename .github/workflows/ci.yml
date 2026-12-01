@@ -1,8 +1,8 @@
-name: GPU kernel-side preload diagnostics
+name: OpenACC and ROCm 6.2 preload follow-up
 on:
   push:
     branches:
-      - agents/issue-1655/ci-gpu-kernel-preload
+      - agents/issue-1655/ci-openacc-hip-preload
 permissions:
   contents: read
 jobs:
@@ -14,10 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {toolchain: cuda, version: '12.9'}
-          - {toolchain: cuda, version: '13.0'}
           - {toolchain: hip, version: '6.2.4'}
-          - {toolchain: hip, version: '7.2.4'}
           - {toolchain: openacc, version: '26.9'}
     env:
       PLUMED_NUM_THREADS: '1'
@@ -30,33 +27,9 @@ jobs:
           TOOLCHAIN: ${{ matrix.toolchain }}
         run: |
           if [[ $TOOLCHAIN == openacc ]]; then
-            export BASE_EXTRA=:+function:+gridtools:+isdb:+matrixtools:+secondarystructure:+symfunc
+            export BASE_EXTRA=:+generic:+function:+gridtools:+isdb:+matrixtools:+secondarystructure:+symfunc
           fi
           bash .ci/build-unload-base.sh
-      - name: Install CUDA toolkit
-        if: matrix.toolchain == 'cuda'
-        env:
-          CUDA_VERSION: ${{ matrix.version }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/mamba"
-          curl -fsSL --retry 5 --retry-all-errors \
-            https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.0.5-0.tar.bz2 \
-            | tar -xj -C "$RUNNER_TEMP/mamba" bin/micromamba
-          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba/cache"
-          cuda="$RUNNER_TEMP/cuda"
-          for attempt in 1 2 3; do
-            if "$RUNNER_TEMP/mamba/bin/micromamba" create -y -q -p "$cuda" -c conda-forge \
-              "cuda-version=$CUDA_VERSION" cuda-nvcc-impl cuda-cudart-dev cuda-cccl; then
-              break
-            fi
-            test "$attempt" != 3
-            rm -rf "$cuda"
-            sleep 10
-          done
-          "$cuda/bin/nvcc" --version
-          echo "$cuda/bin" >> "$GITHUB_PATH"
-          echo "CUDA_ROOT=$cuda" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$cuda/lib:$cuda/targets/x86_64-linux/lib" >> "$GITHUB_ENV"
       - name: Install ROCm toolkit
         if: matrix.toolchain == 'hip'
         env:
@@ -69,7 +42,7 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/rocm.list
           printf 'Package: *\nPin: release o=repo.radeon.com\nPin-Priority: 600\n' | sudo tee /etc/apt/preferences.d/rocm-pin-600
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends rocm-hip-runtime-dev rocthrust-dev rocprim-dev hipcub-dev
+          sudo apt-get install -y -q --no-install-recommends rocm-hip-runtime-dev rocthrust-dev rocprim-dev hipcub-dev gdb
           /opt/rocm/bin/hipcc --version
           echo "/opt/rocm/bin" >> "$GITHUB_PATH"
           echo "LD_LIBRARY_PATH=/opt/rocm/lib" >> "$GITHUB_ENV"
@@ -91,7 +64,9 @@ jobs:
       - name: Relink extensions and measure repeated loads
         env:
           TOOLCHAIN: ${{ matrix.toolchain }}
-        run: bash .ci/gpu-unload-matrix.sh "$TOOLCHAIN"
+        run: |
+          if [[ $TOOLCHAIN == hip ]]; then export HIP_COMPONENT_SCAN=1; fi
+          bash .ci/gpu-unload-matrix.sh "$TOOLCHAIN"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
