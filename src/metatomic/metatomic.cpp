@@ -167,7 +167,7 @@ public:
 #include <metatensor/torch.hpp>
 #include <metatomic/torch.hpp>
 
-#if METATOMIC_TORCH_VERSION_PATCH < 20 && defined(__PLUMED_HAS_DLOPEN)
+#ifdef __PLUMED_HAS_DLOPEN
 #include <dlfcn.h>
 #endif
 
@@ -179,7 +179,9 @@ namespace metatomic {
 
 // metatomic-torch 0.1.20 pins its own library. Older releases leave
 // LibTorch's process registry pointing into code that dlclose can unmap.
-#if METATOMIC_TORCH_VERSION_PATCH < 20 && defined(RTLD_NODELETE)
+#if defined(RTLD_NODELETE) && METATOMIC_TORCH_VERSION_MAJOR == 0 && \
+    (METATOMIC_TORCH_VERSION_MINOR < 1 || \
+     (METATOMIC_TORCH_VERSION_MINOR == 1 && METATOMIC_TORCH_VERSION_PATCH < 20))
 namespace {
 [[maybe_unused]] const bool keepMetatomicTorchLoaded=[] {
   Dl_info info;
