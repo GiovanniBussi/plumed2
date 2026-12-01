@@ -51,7 +51,7 @@ runs:
         echo "Install generic packages"
         sudo apt-get update -qq
         sudo apt-get install -y libatlas-base-dev
-        sudo apt-get install -y libfftw3-dev python3-yaml
+        sudo apt-get install -y libfftw3-dev
       shell: bash
 
     - name: Install boost
@@ -73,7 +73,6 @@ runs:
         echo "Setting up the basig enviroment variables for running plumed installed with --prefix=\"\$HOME/opt\""
         #accessing installed plumed
         echo "$HOME/opt/bin" >> $GITHUB_PATH
-        echo "EXTENSION_PYTHON=/usr/bin/python3" >> $GITHUB_ENV
         echo "CPATH=$HOME/opt/include:$CPATH" >> $GITHUB_ENV
         echo "INCLUDE=$HOME/opt/include:$INCLUDE" >> $GITHUB_ENV
         echo "LIBRARY_PATH=$HOME/opt/lib:$LIBRARY_PATH" >> $GITHUB_ENV

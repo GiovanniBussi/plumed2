@@ -16,7 +16,7 @@ from pathlib import Path
 import python_embed
 from conda_config import build_environment, supported
 from features import FeatureProbes, dependency_identity, feature_identity
-from inventory import generate_catalog
+from inventory import build_modules, generate_catalog
 from symbols import module_symbol
 
 root = Path(__file__).resolve().parent.parent
@@ -83,7 +83,8 @@ else:
     ).strip()
     if current_id != build_id:
         raise SystemExit("The installed base changed: configure the extensions again")
-catalog = generate_catalog(write=not native)
+conda_build = not native and os.environ.get("PLUMED_CONDA_BUILD") == "1"
+modules = generate_catalog()["modules"] if conda_build else build_modules()
 work.mkdir(parents=True, exist_ok=True)
 # Modules with "toolchain: cuda": see extensions/configure.py and src/maketools/cuda-flags
 cuda_backend = config.get("EXTENSION_CUDA_BACKEND", "nvcc")
@@ -98,7 +99,7 @@ nvcxxflags = shlex.split(config.get("EXTENSION_NVCXXFLAGS", ""))
 # not hide the source headers of another extension being rebuilt in this tree.
 module_headers = work / ("headers-" + build_id)
 module_headers.mkdir(exist_ok=True)
-for module in catalog["modules"]:
+for module in modules:
     if module in builtin:
         continue
     link = module_headers / module
@@ -134,6 +135,22 @@ runtime_flags = [
         ("-fopenmp", "-qopenmp", "-fiopenmp", "-openmp", "-mp", "-pthread", "-stdlib=")
     )
 ]
+# Apple Clang can enable OpenMP with a preprocessor flag and an explicit
+# runtime library. Its driver then contributes no OpenMP linker flags.
+dynamic_flags = flags("DYNAMIC_LIBS")
+openmp_libraries = [
+    flag
+    for flag in dynamic_flags
+    if flag in ("-lomp", "-lgomp", "-liomp5")
+    or (
+        Path(flag).is_absolute()
+        and re.match(r"^lib(?:omp|gomp|iomp5)\.", Path(flag).name)
+    )
+]
+if openmp_libraries:
+    runtime_flags += [
+        flag for flag in dynamic_flags if flag.startswith("-L")
+    ] + openmp_libraries
 cppflags += shlex.split(os.environ.get("CPPFLAGS", ""))
 
 
@@ -142,8 +159,8 @@ cppflags += shlex.split(os.environ.get("CPPFLAGS", ""))
 def dependencies(name):
     return [
         dep
-        for dep in catalog["modules"][name]["source_use"]
-        if dep not in builtin and dep in catalog["modules"]
+        for dep in modules[name]["source_use"]
+        if dep not in builtin and dep in modules
     ]
 
 
@@ -161,7 +178,7 @@ for registration in registrations:
     )
     library = base_libdir / f"libplumed-ext-{registration.stem}.{soext}"
     if (
-        registration.stem in catalog["modules"]
+        registration.stem in modules
         and registration.stem not in selected
         and fields.get("build") == build_id
         and library.exists()
@@ -185,11 +202,8 @@ def visit(name):
     order.append(name)
 
 
-conda_build = not native and os.environ.get("PLUMED_CONDA_BUILD") == "1"
-
-
 def available(name):
-    return supported(catalog["modules"][name]["conda"]) and all(
+    return supported(modules[name]["conda"]) and all(
         dep in installed or available(dep) for dep in dependencies(name)
     )
 
@@ -259,10 +273,24 @@ for component in ("blas", "lapack"):
 
 native_report = {}
 extension_ldflags = flags("LDFLAGS")
+resolved_features = {}
 if native:
     extension_ldflags += flags("EXTENSION_NATIVE_LDFLAGS")
+    if config.get("HAVE_KENREF") == "yes":
+        # configure may have installed KEnRef into a private prefix accessible
+        # through pkg-config only during configure.
+        resolved_features["KENREF"] = (
+            flags("KENREF_PLUMED_CPPFLAGS") + flags("KENREF_INCLUDE"),
+            flags("KENREF_LIBS"),
+        )
 probes = FeatureProbes(
-    compiler, cppflags, cxxflags, extension_ldflags, base, work / "probes"
+    compiler,
+    cppflags,
+    cxxflags,
+    extension_ldflags,
+    base,
+    work / "probes",
+    resolved=resolved_features,
 )
 
 
@@ -683,16 +711,14 @@ for name in order:
     directory = work / name
     directory.mkdir(exist_ok=True)
     sources = sorted((root / "src" / name).glob("*.cpp"))
-    toolchain = catalog["modules"][name].get("toolchain", "cxx")
+    toolchain = modules[name]["toolchain"]
     cuda_sources = (
         sorted((root / "src" / name).glob("*.cu")) if toolchain == "cuda" else []
     )
     # core sources compiled again by nvc++ into the module (recompile in module.yml)
-    recompiled = [
-        root / "src" / source for source in catalog["modules"][name]["recompile"]
-    ]
+    recompiled = [root / "src" / source for source in modules[name]["recompile"]]
     identity = directory / "module_identity.cpp"
-    policy = catalog["modules"][name]["conda"] if conda_build else {}
+    policy = modules[name]["conda"] if conda_build else {}
     module_env = build_environment(
         policy, dict(os.environ, CPPFLAGS="", CXXFLAGS="", LDFLAGS="")
     )
@@ -718,9 +744,9 @@ for name in order:
         )
     try:
         feature_flags, native_flags, enabled_features = module_probes.module_flags(
-            catalog["modules"][name]["feature_guards"],
+            modules[name]["feature_guards"],
             sorted(
-                (set(catalog["modules"][name]["requires"]) - {"PYTHON_EMBED"})
+                (set(modules[name]["requires"]) - {"PYTHON_EMBED"})
                 | set(policy.get("required_features", []))
             ),
             policy.get("optional_features", []),
@@ -817,6 +843,10 @@ for name in order:
     if not native or args.action == "build":
         runpath_flag = "-Wl,-rpath," if soext == "dylib" else "-Wl,-rpath="
         search.append(runpath_flag + str(base_libdir))
+    if name == "kenref" and config.get("EXTENSION_RPATH") == "true":
+        search.extend(
+            "-Wl,-rpath," + flag[2:] for flag in native_flags if flag.startswith("-L")
+        )
     toolchain_link = []
     runtime_library = None
     if toolchain == "cuda":
@@ -957,7 +987,7 @@ for name in order:
                 match, include_root=include_root, destination=destination
             ):
                 module, rest = match.groups()
-                if module not in catalog["modules"]:
+                if module not in modules:
                     return match[0]
                 target = os.path.relpath(include_root / module, destination.parent)
                 return '#include "' + target + "/" + rest

@@ -66,13 +66,16 @@ int main(){::kenref::bootstrapModels();}
 
 
 class FeatureProbes:
-    def __init__(self, compiler, cppflags, cxxflags, ldflags, prefix, directory):
+    def __init__(
+        self, compiler, cppflags, cxxflags, ldflags, prefix, directory, resolved=None
+    ):
         self.compiler = compiler
         self.cppflags = cppflags
         self.cxxflags = cxxflags
         self.ldflags = ldflags
         self.prefix = prefix
         self.directory = directory
+        self.resolved = resolved or {}
         directory.mkdir(parents=True, exist_ok=True)
         self.results = {}
 
@@ -86,7 +89,11 @@ class FeatureProbes:
         ]
         includes += definition.get("flags", [])
         native = ["-l" + name for name in definition["libraries"]]
-        for packages in definition.get("pkg_config", []):
+        configured = self.resolved.get(feature)
+        if configured:
+            includes += configured[0]
+            native += configured[1]
+        for packages in definition.get("pkg_config", []) if not configured else ():
             pkg_environment = dict(os.environ, PKG_CONFIG_ALLOW_SYSTEM_LIBS="1")
             try:
                 cflags, libraries = (

@@ -4,8 +4,8 @@
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
+import venv
 from pathlib import Path
 
 source = Path(__file__).resolve().parents[2]
@@ -14,6 +14,7 @@ environment.pop("PLUMED_AUTOLOAD", None)
 environment.pop("PLUMED_ROOT", None)
 environment.pop("PLUMED_PLUGIN_PATH", None)
 environment.pop("PLUMED_KERNEL", None)
+environment.pop("PYTHONPATH", None)
 
 
 def run(*command, env=environment, expected=0, **kwargs):
@@ -24,6 +25,15 @@ def run(*command, env=environment, expected=0, **kwargs):
 
 with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     scratch = Path(directory)
+    interpreter = scratch / "python"
+    venv.create(interpreter, with_pip=False)
+    python = interpreter / "bin/python"
+    run(
+        python,
+        "-I",
+        "-c",
+        "import importlib.util; assert importlib.util.find_spec('yaml') is None",
+    )
     tree = scratch / "source"
     shutil.copytree(
         source,
@@ -45,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
         "--disable-python",
         "--disable-static-archive",
         "--disable-doc",
-        f"EXTENSION_PYTHON={sys.executable}",
+        f"EXTENSION_PYTHON={python}",
         f"--prefix={prefix}",
         f"--libdir={libdir}",
     )
@@ -87,6 +97,20 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     run(program, "driver", "--noatoms", "--plumed", input_file, cwd=scratch)
 
     own_library = next(libdir.glob("libplumed-ext-refdist.*"))
+    assert (
+        Path(
+            run(
+                program,
+                "--load-module=refdist",
+                "modules",
+                "--library",
+                "refdist",
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+        )
+        == own_library.resolve()
+    )
     independently_installed = [
         libdir / own_library.name.replace("refdist", "other"),
         registration.with_name("other.plumed"),

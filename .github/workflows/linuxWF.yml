@@ -272,7 +272,6 @@ jobs:
         # also carries the -march the library was built with, which the module must match.
         echo "PKG_CONFIG_PATH=$HOME/opt/kenref/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
         echo "LD_LIBRARY_PATH=$HOME/opt/kenref/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
-        echo "PLUMED_CONFIG=$PLUMED_CONFIG --enable-kenref" >> $GITHUB_ENV
     - name: Configure PLUMED
       id: config
       run: |
@@ -292,6 +291,14 @@ jobs:
         # check for global symbols, see https://github.com/plumed/plumed2/issues/549
         make nmcheck
         ccache -s -M "$PLUMED_CCACHE_SIZE"
+    - name: Check that the installed KEnRef extension loads
+      if: ${{ ! contains(matrix.variant, '-debug-') && ! contains(matrix.variant, '-nvhpc-') }}
+      run: |
+        if plumed --no-mpi config -q module kenref; then
+          echo "KEnRef was unexpectedly built into the kernel" >&2
+          exit 1
+        fi
+        plumed --no-mpi --load-module=kenref modules -q --has kenref
     - name: Check that chemfiles is enabled
       # configure only warns when it cannot link chemfiles: the regtests that need it would then be skipped
       if: steps.chemfiles.outputs.ref != ''
@@ -301,7 +308,6 @@ jobs:
     - name: Verify installed C++ extension visibility and dependency closure
       if: contains(matrix.variant, '-nvhpc-')
       run: |
-        pip install --user -r extensions/requirements.txt
         git worktree add "$RUNNER_TEMP/cxx-extension-source" HEAD
         export PLUMED_PLUGIN_PATH="$RUNNER_TEMP/cxx-extensions/lib/plumed/plugins"
         (
@@ -357,7 +363,6 @@ jobs:
           PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '/comm_libs/' | paste -sd: -)
           export PATH="$HOME/opt/bin:$PATH"
           export OMPI_MCA_pml=ob1 OMPI_MCA_btl=self,vader OMPI_MCA_osc=^ucx
-          pip install --user -r extensions/requirements.txt
           # in another work tree: the configuration of the extensions replaces Makefile.conf
           git worktree add "$HOME/ext-src" HEAD
           (
@@ -533,7 +538,7 @@ jobs:
     - name: Build pycv as an extension and run its tests
       if: contains( matrix.variant, '-pycv-' )
       run: |
-        python -m pip install -r extensions/requirements.txt "pybind11>=3.0" numpy pytest
+        python -m pip install "pybind11>=3.0" numpy pytest
         git worktree add "$HOME/ext-src" HEAD
         (
           cd "$HOME/ext-src"

@@ -15,13 +15,14 @@ def check_obsolete(source):
 def read_header(path, text=None):
     """Read the restricted top-level YAML fields, preserving USE order.
 
-    type and use are required; toolchain, placement and include are optional
-    and are returned only when present (see DEFAULTS). toolchain openacc
-    requires placement extension."""
+    type and use are required. Optional fields are returned when present.
+    toolchain openacc requires placement extension. recompile is read only
+    by the extension build tools."""
     fields = {}
     for line in (Path(path).read_text() if text is None else text).splitlines():
         if not re.match(
-            r"""^["']?(type|use|toolchain|placement|include|requires)["']?\s*:""", line
+            r"""^["']?(type|use|toolchain|placement|include|requires|recompile)["']?\s*:""",
+            line,
         ):
             continue
         key = line.split(":", 1)[0]
@@ -41,10 +42,14 @@ def read_header(path, text=None):
             r"requires: \[([A-Z][A-Z0-9_]*(, [A-Z][A-Z0-9_]*)*)?\]", line
         ):
             value = line[11:-1].split(", ") if line[11:-1] else []
+        elif re.fullmatch(
+            r"recompile: \[([a-z][a-z0-9_]*/[A-Za-z0-9_]+\.cpp"
+            r"(, [a-z][a-z0-9_]*/[A-Za-z0-9_]+\.cpp)*)?\]",
+            line,
+        ):
+            value = line[12:-1].split(", ") if line[12:-1] else []
         else:
-            raise ValueError(
-                f"{path}: invalid type/use/toolchain/placement/include/requires header syntax: {line}"
-            )
+            raise ValueError(f"{path}: invalid module header syntax: {line}")
         if key in fields:
             raise ValueError(f"{path}: duplicate {key}")
         fields[key] = value

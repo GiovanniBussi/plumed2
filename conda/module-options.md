@@ -11,8 +11,8 @@ python conda/tests/module_options.py
 python extensions/conda_recipe.py
 ```
 
-Python metadata and extension tools require PyYAML. Ordinary configure/Make and
-CMake builds do not require Python or a YAML library.
+The Conda recipe and manual generators use PyYAML for the full metadata.
+Native extension builds use only the Python 3 standard library.
 
 ## Native build fields
 
@@ -68,7 +68,7 @@ requires a separate build. Native configure checks the toolchain for automatical
 selected modules, including those considered by `--enable-modules=all`.
 Configure probes CUDA first and can fall back to HIP when no backend was
 specified. OpenACC uses the separate extension build during `make` and
-`make install`, with PyYAML as a build requirement. CMake supports C++
+`make install`, with Python 3 as a build requirement. CMake supports C++
 modules with kernel placement and no additional required features.
 
 A module that uses only the headers of another module lists it in `include`:

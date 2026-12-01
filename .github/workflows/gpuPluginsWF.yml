@@ -85,7 +85,6 @@ jobs:
           done
           "$HOME/cuda-$v/bin/nvcc" --version
         done
-        python3 -m pip install -r extensions/requirements.txt
 
     - name: Build gpu_cuda_hip and gpu_voronoi as extensions and run the tests that do not need a GPU
       run: |

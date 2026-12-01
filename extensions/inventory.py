@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from conda_policy import read_policy, validate_backend
-from metadata import check_obsolete, header_field, read_metadata
+from metadata import check_obsolete, header_field, read_header, read_metadata
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -170,12 +170,12 @@ def recompiled_sources(declaration, metadata):
     return list(sources)
 
 
-def generate_catalog(write=True):
+def collect_modules(full=False):
     check_obsolete(ROOT / "src")
     modules = {}
     for declaration in sorted((ROOT / "src").glob("*/module.yml")):
         directory = declaration.parent
-        metadata = read_metadata(declaration)
+        metadata = read_metadata(declaration) if full else read_header(declaration)
         modules[directory.name] = {
             "type": metadata["type"],
             "source_use": metadata["use"],
@@ -186,9 +186,22 @@ def generate_catalog(write=True):
             "include": header_field(metadata, "include"),
             "recompile": recompiled_sources(declaration, metadata),
             "feature_guards": feature_guards(directory),
-            "conda": conda_requirements(directory, metadata),
-            "about": module_license(directory),
         }
+        if full:
+            modules[directory.name]["conda"] = conda_requirements(directory, metadata)
+            modules[directory.name]["about"] = module_license(directory)
+    return modules
+
+
+def build_modules():
+    """Read the fields a native extension build needs using the standard library."""
+    modules = collect_modules()
+    kernel_modules(modules)
+    return modules
+
+
+def generate_catalog(write=True):
+    modules = collect_modules(full=True)
     builtin = set(kernel_modules(modules))
     for name, module in modules.items():
         backend = module["toolchain"]

@@ -3,6 +3,7 @@
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -234,9 +235,8 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
                 in result.stdout
             )
             assert not selected_from_config(root, "pycv", headers)
-            if expression == "all":
-                assert "skipping the kenref module" in result.stdout
-                assert not (root / "kenref-deps").exists()
+            assert "skipping the kenref module" in result.stdout
+            assert not (root / "kenref-deps").exists()
         else:
             assert result.returncode != 0
             assert "requested fourier needs FFTW" in result.stderr, result.stderr
@@ -260,12 +260,13 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             f"Name: {name}\nDescription: KEnRef probe fixture\nVersion: 2.0.0\n"
             f"Cflags: -I{fake_include}\nLibs: {libraries}\n"
         )
-    for expression, success in (("all", True), ("none:+kenref", False)):
-        result = subprocess.run(
+
+    def configure_kenref(*selection):
+        return subprocess.run(
             [
                 "bash",
                 "configure",
-                "--enable-modules=" + expression,
+                *selection,
                 "--disable-mpi",
                 "--disable-openmp",
                 "--disable-python",
@@ -280,6 +281,13 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             check=False,
             timeout=120,
         )
+
+    for selection, success in (
+        ((), True),
+        (("--enable-modules=all",), True),
+        (("--enable-modules=none:+kenref",), False),
+    ):
+        result = configure_kenref(*selection)
         assert (result.returncode == 0) == success, result.stdout + result.stderr
         assert (
             "whether kenref_and_eigen3 links with the exported PLUMED interface... no"
@@ -294,6 +302,53 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
             )
         else:
             assert "installed kenref_core is unusable" in result.stderr
+
+    # A usable installed library enables the default extension without
+    # contributing KEnRef to the kernel link or fetching any code.
+    core_source = root / "kenref_probe.cpp"
+    core_source.write_text("namespace kenref { void bootstrapModels() {} }\n")
+    core_object = core_source.with_suffix(".o")
+    subprocess.run(
+        [
+            *shlex.split(os.environ.get("CXX", "c++")),
+            "-c",
+            core_source,
+            "-o",
+            core_object,
+        ],
+        check=True,
+    )
+    subprocess.run(
+        ["ar", "cr", root / "libplumed_kenref_fixture.a", core_object], check=True
+    )
+    core_pc = fake_pkgconfig / "kenref_and_eigen3.pc"
+    core_pc.write_text(
+        core_pc.read_text().replace(
+            "-lplumed_missing_kenref_fixture", f"-L{root} -lplumed_kenref_fixture"
+        )
+    )
+    result = configure_kenref()
+    assert result.returncode == 0, result.stdout + result.stderr
+    configuration = (root / "Makefile.conf").read_text()
+    assert (
+        "kenref"
+        in re.search(r"^PLUMED_NATIVE_EXTENSIONS=(.*)$", configuration, re.M)[1].split()
+    )
+    assert (
+        "plumed_kenref_fixture"
+        not in re.search(r"^DYNAMIC_LIBS=(.*)$", configuration, re.M)[1]
+    )
+    assert not (root / "kenref-deps").exists()
+    result = configure_kenref("--enable-modules=-kenref")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (
+        "kenref"
+        not in re.search(
+            r"^PLUMED_NATIVE_EXTENSIONS=(.*)$",
+            (root / "Makefile.conf").read_text(),
+            re.M,
+        )[1].split()
+    )
 
     for expression, expected in (("reset", 0), ("none:+pycv", 1)):
         result = subprocess.run(

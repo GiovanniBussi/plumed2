@@ -41,8 +41,7 @@ for the same build (e.g. by an earlier `make install`), is linked instead of bei
 A source build can also build a selected C++ module declared with
 `placement: extension` alongside the kernel. OpenACC uses this route when the
 NVIDIA compiler and dynamic loading are available. The extension
-build uses Python 3 with PyYAML. Set `EXTENSION_PYTHON` to choose that interpreter.
-A build without separately placed modules does not require PyYAML. For HPC
+build uses Python 3. Set `EXTENSION_PYTHON` to choose that interpreter. For HPC
 packaging, exclude the modules you plan to ship separately with
 `--enable-modules=-NAME`, install the base, and use the installed-base
 build above with separate prefixes. The source build keeps extension files in
@@ -117,6 +116,8 @@ Autoloaded modules are shared while kernel clients are alive. Their shared
 handles are released after the last client's actions and per-object handles,
 before the wrapper closes the kernel. A later client can autoload them again.
 `plumed modules --list` reports built-in and successfully loaded modules.
+`plumed --load-module=fourier modules --library fourier` prints the path of a
+separately built Fourier library.
 `plumed modules --has ves opes` checks all requested modules and returns 0 only
 when all are visible; `-q` suppresses output. Runtime native feature checks use
 `plumed modules --has-feature libtorch`; they combine the base features with
@@ -187,16 +188,14 @@ Use explicit `spec`/`selector` mappings for conditional requirements. These file
 are manually curated inputs and are never overwritten by the
 generators. They declare package policy;
 compiler probes only decide which feature macros and native links to enable.
-The base recipe is generated from `conda/plumed/meta.yaml.in` and the requirements
-of `always` and `default-on` modules, including their native `USE` closure.
-Platform selectors and explicit version/build constraints are retained; requirements
-from default-off modules stay in their own outputs.
-The extension recipe selects all default-off modules and opted-in empty compatibility
-packages for modules supplied by the kernel. DRR declares Boost;
-Fourier declares non-MPI FFTW; `isdb-pytorch` (EMMIVOX), PyTorch and metatomic declare CPU LibTorch and
-native metatomic/metatensor libraries; TTsketch builds against non-MPI HDF5 but permits ABI-compatible MPI variants
-at runtime, while its
-unavailable ITensor dependency does not exclude it. KEnRef is also retained.
+The base recipe is generated from `conda/plumed/meta.yaml.in` and the
+requirements of modules placed in the kernel. The package layout follows the
+shared placement declarations and their hard dependencies. Separate outputs
+preserve their own platform selectors and version/build constraints. DRR
+declares Boost, Fourier declares non-MPI FFTW, and `isdb-pytorch` (EMMIVOX),
+PyTorch and metatomic declare CPU LibTorch and their other native libraries.
+The recipes omit TT-Sketch and KEnRef while their dependencies are unavailable
+as Conda packages.
 Each package gets the license and notices from its own module directory, with
 the root license used only when a module has no notice.
 
@@ -207,7 +206,7 @@ features, native libraries and direct hard module dependencies. The full report
 is `_extensions/native-dependencies.json`. No shortcut dependencies are inferred.
 
 `isdb` stays enabled in the default kernel without LibTorch. Its Torch-dependent
-EMMIVOX action lives in the default-off `isdb-pytorch` module, installed with
+EMMIVOX action lives in the separate `isdb-pytorch` module, installed with
 `conda install plumed-ext-isdb-pytorch`. It can also be enabled in a source build
 with `./configure --enable-modules=reset:+isdb-pytorch --enable-libtorch`, or built
 separately with `--enable-extension-modules=isdb-pytorch`. Autoloading,
@@ -335,7 +334,7 @@ private to the library), `-z nodelete` and `-Bsymbolic`. The registration declar
 the variant `nvhpc<version>_cuda<version>` (the CUDA version when it is chosen
 with `-gpu=...,cudaX.Y`, otherwise `nvhpc<version>`; `nvhpc<version>_host`
 without the gpu target), and the library exports the feature `openacc`.
-Building these modules needs Python 3 and PyYAML, as every extension.
+Building these modules needs Python 3, as every extension.
 
 ```sh
 ACCTARGET=gpu ./configure --with-extension-base=/path/to/base \

@@ -321,7 +321,7 @@ ModuleLoader::Lifetime::Lifetime() {
 ModuleLoader::Lifetime::~Lifetime() {
   auto& shared=state();
   std::lock_guard<std::recursive_mutex> lock(shared.mutex);
-  if(--shared.clients==0) {
+  if(--shared.clients==0 && shared.retained) {
     // Withdraw the borrowed registry images before closing their owning handles.
     // The caller still retains the kernel until after this destructor returns.
     Register::setAutomaticImages({});
@@ -392,6 +392,16 @@ void ModuleLoader::load(const std::string& name,DLLoader& loader) {
 bool ModuleLoader::available(const std::string& name,const DLLoader& loader) {
   const auto names=modules(loader);
   return std::find(names.begin(),names.end(),name)!=names.end();
+}
+
+std::string ModuleLoader::libraryPath(const std::string& name,const DLLoader& loader) {
+  const auto& names=loader.getModuleNames();
+  if(std::find(names.begin(),names.end(),name)==names.end()) {
+    return {};
+  }
+  auto& shared=state();
+  std::lock_guard<std::recursive_mutex> lock(shared.mutex);
+  return pathToUTF8(fs::canonical(shared.catalog.at(name).library));
 }
 
 std::vector<std::string> ModuleLoader::installedModules() {

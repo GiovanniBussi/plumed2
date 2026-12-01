@@ -135,8 +135,8 @@ and enabled if available):
     developer manual.
 * For the modules that run on GPUs (Linux only): the CUDA toolkit (nvcc), or ROCm 6.2 or later (hipcc),
   for `gpu_cuda_hip` and `gpu_voronoi`; the NVIDIA HPC SDK (nvc++) for `gpu_openacc`.
-* Python 3 with [PyYAML](https://pyyaml.org), to build modules separately against an installed PLUMED
-  (extensions, see below). The usual build with `./configure` and `make` does not need Python.
+* Python 3 for building separate extensions during a source build or against
+  an installed PLUMED.
 
 MPI runtimes and optional packages
 ---------------------------------

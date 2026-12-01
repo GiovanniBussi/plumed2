@@ -637,6 +637,7 @@ dot
 doxygen
 make_doc
 readelf
+EXTENSION_RPATH
 LD_MAIN_RUNPATH
 KERNEL_LDFLAGS
 CUDA_FLAGS
@@ -1573,7 +1574,7 @@ Some influential environment variables:
   FCFLAGS     Fortran compiler flags
   CXXCPP      C++ preprocessor
   EXTENSION_PYTHON
-              Python with PyYAML for building separate extensions
+              Python 3 for building separate extensions
   NVCXX       NVIDIA C++ compiler for OpenACC extensions
   ACCTARGET   OpenACC targets for separate extensions, default gpu
   NVCXXFLAGS  additional OpenACC compiler and linker flags
@@ -9260,8 +9261,8 @@ fi
 #   kenref_and_eigen3                     (self-contained; Eigen headers embedded)
 # ==============================================================================
 
-# KEnRef is off by default. Named selection requires an installed library
-# unless the user specifically permits fetch/build with --enable-kenref.
+# Automatic selection requires an installed library. Only --enable-kenref
+# permits fetching and building it.
 KENREF_MIN_VERSION=2.0.0          # floor that catches a stale/mismatched kenref_core (keep in lockstep
                                   # with KEnRef's CMake project(VERSION); v2.0.0 = model-abstraction restructure)
 
@@ -9496,8 +9497,8 @@ else
     { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: module skipped (library not available and not explicitly requested)." >&5
 $as_echo "$as_me: KEnRef: module skipped (library not available and not explicitly requested)." >&6;}
   else
-    { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: disabled (neither --enable-kenref nor --enable-modules=+kenref) -> module not built." >&5
-$as_echo "$as_me: KEnRef: disabled (neither --enable-kenref nor --enable-modules=+kenref) -> module not built." >&6;}
+    { $as_echo "$as_me:${as_lineno-$LINENO}: KEnRef: module excluded from this configuration." >&5
+$as_echo "$as_me: KEnRef: module excluded from this configuration." >&6;}
   fi
   HAVE_KENREF=no
 
@@ -10543,11 +10544,15 @@ else
   separate_modules=
 fi
 separate_modules=$(printf '%s\n' "$separate_modules" | awk 'NF { printf " %s", $1 }')
+if test -n "$separate_modules"; then
+  test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
+  "$EXTENSION_PYTHON" -c 'import sys; sys.exit(sys.version_info.major != 3)' >&5 2>&1
+  extension_python_status=$?
+fi
 for modules_name in $toolchain_modules; do
   modules_file=src/$modules_name/module.yml
   case " $separate_modules " in
     (*" $modules_name "*)
-    test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
     if test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; then
       modules_unavailable="$modules_unavailable $modules_name:shared-library-support"
       continue
@@ -10576,8 +10581,8 @@ $as_echo "no" >&6; }
         rm -f conftest_openacc.cpp conftest_openacc$EXEEXT
         ;;
     esac
-    if ! "$EXTENSION_PYTHON" -c 'import yaml' >&5 2>&1; then
-      modules_unavailable="$modules_unavailable $modules_name:PyYAML"
+    if test "$extension_python_status" != 0; then
+      modules_unavailable="$modules_unavailable $modules_name:Python-3"
       continue
     fi
     PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name" ;;
@@ -10861,6 +10866,8 @@ esac
 # these are libraries that should be linked also to MD engines
 
 
+
+EXTENSION_RPATH="$rpath"
 
 
 if test "$shared" = true ; then
@@ -11752,10 +11759,6 @@ $as_echo "$as_me: Enabled modules: $modules_final" >&6;}
 if test -n "$PLUMED_NATIVE_EXTENSIONS"; then
   if test -z "$SOEXT" || test "$__PLUMED_HAS_DLOPEN" != yes; then
     as_fn_error $? "separate modules require shared libraries and dynamic loading:$PLUMED_NATIVE_EXTENSIONS" "$LINENO" 5
-  fi
-  test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
-  if ! "$EXTENSION_PYTHON" -c 'import yaml' >&5 2>&1 ; then
-    as_fn_error $? "EXTENSION_PYTHON=$EXTENSION_PYTHON needs PyYAML to build:$PLUMED_NATIVE_EXTENSIONS" "$LINENO" 5
   fi
   for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
     plumed_module_disable "$modules_name"

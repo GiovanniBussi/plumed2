@@ -1263,8 +1263,8 @@ int main() { ::kenref::bootstrapModels(); }
   AC_SUBST([KENREF_INCLUDE])
 ])dnl
 
-# KEnRef is off by default. Named selection requires an installed library
-# unless the user specifically permits fetch/build with --enable-kenref.
+# Automatic selection requires an installed library. Only --enable-kenref
+# permits fetching and building it.
 KENREF_MIN_VERSION=2.0.0          # floor that catches a stale/mismatched kenref_core (keep in lockstep
                                   # with KEnRef's CMake project(VERSION); v2.0.0 = model-abstraction restructure)
 
@@ -1400,7 +1400,7 @@ else
   if test "$kenref_skipped" = yes ; then
     AC_MSG_NOTICE([KEnRef: module skipped (library not available and not explicitly requested).])
   else
-    AC_MSG_NOTICE([KEnRef: disabled (neither --enable-kenref nor --enable-modules=+kenref) -> module not built.])
+    AC_MSG_NOTICE([KEnRef: module excluded from this configuration.])
   fi
   AC_SUBST([HAVE_KENREF],[no])
   have_kenref=no
@@ -1659,7 +1659,7 @@ CUDA_FLAGS=
 KERNEL_LDFLAGS=
 cuda_modules=
 PLUMED_NATIVE_EXTENSIONS=
-AC_ARG_VAR([EXTENSION_PYTHON],[Python with PyYAML for building separate extensions])
+AC_ARG_VAR([EXTENSION_PYTHON],[Python 3 for building separate extensions])
 AC_ARG_VAR([NVCXX],[NVIDIA C++ compiler for OpenACC extensions])
 AC_ARG_VAR([ACCTARGET],[OpenACC targets for separate extensions, default gpu])
 AC_ARG_VAR([NVCXXFLAGS],[additional OpenACC compiler and linker flags])
@@ -1686,11 +1686,15 @@ else
   separate_modules=
 fi
 separate_modules=$(printf '%s\n' "$separate_modules" | awk 'NF { printf " %s", $[]1 }')
+if test -n "$separate_modules"; then
+  test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
+  "$EXTENSION_PYTHON" -c 'import sys; sys.exit(sys.version_info.major != 3)' >&AS_MESSAGE_LOG_FD 2>&1
+  extension_python_status=$?
+fi
 for modules_name in $toolchain_modules; do
   modules_file=src/$modules_name/module.yml
   case " $separate_modules " in
     (*" $modules_name "*)
-    test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
     if test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; then
       modules_unavailable="$modules_unavailable $modules_name:shared-library-support"
       continue
@@ -1716,8 +1720,8 @@ _PLUMED_OPENACC_EOF
         rm -f conftest_openacc.cpp conftest_openacc$EXEEXT
         ;;
     esac
-    if ! "$EXTENSION_PYTHON" -c 'import yaml' >&AS_MESSAGE_LOG_FD 2>&1; then
-      modules_unavailable="$modules_unavailable $modules_name:PyYAML"
+    if test "$extension_python_status" != 0; then
+      modules_unavailable="$modules_unavailable $modules_name:Python-3"
       continue
     fi
     PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name" ;;
@@ -1966,6 +1970,7 @@ AC_SUBST(LD_MAIN_RUNPATH)
 AC_SUBST(STATIC_LIBS)
 
 AC_SUBST(MPIEXEC)
+AC_SUBST([EXTENSION_RPATH], ["$rpath"])
 
 if test "$shared" = true ; then
   case `(uname)` in
@@ -2521,10 +2526,6 @@ AC_MSG_NOTICE([Enabled modules: $modules_final])
 if test -n "$PLUMED_NATIVE_EXTENSIONS"; then
   if test -z "$SOEXT" || test "$__PLUMED_HAS_DLOPEN" != yes; then
     AC_MSG_ERROR([separate modules require shared libraries and dynamic loading:$PLUMED_NATIVE_EXTENSIONS])
-  fi
-  test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
-  if ! "$EXTENSION_PYTHON" -c 'import yaml' >&AS_MESSAGE_LOG_FD 2>&1 ; then
-    AC_MSG_ERROR([EXTENSION_PYTHON=$EXTENSION_PYTHON needs PyYAML to build:$PLUMED_NATIVE_EXTENSIONS])
   fi
   for modules_name in $PLUMED_NATIVE_EXTENSIONS; do
     plumed_module_disable "$modules_name"

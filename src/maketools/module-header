@@ -1,5 +1,5 @@
 #!/bin/sh
-# No Python/YAML dependency for configure or Make. One declaration per call.
+# Read one declaration without Python or a YAML library.
 if test "$#" != 2; then
   echo "usage: module-header type|use|toolchain|placement|include|requires|table module.yml | check-obsolete src" >&2
   exit 1
