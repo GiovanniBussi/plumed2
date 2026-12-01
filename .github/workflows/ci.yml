@@ -2,7 +2,7 @@ name: PYCV kernel-side preload diagnostics
 on:
   push:
     branches:
-      - agents/issue-1655/ci-pycv-kernel-preload
+      - agents/issue-1655/ci-pycv-mac-intel-preload
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [macos-15-intel]
     env:
       PLUMED_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
