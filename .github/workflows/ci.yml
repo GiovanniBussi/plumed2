@@ -47,7 +47,12 @@ jobs:
         if readelf -d "$base/lib/libplumedKernel.so" | grep 'NEEDED' | grep -E 'torch|metatomic'; then exit 1; fi
         ./configure --with-extension-base="$base" --enable-extension-modules=pytorch:isdb-pytorch:metatomic \
           --prefix="$RUNNER_TEMP/addons"
-        CPPFLAGS="-I$deps/include -I$deps/include/torch/csrc/api/include" make -j 2 install
+        make -j 2 CPPFLAGS="-I$deps/include -I$deps/include/torch/csrc/api/include" install || {
+          for probe in _extensions/probes/*.log; do
+            if [[ -f "$probe" ]]; then tail -50 "$probe"; fi
+          done
+          exit 1
+        }
     - name: Measure residency in a runtime-loaded PLUMED host
       run: |
         deps="$RUNNER_TEMP/deps"
