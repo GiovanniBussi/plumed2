@@ -31,15 +31,13 @@ jobs:
           make -j 4 install
           cc -shared -fPIC -D__PLUMED_HAS_DLOPEN=1 src/wrapper/Plumed.c -ldl -o .ci/wrapper.so
           export PLUMED_LOAD_NODEEPBIND=yes
+          # Device-independent host diagnostic. A timeout is a finding, not a passed probe.
           set +e
-          timeout 40 python -u -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons"
-          printf 'Release pin process status: %s\n' "$?"
+          LD_DEBUG=files timeout 10 python -u .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons" load > "$RUNNER_TEMP/loader.log" 2>&1
+          printf 'Host loader process status: %s\n' "$?"
+          tail -85 "$RUNNER_TEMP/loader.log"
+          timeout -s INT -k 5 12 gdb --batch -ex 'set debuginfod enabled off' -ex run -ex 'thread apply all bt' \
+            --args python -u .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons" load
+          status=$?
+          printf 'Diagnostic status: %s\n' "$status"
           set -e
-          for exercise in load action; do
-            set +e
-            PLUMED_TEST_NO_PYCV_PIN=1 timeout 40 python -u -X faulthandler .ci/pycv-unload.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/addons" "$exercise" > "$RUNNER_TEMP/pycv-$exercise.log" 2>&1
-            status=$?
-            set -e
-            cat "$RUNNER_TEMP/pycv-$exercise.log"
-            printf 'Without pycv pin (%s), process status: %s\n' "$exercise" "$status"
-          done
