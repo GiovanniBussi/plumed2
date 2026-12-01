@@ -1211,22 +1211,7 @@ int main() { ::kenref::bootstrapModels(); }
     AC_MSG_NOTICE([KEnRef: using $kenref_flavor])
     LIBS="$KENREF_LIBS $LIBS"
     HAVE_KENREF=yes
-    # The rpath that --enable-rpath records below is "$libdir:$LIBRARY_PATH", not the -L dirs of LIBS.
-    # A KEnRef that configure built in kenref-deps/, or one found only through PKG_CONFIG_PATH, has its
-    # libdir in LIBS but not on LIBRARY_PATH, so libplumedKernel.so got no RUNPATH to it and linking the
-    # plumed executable failed with "libkenref_core.so.2 ... not found". Add those dirs to LIBRARY_PATH.
-    for kn_flag in $KENREF_LIBS ; do
-      case "$kn_flag" in
-      (-L*)
-        kn_dir=`echo "$kn_flag" | sed 's/^-L//'`
-        case ":$LIBRARY_PATH:" in
-        (*":$kn_dir:"*) ;;
-        (*) LIBRARY_PATH="$kn_dir${LIBRARY_PATH:+:$LIBRARY_PATH}" ;;
-        esac
-      ;;
-      esac
-    done
-    export LIBRARY_PATH
+
   fi
   AC_SUBST([HAVE_KENREF])
   AC_SUBST([KENREF_LIBS])
@@ -1882,6 +1867,22 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
 esac
 remove_extension_feature LIBITENSOR "$itensor_added_LIBS"
 remove_extension_feature KENREF "$KENREF_LIBS"
+case "$(module_feature_location KENREF)" in
+  (*kernel*)
+    # With --enable-rpath, include the directories configured by pkg-config.
+    for kenref_flag in $KENREF_LIBS; do
+      case "$kenref_flag" in
+        (-L*)
+          kenref_libdir=${kenref_flag#-L}
+          case ":$LIBRARY_PATH:" in
+            (*":$kenref_libdir:"*) ;;
+            (*) LIBRARY_PATH="$kenref_libdir${LIBRARY_PATH:+:$LIBRARY_PATH}" ;;
+          esac ;;
+      esac
+    done
+    export LIBRARY_PATH ;;
+esac
+
 case "$(module_feature_location PYTHON_EMBED)" in
   (*kernel*) LIBS="$LIBS $python_embed_libs" ;;
   (*) remove_extension_feature PYTHON_EMBED ""

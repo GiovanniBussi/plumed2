@@ -65,7 +65,7 @@ native-extensions: lib
 
 all install check check_failed: native-extensions
 check check_failed: export PLUMED_PLUGIN_PATH := $(abspath _extensions/native/plumed/plugins)$(if $(PLUMED_PLUGIN_PATH),:$(PLUMED_PLUGIN_PATH))
-check check_failed: export PLUMED_AUTOLOAD := 1
+check check_failed installcheck: export PLUMED_AUTOLOAD := 1
 endif
 
 uninstall:
