@@ -151,6 +151,9 @@ runtime_flags = [
         ("-fopenmp", "-qopenmp", "-fiopenmp", "-openmp", "-mp", "-pthread", "-stdlib=")
     )
 ]
+# The kernel and extensions may themselves use POSIX dynamic loading. On
+# older Linux sysroots these symbols still live in a separate system library.
+runtime_flags += [flag for flag in flags("LIBS") if flag == "-ldl"]
 # Apple Clang can enable OpenMP with a preprocessor flag and an explicit
 # runtime library. Its driver then contributes no OpenMP linker flags.
 dynamic_flags = flags("DYNAMIC_LIBS")
