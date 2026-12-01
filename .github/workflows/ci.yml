@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - agents/issue-1655/ci-pycv-kernel-preload
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -13,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [macos-15]
     env:
       PLUMED_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'

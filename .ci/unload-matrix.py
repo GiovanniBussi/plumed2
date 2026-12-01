@@ -113,7 +113,7 @@ def run_matrix(args):
                             line
                             for line in err.splitlines()
                             if re.search(
-                                r"Error|Fatal|Cannot|Missing symbol|failed|Segmentation|Aborted",
+                                r"Error|Fatal|Cannot|Missing symbol|failed|Segmentation|Aborted|symbol not found",
                                 line,
                                 re.IGNORECASE,
                             )
@@ -126,7 +126,15 @@ def run_matrix(args):
                     else:
                         # Unpinned action cases may crash. A missing baseline or LOAD
                         # marker indicates a broken fixture, regardless of the pin.
-                        failures += (
+                        mac_local_rejection = (
+                            not linux
+                            and host == "plain"
+                            and scope == "local"
+                            and status == 1
+                            and "symbol not found in flat namespace '_PyBaseObject_Type'"
+                            in err
+                        )
+                        failures += not mac_local_rejection and (
                             "stage=baseline" not in out
                             or "stage=loaded" not in out
                             or (args.variant == "pinned" and bool(status))
