@@ -68,7 +68,7 @@ simulations; for production runs coupled to an MD code, use a standard build
 | Minimum OS | glibc 2.17 (manylinux2014) | macOS 10.15 (Intel), 11.0 (Apple Silicon) | 64 bit Windows |
 | Python | CPython 3.11 and later | CPython 3.11 and later | CPython 3.11 and later |
 | Kernel built with | `./configure` and `make`, GCC | `./configure` and `make`, Apple clang | CMake, Visual Studio (static C/C++ runtime) |
-| Modules (see [README.md](README.md#modules-and-plugins)) | supported kernel-placed modules | same | same |
+| Modules (see [README.md](README.md#modules-and-plugins)) | supported `always` and `default-on` modules | same | same |
 | GPU modules, `pycv`, modules built separately (extensions) | no | no | no |
 | Expressions compiled with asmjit | yes | yes | yes |
 | Parallelism | embedded thread-MPI (`--tmpi-threads N`); no MPI library, no OpenMP | same | same |
