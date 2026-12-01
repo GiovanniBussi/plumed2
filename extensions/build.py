@@ -16,6 +16,7 @@ from pathlib import Path
 import python_embed
 from conda_config import build_environment, supported
 from features import FeatureProbes, dependency_identity, feature_identity
+from hpc_modulefile import modulefile, modulefile_name, site_dependencies
 from inventory import build_modules, generate_catalog
 from symbols import module_symbol
 
@@ -85,6 +86,14 @@ else:
         raise SystemExit("The installed base changed: configure the extensions again")
 conda_build = not native and os.environ.get("PLUMED_CONDA_BUILD") == "1"
 modules = generate_catalog()["modules"] if conda_build else build_modules()
+install_modulefiles = args.action == "install" and not conda_build
+if install_modulefiles:
+    try:
+        hpc_dependencies = site_dependencies(
+            os.environ.get("PLUMED_MODULEFILE_DEPENDENCIES")
+        )
+    except (OSError, ValueError) as error:
+        parser.error(f"PLUMED_MODULEFILE_DEPENDENCIES: {error}")
 work.mkdir(parents=True, exist_ok=True)
 # Modules with "toolchain: cuda": see extensions/configure.py and src/maketools/cuda-flags
 cuda_backend = config.get("EXTENSION_CUDA_BACKEND", "nvcc")
@@ -186,6 +195,7 @@ def dependencies(name):
 # Dependencies already installed as extensions of the base, for its build (e.g. the
 # a separately installed symfunc): linked, not built again unless selected.
 installed = {}
+variants = {}
 registrations = (
     [] if native else sorted((base_libdir / "plumed/plugins").glob("*.plumed"))
 )
@@ -203,6 +213,7 @@ for registration in registrations:
         and library.exists()
     ):
         installed[registration.stem] = library
+        variants[registration.stem] = fields.get("variant", "")
 
 order = []
 visiting = set()
@@ -974,12 +985,14 @@ for name in order:
         )
     registration = work / f"{name}.plumed"
     variant = {
-        "cuda": lambda: f"variant {cuda_settings()['variant']}\n",
-        "python": lambda: f"variant {python_settings()['variant']}\n",
-        "openacc": lambda: f"variant {openacc_settings()['variant']}\n",
-    }.get(toolchain, lambda: "")()
+        "cuda": cuda_settings,
+        "python": python_settings,
+        "openacc": openacc_settings,
+    }.get(toolchain)
+    variants[name] = variant()["variant"] if variant else ""
+    variant_record = f"variant {variants[name]}\n" if variants[name] else ""
     registration.write_text(
-        f"module {name}\nbuild {build_id}\n{variant}library ../../{library.name}\n"
+        f"module {name}\nbuild {build_id}\n{variant_record}library ../../{library.name}\n"
         + "requires "
         + " ".join(dependencies(name))
         + "\n"
@@ -1048,6 +1061,31 @@ for name in order:
                 installed_files.append(
                     ("lib", destination.relative_to(install_libdir), destination)
                 )
+        if install_modulefiles:
+            relative = (
+                Path("plumed/plugins/modulefiles")
+                / build_id
+                / modulefile_name(name, variants[name])
+            )
+            destination = install_libdir / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(
+                modulefile(
+                    name,
+                    build_id,
+                    args.libdir if native else install_libdir,
+                    args.includedir if native else install_headers.parent,
+                    soext,
+                    [
+                        *hpc_dependencies.get(name, []),
+                        *(
+                            modulefile_name(dep, variants[dep])
+                            for dep in dependencies(name)
+                        ),
+                    ],
+                )
+            )
+            installed_files.append(("lib", relative, destination))
 
 if native and args.action == "install":
     manifest = install_libdir / f".{config['program_name']}-native-extensions"

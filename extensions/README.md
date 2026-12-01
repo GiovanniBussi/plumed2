@@ -96,6 +96,41 @@ process. A missing directory is normal. Broken selected registrations or failed
 loads are errors. Recursive extension activation from library initialization
 is rejected with the name of the module being loaded.
 
+### HPC environment modules
+
+Native installation produces Tcl modulefiles for Lmod and Environment Modules
+5.1 or later. Publish `LIBDIR/plumed/modulefile` as the site's kernel module.
+Loading it exposes the extensions in
+`LIBDIR/plumed/plugins/modulefiles/BUILD_ID` through `MODULEPATH`. Publish
+only the kernel module in your initial module search path. The kernel
+modulefile loads its build-specific search path and enforces a single active
+PLUMED kernel.
+
+Native and chosen-base installations produce a modulefile under
+`LIBDIR/plumed/plugins/modulefiles/BUILD_ID/plumed-ext-NAME/VARIANT`. The
+variant is `default` for a module without a variant. For separate prefixes,
+copy or symlink these files into the matching kernel's build-specific
+directory, preserving their relative names. Sites with a central hierarchy can
+set `extension_modulefiles` in the kernel modulefile to their shared root.
+Use separate installation prefixes for separate variants.
+
+Hard extension dependencies are generated from the same list as the native
+links. To include site toolchain or library modules, pass a JSON mapping by
+setting `PLUMED_MODULEFILE_DEPENDENCIES=/path/to/site-modules.json` for
+`make install`:
+
+```json
+{
+  "gpu_cuda_hip": ["cuda/13.0"],
+  "pycv": ["python/3.14"]
+}
+```
+
+`module avail` then shows matching extensions after loading the kernel.
+`module load plumed-ext-gpu_cuda_hip` loads its site and PLUMED dependencies
+and exposes its registration and headers. Inside PLUMED, use
+`LOAD MODULE=gpu_cuda_hip` to activate it.
+
 Load a separately installed module explicitly before using its actions:
 
 ```plumed
@@ -447,9 +482,6 @@ action. C++ LOAD cache filenames include the kernel build ID; direct mklib -n
 also records kernel identity, compiler/link flags and the compiler helper content. Existing atomic publication
 and simultaneous-builder handling are retained.
 
-The Linux/ELF `metatomic` extension is an unloadability exception when native
-metatomic support is enabled: it is linked with `NODELETE` because PyTorch's
-static custom-class registry can outlive the last PLUMED object. Loading this
-extension, including by autoload, retains its native dependencies and the linked
-kernel until process exit. Owned handles are still closed normally. See the
-metatomic module documentation for this external registration-lifetime workaround.
+LibTorch's static registry can outlive the last PLUMED object. The
+[metatomic module](../src/metatomic/module.md) keeps the native library
+that owns those callbacks mapped while PLUMED closes its extension and kernel.

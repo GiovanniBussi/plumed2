@@ -17,6 +17,9 @@ set progname "@_program_name_@"
 # if yes, soname is absolute - does not require setting (DY)LD_LIBRARY_PATH
 # otherwise, soname is relative - requires require setting (DY)LD_LIBRARY_PATH (common in Linux)
 set use_absolute_soname "@_use_absolute_soname_@"
+# Site administrators can point all kernel modulefiles at a common root here.
+set extension_modulefiles [file join $libdir plumed plugins modulefiles]
+set build_id "@_build_id_@"
 
 # everything past this line should not need any editing
 
@@ -44,6 +47,10 @@ prepend-path  PKG_CONFIG_PATH    $libdir/pkgconfig/
 
 # some paths are only set if plumed is compiled as a dynamic library
 if { [ string length $soext ]  != 0 } {
+
+family plumed_kernel
+setenv PLUMED_HPC_BUILD_ID $build_id
+prepend-path MODULEPATH [file join $extension_modulefiles $build_id]
 
 # this is checking if PLUMED_KERNEL is already set
 if { [module-info mode load] && [ info exists ::env(PLUMED_KERNEL) ] } {

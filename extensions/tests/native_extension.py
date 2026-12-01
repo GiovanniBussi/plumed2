@@ -83,13 +83,34 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     )
     assert not prefix.exists()
 
-    run(*build, "install", f"DESTDIR={stage}", cwd=tree)
+    site_modules = scratch / "site-modules.json"
+    site_modules.write_text('{"refdist": ["site/1.0"]}\n')
+    run(
+        *build,
+        "install",
+        f"DESTDIR={stage}",
+        cwd=tree,
+        env=dict(environment, PLUMED_MODULEFILE_DEPENDENCIES=str(site_modules)),
+    )
     staged_prefix = stage / prefix.relative_to("/")
     staged_prefix.rename(prefix)
     program = prefix / "bin/plumed"
     registration = libdir / "plumed/plugins/refdist.plumed"
     assert registration.is_file()
     assert "requires \n" in registration.read_text()
+    build_id = next(
+        line.split()[1]
+        for line in registration.read_text().splitlines()
+        if line.startswith("build ")
+    )
+    modulefile = (
+        registration.parent / "modulefiles" / build_id / "plumed-ext-refdist/default"
+    )
+    assert f'set build_id "{build_id}"' in (libdir / "plumed/modulefile").read_text()
+    assert 'depends-on "site/1.0"' in modulefile.read_text()
+    assert f'prepend-path PLUMED_PLUGIN_PATH "{registration.parent}"' in (
+        modulefile.read_text()
+    )
     run(program, "modules", "-q", "--has", "refdist", expected=1)
     run(program, "--load-module=refdist", "modules", "-q", "--has", "refdist")
     input_file = scratch / "plumed.dat"
@@ -118,6 +139,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     independently_installed = [
         libdir / own_library.name.replace("refdist", "other"),
         registration.with_name("other.plumed"),
+        modulefile.parent.with_name("plumed-ext-other") / "default",
         prefix / "include/plumed/other/header.h",
     ]
     for artifact in independently_installed:
@@ -132,7 +154,12 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     run(*build, "install", cwd=tree)
     run(program, "config", "-q", "module", "refdist")
     run(program, "modules", "-q", "--has", "refdist")
-    for artifact in (own_library, registration, registration.with_suffix(".json")):
+    for artifact in (
+        own_library,
+        registration,
+        registration.with_suffix(".json"),
+        modulefile,
+    ):
         assert not artifact.exists(), artifact
     run("make", "uninstall", cwd=tree, input="yes\n", text=True)
     for artifact in independently_installed:
