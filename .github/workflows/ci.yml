@@ -1,8 +1,8 @@
-name: Linux native LibTorch lifetimes
+name: Linux explicit LibTorch preload
 on:
   push:
     branches:
-      - agents/issue-1655/ci-linux-torch-native
+      - agents/issue-1655/ci-linux-torch-explicit-preload
 jobs:
   lifetime:
     runs-on: ubuntu-24.04
@@ -61,14 +61,40 @@ jobs:
           fixture="$RUNNER_TEMP/$module"
           mkdir "$fixture"
           cp -L regtest/"$entry"/* "$fixture/"
-          (
-            cd "$fixture"
-            if [[ "$module" == metatomic ]]; then cp "$RUNNER_TEMP"/metatomic-models/*.pt .; fi
-            kernel="$base/lib/libplumedKernel.so"
-            extension="$addons/lib/libplumed-ext-$module.so"
-            for mode in load action; do
-              timeout 90 "$RUNNER_TEMP/probe" "$kernel" "$extension" "$module" "$mode"
-              LD_PRELOAD="$deps/lib/libtorch_cpu.so" timeout 90 "$RUNNER_TEMP/probe" "$kernel" "$extension" "$module" "$mode"
-            done
-          )
+          if [[ "$module" == metatomic ]]; then cp "$RUNNER_TEMP"/metatomic-models/*.pt "$fixture/"; fi
         done
+        failed=0
+        for module in pytorch isdb-pytorch metatomic; do
+          cd "$RUNNER_TEMP/$module"
+          kernel="$base/lib/libplumedKernel.so"
+          extension="$addons/lib/libplumed-ext-$module.so"
+          selections=(torch)
+          if [[ "$module" == metatomic ]]; then selections+=(metatomic both); fi
+          run_case() {
+            local mode=$1 scope=$2 selection=$3 environment_preload=$4 status=0
+            echo "CASE module=$module mode=$mode scope=$scope dependencies=$selection"
+            if [[ -n "$environment_preload" ]]; then
+              timeout 90 env LD_PRELOAD="$environment_preload" "$RUNNER_TEMP/probe" \
+                "$kernel" "$extension" "$module" "$mode" "$scope" "$selection" || status=$?
+            else
+              timeout 90 env -u LD_PRELOAD "$RUNNER_TEMP/probe" \
+                "$kernel" "$extension" "$module" "$mode" "$scope" "$selection" || status=$?
+            fi
+            echo "CASE_EXIT module=$module mode=$mode scope=$scope dependencies=$selection status=$status"
+            if [[ "$status" != 0 ]]; then failed=1; fi
+          }
+          for mode in load action; do
+            run_case "$mode" cold none ""
+            for selection in "${selections[@]}"; do
+              case "$selection" in
+                torch) preload="$deps/lib/libtorch_cpu.so" ;;
+                metatomic) preload="$deps/lib/libmetatomic_torch.so" ;;
+                both) preload="$deps/lib/libtorch_cpu.so:$deps/lib/libmetatomic_torch.so" ;;
+              esac
+              run_case "$mode" env "$selection" "$preload"
+              run_case "$mode" local "$selection" ""
+              run_case "$mode" global "$selection" ""
+            done
+          done
+        done
+        exit "$failed"
