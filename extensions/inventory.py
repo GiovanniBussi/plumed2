@@ -11,21 +11,8 @@ from metadata import check_obsolete, header_field, read_metadata
 ROOT = Path(__file__).resolve().parent.parent
 
 
-# These capabilities and package requirements already serve the base.
-CORE_FEATURES = frozenset({"LIBHDF5"})
-CORE_POLICY_MODULES = frozenset({"blas", "lapack", "tools", "core", "cltools"})
-
-
 def kernel_modules(modules):
-    """Select the package kernel and close the exclusion over hard dependencies."""
-    base_requirements = {
-        kind: [
-            entry
-            for name in CORE_POLICY_MODULES & modules.keys()
-            for entry in modules[name]["conda"].get(kind, [])
-        ]
-        for kind in ("host", "run")
-    }
+    """Apply the shared module placement policy to the package kernel."""
     external = set()
     for name, module in modules.items():
         unknown = set(module["source_use"]) - modules.keys() - {"config"}
@@ -33,16 +20,7 @@ def kernel_modules(modules):
             raise ValueError(
                 f"{name}: unknown native module dependencies {sorted(unknown)}"
             )
-        if (
-            module.get("toolchain", "cxx") != "cxx"
-            or module.get("placement", "any") == "extension"
-            or set(module.get("requires", [])) - CORE_FEATURES
-            or any(
-                entry not in base_requirements[kind]
-                for kind in base_requirements
-                for entry in module["conda"].get(kind, [])
-            )
-        ):
+        if module.get("placement", "any") == "extension":
             external.add(name)
     while True:
         dependants = {

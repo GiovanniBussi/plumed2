@@ -175,6 +175,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
                 "bash",
                 "configure",
                 "--enable-modules=none:+gpu_cuda_hip",
+                "--with-module-placement=gpu_cuda_hip=kernel",
                 "--disable-mpi",
                 "--disable-openmp",
                 "--disable-doc",

@@ -610,7 +610,7 @@ BEGINFILE{
   }
 
 # analyze HAS macros (bouth source and autoconf)
-  if(match($0,"__PLUMED_HAS_[A-Z_]*")){
+  if(match($0,"__PLUMED_HAS_[A-Z][A-Z0-9_]*")){
     string=substr( $0, RSTART, RLENGTH )
     sub("__PLUMED_HAS_","",string);
     if(filetype=="autoconf"){

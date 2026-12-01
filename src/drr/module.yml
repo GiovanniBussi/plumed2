@@ -1,5 +1,6 @@
 name: drr
 type: default-auto
+placement: extension
 use: [core, tools, bias, cltools, config]
 requires: [BOOST_SERIALIZATION]
 authors: Haochuan Chen and Haohao Fu

@@ -17,6 +17,12 @@ Use `--enable-modules=-fourier` to omit that module, or start with
 name. Automatic selection and `all` discover existing dependencies.
 KEnRef's separate `--enable-kenref` option permits fetching its library.
 
+Modules that require additional libraries or runtimes are placed in separate
+libraries by default. Conda uses the same placement declarations. To change placement without changing which modules configure selects,
+use `--with-module-placement=fourier=kernel`, or list more than one assignment
+as `--with-module-placement=fourier=kernel,drr=extension`.
+A compatible kernel placement keeps the dependency in its native link.
+
 ## Build against an installed base
 
 Use the same source version and a compatible compiler/toolchain as the base:
@@ -62,8 +68,9 @@ make install
 
 The registration declares the variant `python3.12`; at runtime the embedded
 interpreter is that Python, which must also provide numpy. Native configure
-includes pycv in the kernel when Python support is enabled and the chosen
-interpreter has usable embedding headers and libraries. See the pycv documentation
+builds pycv as an extension when Python support is enabled and the chosen
+interpreter has usable embedding headers and libraries. Use
+`--with-module-placement=pycv=kernel` for a native single-version kernel build. See the pycv documentation
 for selecting the interpreter and controlling module selection.
 Each extension checks its declared native requirements with compile and link
 probes. A missing required library prevents the build. Optional features

@@ -105,7 +105,14 @@ jobs:
         PIP_CPPFLAGS=$(python src/metatomic/flags-from-python.py --cppflags)
         PIP_LDFLAGS=$(python src/metatomic/flags-from-python.py --ldflags)
 
-        echo "LDFLAGS=$PIP_LDFLAGS $LDFLAGS" >> $GITHUB_ENV
+        # Configure tests and assigns the libraries to their owning modules.
+        # Carry search paths without adding Torch libraries to the kernel link.
+        read -r -a torch_flags <<< "$PIP_LDFLAGS"
+        torch_search=()
+        for flag in "${torch_flags[@]}"; do
+          [[ $flag == -l* ]] || torch_search+=("$flag")
+        done
+        echo "LDFLAGS=${torch_search[*]} $LDFLAGS" >> $GITHUB_ENV
         echo "CPPFLAGS=$PIP_CPPFLAGS $CPPFLAGS" >> $GITHUB_ENV
 
         # the flags above enable the use of both libmetatomic and libtorch
@@ -206,7 +213,7 @@ jobs:
       run: |
         python -m pip install --user "pybind11>=3.0" numpy pytest
         echo "PLUMED_MODULES=all:+pycv" >> $GITHUB_ENV
-        echo "PLUMED_CONFIG=$PLUMED_CONFIG PYTHON_BIN=python" >> $GITHUB_ENV
+        echo "PLUMED_CONFIG=$PLUMED_CONFIG --with-module-placement=pycv=kernel PYTHON_BIN=python" >> $GITHUB_ENV
     - name: Setup nvhpc flags
       if: contains( matrix.variant, '-nvhpc-' )
       # The base of the gpu_openacc module is built with GCC and OpenMP, as users build it (the module
@@ -426,7 +433,7 @@ jobs:
          # each regtest runs in its own tmp/ directory, so they can run concurrently.
          # Two at a time on the 4 cores of the runner, since many tests use 2 OpenMP threads or 2-4 MPI processes
          # (one at a time in the debug builds, see PLUMED_REGTEST_JOBS above)
-         make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
+         PLUMED_AUTOLOAD=1 make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
          # these can fail for numerical reasons
          make -C regtest checkfail
     - name: Check pycv in the kernel
@@ -467,7 +474,7 @@ jobs:
         export PLUMED_PYTHON_SELECT="$(python3 -c 'import sys; print(sys.executable)')"
         export OMPI_MCA_rmaps_base_oversubscribe=1
         unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
-        make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
+        PLUMED_AUTOLOAD=1 make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
         make -C regtest checkfail
     - name: Build doc
       env:
@@ -477,11 +484,10 @@ jobs:
       if: contains( matrix.variant, '-doc-' )
       run: |
          export PLUMED_MAXBACKUP=0 
-         make doc >/dev/null
+         PLUMED_AUTOLOAD=1 make doc >/dev/null
     - name: Exercise separate modules in the instrumented kernel
       if: contains( matrix.variant, '-coverage-' )
       run: |
-        # The ordinary native build includes every real module in the kernel.
         # These native-linked fixtures exercise discovery, hard dependencies,
         # autoloading and feature inquiries through the instrumented loader.
         python3 extensions/tests/module_features.py --base "$HOME/opt"
@@ -519,7 +525,7 @@ jobs:
       if: contains( matrix.variant, '-doc-' )
       working-directory: ./new-manual
       run: |
-         python check_examples.py
+         PLUMED_AUTOLOAD=1 python check_examples.py
     # pycv (toolchain python) is built as an extension against the installed base, for the Python
     # of this job (see the python workflow for the other versions), with MPI
     - name: Build pycv as an extension and run its tests
@@ -592,7 +598,7 @@ jobs:
         export PLUMED_PYTHON_SELECT="$(python3 -c 'import sys; print(sys.executable)')"
         export OMPI_MCA_rmaps_base_oversubscribe=1
         unset PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
-        make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
+        PLUMED_AUTOLOAD=1 make --no-print-directory -j "$PLUMED_REGTEST_JOBS" -C regtest testclean
         make -C regtest checkfail
     - name: Run focused MPI provider and thread-MPI checks
       if: ${{ !cancelled() && steps.injection_host.outcome == 'success' }}
@@ -680,7 +686,7 @@ jobs:
         ccache -s -M "$PLUMED_CCACHE_SIZE"
     - name: Run tests
       run: |
-         make --no-print-directory -j 2 -C regtest testclean
+         PLUMED_AUTOLOAD=1 make --no-print-directory -j 2 -C regtest testclean
          make -C regtest checkfail
 
   # AddressSanitizer and UndefinedBehaviorSanitizer: a memory error or undefined behaviour stops the
@@ -731,5 +737,5 @@ jobs:
         ccache -s -M "$PLUMED_CCACHE_SIZE"
     - name: Run tests
       run: |
-         make --no-print-directory -j 2 -C regtest testclean
+         PLUMED_AUTOLOAD=1 make --no-print-directory -j 2 -C regtest testclean
          make -C regtest checkfail

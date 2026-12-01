@@ -6,7 +6,7 @@ name: GPU modules and plugins
 #
 # The gpu_cuda_hip and gpu_voronoi modules (toolchain: cuda) are compiled with more than one
 # version of the CUDA toolkit, taken from conda-forge (no driver is needed to compile), in two
-# ways: automatically selected by configure for the kernel, and as
+# ways: automatically selected by configure, with a kernel-placement override, and as
 # extensions built against an installed kernel without CUDA (./configure --with-extension-base,
 # the conda route). gpu_voronoi uses only the headers of gpu_cuda_hip (include: in module.yml):
 # its extension must not link gpu_cuda_hip, and it is also built into a kernel without
@@ -131,6 +131,29 @@ jobs:
           echo "::endgroup::"
         done
 
+    - name: Verify native automatic CUDA extension installation
+      run: |
+        v=${CUDA_VERSIONS##* }
+        export PATH="$HOME/cuda-$v/bin:$PATH"
+        export LD_LIBRARY_PATH="$HOME/cuda-$v/lib:$HOME/cuda-$v/targets/x86_64-linux/lib:$LD_LIBRARY_PATH"
+        git worktree add "$RUNNER_TEMP/native-cuda" HEAD
+        (
+          cd "$RUNNER_TEMP/native-cuda"
+          unset PLUMED_ROOT PLUMED_KERNEL PLUMED_PLUGIN_PATH
+          prefix="$RUNNER_TEMP/auto-cuda"
+          ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python \
+            --prefix="$prefix" --with-cudart=shared NVCCFLAGS=-arch=sm_80
+          for module in gpu_cuda_hip gpu_voronoi; do
+            grep -E '^PLUMED_NATIVE_EXTENSIONS=' Makefile.conf | grep -qw "$module"
+          done
+          make -j 4 install
+          if readelf -d "$prefix/lib/libplumedKernel.so" | grep -q libcudart; then exit 1; fi
+          for module in gpu_cuda_hip gpu_voronoi; do
+            if "$prefix/bin/plumed" modules -q --has "$module"; then exit 1; fi
+            "$prefix/bin/plumed" --load-module="$module" modules -q --has-feature cuda
+          done
+        )
+
     - name: Build PLUMED with gpu_cuda_hip and gpu_voronoi in the kernel and run the tests that do not need a GPU
       run: |
         path0="$PATH"
@@ -142,7 +165,7 @@ jobs:
           # are linked as they are. The C++ files come from ccache, so the clean costs little.
           make clean
           ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python --disable-libsearch \
-            NVCCFLAGS=-arch=sm_80
+            --with-module-placement=gpu_cuda_hip=kernel,gpu_voronoi=kernel NVCCFLAGS=-arch=sm_80
           src/maketools/find_modules.sh | grep -qw gpu_cuda_hip
           src/maketools/find_modules.sh | grep -qw gpu_voronoi
           make -j 4
@@ -171,7 +194,7 @@ jobs:
         export PATH="$HOME/cuda-$v/bin:$PATH"
         make clean
         ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python --disable-libsearch \
-          --enable-modules=-gpu_cuda_hip NVCCFLAGS=-arch=sm_80
+          --enable-modules=-gpu_cuda_hip --with-module-placement=gpu_voronoi=kernel NVCCFLAGS=-arch=sm_80
         make -j 4
         (
           source sourceme.sh
@@ -234,7 +257,8 @@ jobs:
         export LD_LIBRARY_PATH="/opt/rocm/lib:${LD_LIBRARY_PATH:-}"
         ccache -s -M "$PLUMED_CCACHE_SIZE"
         ./configure CXX="ccache $CXX" --disable-dependency-tracking --disable-doc --disable-python --disable-libsearch \
-          --enable-modules=+gpu_cuda_hip+gpu_voronoi --enable-hip --prefix="$HOME/opt"
+          --enable-modules=+gpu_cuda_hip+gpu_voronoi --with-module-placement=gpu_cuda_hip=kernel,gpu_voronoi=kernel \
+          --enable-hip --prefix="$HOME/opt"
         make -j 4
         make install
         ccache -s -M "$PLUMED_CCACHE_SIZE"

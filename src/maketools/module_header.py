@@ -37,7 +37,9 @@ def read_header(path, text=None):
             r"include: \[([a-z][a-z0-9_-]*(, [a-z][a-z0-9_-]*)*)?\]", line
         ):
             value = line[10:-1].split(", ") if line[10:-1] else []
-        elif re.fullmatch(r"requires: \[([A-Z][A-Z0-9_]*(, [A-Z][A-Z0-9_]*)*)?\]", line):
+        elif re.fullmatch(
+            r"requires: \[([A-Z][A-Z0-9_]*(, [A-Z][A-Z0-9_]*)*)?\]", line
+        ):
             value = line[11:-1].split(", ") if line[11:-1] else []
         else:
             raise ValueError(

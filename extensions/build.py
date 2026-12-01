@@ -670,7 +670,8 @@ def python_runtime(name, module_cppflags, module_cxxflags, search):
             "install_name_tool",
             "-change",
             kernel_id,
-            "@rpath/" + base_kernel.name,
+            ("@loader_path/" if native and args.action == "install" else "@rpath/")
+            + base_kernel.name,
             library,
         ]
     )
@@ -816,13 +817,6 @@ for name in order:
     if not native or args.action == "build":
         runpath_flag = "-Wl,-rpath," if soext == "dylib" else "-Wl,-rpath="
         search.append(runpath_flag + str(base_libdir))
-    # PyTorch keeps metatomic/tensor custom-class methods in a static registry.
-    # Their native libraries must survive until that registry is destroyed,
-    # even after the last PLUMED object releases its extension handles.
-    # Keep this workaround local to the enabled metatomic extension on ELF;
-    # its native dependency closure also keeps the linked kernel mapped.
-    if name == "metatomic" and enabled_features.get("LIBMETATOMIC") and soext == "so":
-        search.append("-Wl,-z,nodelete")
     toolchain_link = []
     runtime_library = None
     if toolchain == "cuda":
@@ -866,8 +860,8 @@ for name in order:
     run(
         [
             *module_linker,
-            *module_ldflags,
             *search,
+            *module_ldflags,
             "-L" + str(base_libdir),
             "-o",
             library,
@@ -917,7 +911,8 @@ for name in order:
                 "install_name_tool",
                 "-change",
                 kernel_id,
-                "@rpath/" + base_kernel.name,
+                ("@loader_path/" if native and args.action == "install" else "@rpath/")
+                + base_kernel.name,
                 library,
             ]
         )

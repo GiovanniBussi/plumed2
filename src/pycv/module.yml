@@ -1,5 +1,6 @@
 name: pycv
 type: default-auto
+placement: extension
 use: [core, tools, colvar, function]
 requires: [PYTHON_EMBED]
 # A native kernel uses one Python ABI, selected by PYTHON_BIN.

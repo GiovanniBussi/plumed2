@@ -268,6 +268,44 @@ for modules_file in src/*/module.yml; do
     AC_MSG_ERROR([invalid module declaration $modules_file])
 done
 
+module_placements=" "
+AC_ARG_WITH([module-placement],
+  [AS_HELP_STRING([--with-module-placement=MODULE=PLACEMENT,...],
+    [override native module placement with kernel or extension])], [
+  if test "$withval" != no; then
+    for placement_entry in $(printf '%s\n' "$withval" | tr ',' ' '); do
+      placement_module=${placement_entry%%=*}
+      placement_target=${placement_entry#*=}
+      placement_file="src/$placement_module/module.yml"
+      if ! printf '%s\n' "$placement_module" | grep -Eq '^[[a-z]][[a-z0-9_-]]*$' ||
+         test ! -f "$placement_file"; then
+        AC_MSG_ERROR([unknown module in placement override: $placement_module])
+      fi
+      case "$placement_target" in
+        (kernel)
+          if test "$(src/maketools/module-header toolchain "$placement_file")" = openacc; then
+            AC_MSG_ERROR([$placement_module requires separate OpenACC placement])
+          fi ;;
+        (extension)
+          if test "$(src/maketools/module-header type "$placement_file")" = always; then
+            AC_MSG_ERROR([$placement_module must be built into the kernel])
+          fi ;;
+        (*) AC_MSG_ERROR([invalid placement for $placement_module: expected kernel or extension]) ;;
+      esac
+      module_placements=$(printf '%s\n' "$module_placements" |
+        sed "s/ $placement_module=kernel / /g; s/ $placement_module=extension / /g")
+      module_placements="$module_placements$placement_module=$placement_target "
+    done
+  fi
+])
+plumed_module_placement() {
+  case "$module_placements" in
+    (*" $[]1=kernel "*) echo any ;;
+    (*" $[]1=extension "*) echo extension ;;
+    (*) src/maketools/module-header placement "src/$[]1/module.yml" ;;
+  esac
+}
+
 # These are overrides, not a snapshot: new modules retain their live defaults.
 PLUMED_MODULE_ENABLED=" "
 PLUMED_MODULE_DISABLED=" "
@@ -1187,14 +1225,21 @@ AC_DEFUN([KENREF_CHECK_LIBS], [
     CPPFLAGS="$CPPFLAGS -I$srcdir/src -DKENREF_DOUBLE $KENREF_PLUMED_INCLUDE $KENREF_INCLUDE"
     LIBS="$KENREF_LIBS $LIBS"
     AC_MSG_CHECKING([whether $kenref_core_pc links with the exported PLUMED interface])
-    AC_LINK_IFELSE([AC_LANG_SOURCE([[
+    # The exported interface includes PLUMED classes whose implementations
+    # are not linked until make. Check its headers separately from the core link.
+    AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
 #include "KEnRefBias.h"
-#include "core/ModelRegistry.h"
 #if !__has_include("KEnRefBias_setup.cpp")
 #error missing KEnRef PLUMED interface source
 #endif
+    ]])], [kenref_interface=yes], [kenref_interface=no])
+    have_kenref=no
+    if test "$kenref_interface" = yes; then
+      AC_LINK_IFELSE([AC_LANG_SOURCE([[
+#include "core/ModelRegistry.h"
 int main() { ::kenref::bootstrapModels(); }
-    ]])], [have_kenref=yes], [have_kenref=no])
+      ]])], [have_kenref=yes], [have_kenref=no])
+    fi
     AC_MSG_RESULT([$have_kenref])
     CPPFLAGS="$kenref_save_CPPFLAGS"
     LIBS="$kenref_save_LIBS"
@@ -1620,9 +1665,31 @@ AC_ARG_VAR([ACCTARGET],[OpenACC targets for separate extensions, default gpu])
 AC_ARG_VAR([NVCXXFLAGS],[additional OpenACC compiler and linker flags])
 toolchain_modules=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED") ||
   AC_MSG_ERROR([invalid module selection for compiler checks])
+# Follow hard dependencies so a kernel module never has to link a separate
+# extension. Header-only dependencies do not affect placement.
+separate_placements=
+for modules_name in $toolchain_modules; do
+  if test "$(plumed_module_placement "$modules_name")" = extension; then
+    separate_placements="$separate_placements $modules_name:separate-placement"
+  fi
+done
+kernel_placements=
+for placement_entry in $module_placements; do
+  case "$placement_entry" in
+    (*=kernel) kernel_placements="$kernel_placements ${placement_entry%=kernel}" ;;
+  esac
+done
+if test -n "$separate_placements"; then
+  separate_modules=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$kernel_placements" filter "$separate_placements") ||
+    AC_MSG_ERROR([cannot place a module in the kernel when it requires a separate extension])
+else
+  separate_modules=
+fi
+separate_modules=$(printf '%s\n' "$separate_modules" | awk 'NF { printf " %s", $[]1 }')
 for modules_name in $toolchain_modules; do
   modules_file=src/$modules_name/module.yml
-  if test "$(src/maketools/module-header placement "$modules_file")" = extension ; then
+  case " $separate_modules " in
+    (*" $modules_name "*)
     test -n "$EXTENSION_PYTHON" || EXTENSION_PYTHON=python3
     if test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; then
       modules_unavailable="$modules_unavailable $modules_name:shared-library-support"
@@ -1653,8 +1720,8 @@ _PLUMED_OPENACC_EOF
       modules_unavailable="$modules_unavailable $modules_name:PyYAML"
       continue
     fi
-    PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name"
-  fi
+    PLUMED_NATIVE_EXTENSIONS="$PLUMED_NATIVE_EXTENSIONS $modules_name" ;;
+  esac
   if test "$(src/maketools/module-header toolchain "$modules_file")" = cuda ; then
     cuda_modules="$cuda_modules $modules_name"
   fi
@@ -1844,7 +1911,8 @@ remove_extension_feature() {
     (*kernel*|"") return ;;
   esac
   # The compiler/linker for the extension probes this feature separately.
-  sed "/^#define __PLUMED_HAS_${feature_name} /d" confdefs.h > confdefs.tmp &&
+  feature_define="__PLUMED_HAS_${feature_name}"
+  sed "/^#define $feature_define /d" confdefs.h > confdefs.tmp &&
     mv confdefs.tmp confdefs.h
   if test -n "$feature_libs"; then
     case "$LIBS" in

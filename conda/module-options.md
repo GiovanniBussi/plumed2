@@ -52,16 +52,19 @@ can go into the kernel. `toolchain: python` declares C++ sources that embed a
 Python interpreter (pybind11): they are compiled with the headers of one Python
 and the library is linked to its `libpython`, so there is one build for each
 Python version, registered with the variant `python<version>` (for instance
-`python3.12`). Native configure can select pycv automatically when Python is
-enabled and `PYTHON_BIN` provides a usable embedding toolchain. Conda packages
-and wheels keep Python embedding out of the kernel.
+`python3.12`). Native configure can select pycv automatically when Python is enabled and
+`PYTHON_BIN` provides a usable embedding toolchain. The default source and Conda
+layouts build it separately.
 `toolchain` can also be `openacc`: every source is compiled
 and the library is linked by nvc++ (NVIDIA HPC SDK). Objects compiled by nvc++ use
 NVIDIA's OpenMP runtime, which must not be mixed with the one of the kernel, so such
 a module is always a separate library: `toolchain: openacc` requires
 `placement: extension`. `placement` is `any` (the default: into the kernel with
 `--enable-modules`, or as an extension against an installed base) or `extension`
-(only as an extension). Native configure checks the toolchain for automatically
+(separate by default). For native builds,
+`--with-module-placement=NAME=kernel` or `NAME=extension` overrides that default
+when the module and toolchain support the chosen placement. OpenACC always
+requires a separate build. Native configure checks the toolchain for automatically
 selected modules, including those considered by `--enable-modules=all`.
 Configure probes CUDA first and can fall back to HIP when no backend was
 specified. OpenACC uses the separate extension build during `make` and
@@ -148,10 +151,8 @@ Use `publish: false` for a module without a packaged dependency, such as KEnRef
 or ITensor, until the dependency is available.
 
 Hard package dependencies come from `use`, without duplication in `conda`.
-The base package includes modules requiring only the core libraries. Modules
-using another toolchain, separate placement, or additional native dependencies
-are extension candidates. Those requirements propagate through hard
-dependencies. For example, FFTW belongs to Fourier, while VES and OPES are
+The base package and ordinary source builds use the same `placement`
+declarations. Separate placement propagates through hard dependencies. For example, FFTW belongs to Fourier, while VES and OPES are
 built into the base.
 ## Variants
 

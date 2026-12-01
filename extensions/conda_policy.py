@@ -118,6 +118,7 @@ def read_policy(directory, metadata=None):
         "--libdir",
         "--includedir",
         "--enable-modules",
+        "--with-module-placement",
         "--disable-modules",
         "--with-extension-base",
         "--enable-extension-modules",

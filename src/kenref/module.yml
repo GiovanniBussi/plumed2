@@ -1,5 +1,6 @@
 name: kenref
 type: default-off
+placement: extension
 use: [core, tools, bias]
 requires: [KENREF]
 authors: Amr Alhossary and Colin Smith

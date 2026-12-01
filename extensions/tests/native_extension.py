@@ -61,7 +61,15 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
         "-q",
         "--has",
         "refdist",
-        env=dict(environment, PLUMED_PLUGIN_PATH=str(registers)),
+        env=dict(
+            environment,
+            PLUMED_PLUGIN_PATH=str(registers),
+            LD_LIBRARY_PATH=os.pathsep.join(
+                filter(
+                    None, [str(tree / "src/lib"), environment.get("LD_LIBRARY_PATH")]
+                )
+            ),
+        ),
     )
     assert not prefix.exists()
 
@@ -87,8 +95,15 @@ with tempfile.TemporaryDirectory(prefix="plumed-native-ext-") as directory:
     for artifact in independently_installed:
         artifact.parent.mkdir(parents=True, exist_ok=True)
         artifact.write_text("separate installation fixture\n")
-    run(*configure, "--enable-modules=none:+setup:+cltools", cwd=tree)
+    run(
+        *configure,
+        "--enable-modules=none:+setup:+cltools:+refdist",
+        "--with-module-placement=refdist=kernel",
+        cwd=tree,
+    )
     run(*build, "install", cwd=tree)
+    run(program, "config", "-q", "module", "refdist")
+    run(program, "modules", "-q", "--has", "refdist")
     for artifact in (own_library, registration, registration.with_suffix(".json")):
         assert not artifact.exists(), artifact
     run("make", "uninstall", cwd=tree, input="yes\n", text=True)

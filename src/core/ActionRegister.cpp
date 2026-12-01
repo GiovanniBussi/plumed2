@@ -61,12 +61,15 @@ std::unique_ptr<Action> ActionRegister::create(const std::vector<void*> & images
     e << "\nAn Action named \""
       << actionName
       << "\" is provided by module \""
-      << module << "\".";
+      << module << "\"";
     if(module=="gpu_openacc") {
-      e << " This module is built separately with the NVIDIA HPC SDK.";
+      e << ", which is built separately with the NVIDIA HPC SDK."
+        << "\nPlease install it (see the documentation of the module) and load it with LOAD MODULE="
+        << module << " before this action.";
+    } else {
+      e << ".\nFor a separately installed module, add LOAD MODULE=" << module
+        << " before this action. Otherwise install PLUMED with " << module << " enabled.";
     }
-    e << "\nFor a separately installed module, add LOAD MODULE=" << module
-      << " before this action. Otherwise install PLUMED with " << module << " enabled.";
   } else if(actionName.size()>3 && actionName.compare(actionName.size()-3,3,"ACC")==0) {
     // the shortcuts redirect the input with USEGPU to these GPU versions
     e << "\nThis is the GPU version of an action, requested with USEGPU: there is none for this action.";

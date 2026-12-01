@@ -1,5 +1,6 @@
 name: ttsketch
 type: default-auto
+placement: extension
 use: [core, tools, bias]
 requires: [LIBHDF5, LIBITENSOR]
 authors: Nils E. Strand, Siyao Yang, Yuehaw Khoo, and Aaron R. Dinner

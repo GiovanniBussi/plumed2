@@ -24,7 +24,7 @@ Standard builds
 |---|---|---|---|
 | Build system | `./configure` and `make` | `./configure` and `make` | CMake and Visual Studio (experimental) |
 | Libraries | shared kernel, static archive, wrapper library | same | static kernel (to be linked into an MD code), or shared kernel with `-DPLUMED_SHARED_KERNEL=ON` |
-| Modules (see [README.md](README.md#modules-and-plugins)) | any (`--enable-modules`) | any, except the GPU ones | the ones without a `toolchain:` field (`-DPLUMED_MODULES`, same syntax); default: `always` and `default-on` ones |
+| Modules (see [README.md](README.md#modules-and-plugins)) | any (`--enable-modules`) | any, except the GPU ones | C++ modules with supported dependencies and kernel placement (`-DPLUMED_MODULES`) |
 | Modules built separately, against an installed PLUMED (extensions: `--with-extension-base`, loaded automatically or with `LOAD MODULE`; building them needs Python 3 with PyYAML) | yes | yes | no |
 | GPU modules `gpu_cuda_hip` and `gpu_voronoi` (CUDA with nvcc, or HIP with hipcc and `--enable-hip`), in the kernel or as extensions | yes | no | no |
 | GPU module `gpu_openacc` (OpenACC, nvc++ of the NVIDIA HPC SDK), as an extension only | yes | no | no |
@@ -44,7 +44,8 @@ Standard builds
 | Regression tests (`make test`) | all | all | a subset, run with a script (`.ci/windows-regtests`) |
 
 The modules with a `toolchain:` field in their `module.yml` (the GPU modules, compiled by another compiler, and `pycv`,
-compiled for one Python version) are compiled only when they are named: `--enable-modules=all` does not include them. The continuous integration,
+compiled for one Python version) are selected when configure finds their dependencies.
+The continuous integration,
 whose machines have no GPU, compiles `gpu_cuda_hip` and `gpu_voronoi` with CUDA 12.9 and 13.5 (in the kernel and as
 extensions) and with ROCm 6.2.4 and 7.2.4 (in the kernel), and runs their tests that do not need a GPU; it compiles
 `gpu_openacc` with the NVIDIA HPC SDK 26.9 for the CPU (`ACCTARGET=host`) and runs its tests there. The results on
@@ -67,7 +68,7 @@ simulations; for production runs coupled to an MD code, use a standard build
 | Minimum OS | glibc 2.17 (manylinux2014) | macOS 10.15 (Intel), 11.0 (Apple Silicon) | 64 bit Windows |
 | Python | CPython 3.11 and later | CPython 3.11 and later | CPython 3.11 and later |
 | Kernel built with | `./configure` and `make`, GCC | `./configure` and `make`, Apple clang | CMake, Visual Studio (static C/C++ runtime) |
-| Modules (see [README.md](README.md#modules-and-plugins)) | `always` and `default-on` ones | same | same |
+| Modules (see [README.md](README.md#modules-and-plugins)) | supported kernel-placed modules | same | same |
 | GPU modules, `pycv`, modules built separately (extensions) | no | no | no |
 | Expressions compiled with asmjit | yes | yes | yes |
 | Parallelism | embedded thread-MPI (`--tmpi-threads N`); no MPI library, no OpenMP | same | same |
@@ -111,14 +112,15 @@ does not change the kernel.
 | Packages | `plumed`, `plumed-mpi`, `py-plumed`, `plumed-mklib`, `plumed-ext-<module>` | same | none (use the Python wheels or a standard build) |
 | Kernel built with | `./configure` and `make`, conda compilers | same | |
 | Libraries | shared kernel, wrapper library (no static archive) | same | |
-| Modules (see [README.md](README.md#modules-and-plugins)) | `always` and `default-on` ones in `plumed`; most `default-off` ones as `plumed-ext-<module>` | same | |
+| Modules (see [README.md](README.md#modules-and-plugins)) | kernel-placed modules in `plumed`; separately placed modules as `plumed-ext-<module>` | same | |
 | GPU modules | `plumed-ext-gpu-cuda-hip` and `plumed-ext-gpu-voronoi` (NVIDIA GPUs, CUDA 12.9 or 13.0, one at a time); `plumed-ext-gpu-openacc` (x86_64 only; NVIDIA GPUs, or the CPU) | no | |
 | `pycv` | `plumed-ext-pycv`, for Python 3.11 to 3.15 | same | |
 | MPI | embedded thread-MPI; MPICH or Open MPI with `plumed-mpi`, without rebuilding the kernel | same | |
 | OpenMP | yes | yes (llvm-openmp) | |
 | Expressions compiled with asmjit | yes | yes | |
 | BLAS and LAPACK | from conda (`libblas`, `liblapack`) | same | |
-| Compressed files (zlib), FFTW, HDF5 files | yes | yes | |
+| Compressed files (zlib), HDF5 files | yes | yes | |
+| Fourier (FFTW) | `plumed-ext-fourier` | same | |
 | chemfiles (`plumed driver --itraj`) | yes (no GROMACS TPR files on aarch64, where only chemfiles 0.10.3 is available) | yes | |
 | Python interface | `py-plumed`, CPython 3.11 and later | same | |
 | Plugins, i.e. your own actions (`LOAD`, `plumed mklib`; compiling them needs a C++ compiler, e.g. from `plumed-mklib`) | yes | yes | |
