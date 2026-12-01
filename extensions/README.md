@@ -99,12 +99,14 @@ is rejected with the name of the module being loaded.
 ### HPC environment modules
 
 Native installation produces Tcl modulefiles for Lmod and Environment Modules
-5.1 or later. Publish `LIBDIR/plumed/modulefile` as the site's kernel module.
-Loading it exposes the extensions in
+5.1 or later. Publish `LIBDIR/plumed/modulefile` as `plumed/VERSION` in the
+site's initial module search path. Use `plumed info --long-version` for the
+installed version, for example `plumed/2.11.0`.
+Loading that module exposes the extensions in
 `LIBDIR/plumed/plugins/modulefiles/BUILD_ID` through `MODULEPATH`. Publish
-only the kernel module in your initial module search path. The kernel
-modulefile loads its build-specific search path and enforces a single active
-PLUMED kernel.
+extension modulefiles only within this build-specific hierarchy. The full
+build ID distinguishes installations of the same version. Only one PLUMED
+kernel can be active at a time.
 
 Native and chosen-base installations produce a modulefile under
 `LIBDIR/plumed/plugins/modulefiles/BUILD_ID/plumed-ext-NAME/VARIANT`. The
