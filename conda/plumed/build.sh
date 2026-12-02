@@ -47,9 +47,16 @@ if [[ $(uname) == Darwin ]]; then
 else
   blas_library="$PREFIX/lib/libopenblas.so.0"
   io_libraries="$private_io/lib/libchemfiles.a $private_io/lib/libhdf5.a $private_io/lib/libz.a -ldl -lm"
-  # Localize Chemfiles definitions and prevent libstdc++ from retaining
-  # a cold-loaded kernel through its weak std::ctype<char> definition.
-  printf '%s\n' '{ local: _Z*9chemfiles*; _ZNKSt5ctypeIcE9do_narrowEcc; };' > "$private_io/kernel-local.map"
+  # Hide Chemfiles and the standard-library definitions through which
+  # libstdc++ can keep a cold-loaded kernel resident.
+  cat > "$private_io/kernel-local.map" <<'SYMBOLS'
+{
+  local:
+    _Z*9chemfiles*;
+    _ZNKSt5ctypeIcE9do_narrowEcc;
+    _ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE12_M_constructILb1EEEvPKcm;
+};
+SYMBOLS
   kernel_link="-Wl,--exclude-libs,libchemfiles.a:libhdf5.a:libz.a -Wl,--version-script,$private_io/kernel-local.map"
 fi
 export LIBS="$io_libraries $blas_library $LIBS"
