@@ -1,0 +1,105 @@
+"""Build and audit the base Conda kernel's private I/O dependencies."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import runpy
+import shlex
+import shutil
+import subprocess
+import sys
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+PRIVATE_IO = ROOT / "_private_io_bundle"
+
+
+def check_pins(wheel_pins):
+    template = (ROOT / "conda/plumed/meta.yaml.in").read_text()
+    source_block = template.split("\nsource:\n", 1)[1].split("\nbuild:\n", 1)[0]
+    conda_pins = {}
+    for source in yaml.safe_load(source_block):
+        if "url" in source:
+            name = Path(source["folder"]).name
+            if name in conda_pins:
+                raise SystemExit(f"Duplicate Conda source pin for {name}")
+            conda_pins[name] = (source["url"], source["sha256"])
+    if conda_pins != wheel_pins:
+        raise SystemExit("Conda and wheel private I/O source pins differ")
+
+
+def build():
+    # Use the same portable CMake settings as the wheel, with Conda's
+    # activated toolchain and the sources already provided by conda-build.
+    recipe = runpy.run_path(str(ROOT / "python/build_dependencies.py"))
+    check_pins({name: pin[1:] for name, pin in recipe["LIBRARIES"].items()})
+    licenses = recipe["LICENSE_FILES"]
+    licenses["hdf5"] = [*licenses["hdf5"], "COPYING_LBNL_HDF5"]
+    build_dir = PRIVATE_IO / "build"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    for name, builder in recipe["BUILDERS"].items():
+        source = ROOT / "_private_io_sources" / name
+        builder("cmake", source, build_dir / name, PRIVATE_IO)
+        destination = PRIVATE_IO / "licenses" / name
+        destination.mkdir(parents=True, exist_ok=True)
+        for filename in licenses[name]:
+            shutil.copy2(source / filename, destination)
+
+
+def finish(prefix):
+    macos = sys.platform == "darwin"
+    nm = shlex.split(os.environ.get("NM", "nm"))
+    kernel = (
+        prefix / "lib" / ("libplumedKernel.dylib" if macos else "libplumedKernel.so")
+    )
+    args = ["-gjU"] if macos else ["-D", "-g", "--defined-only", "-j"]
+    exported = set(
+        subprocess.check_output([*nm, *args, kernel], text=True).splitlines()
+    )
+    private = set()
+    for library in ("libz.a", "libhdf5.a", "libchemfiles.a"):
+        args = ["-gjU"] if macos else ["-g", "--defined-only", "-j"]
+        private.update(
+            subprocess.check_output(
+                [*nm, *args, PRIVATE_IO / "lib" / library], text=True
+            ).splitlines()
+        )
+    leaks = (exported & private) | {
+        symbol for symbol in exported if re.search(r"^_+Z\S*9chemfiles", symbol)
+    }
+    if leaks:
+        raise SystemExit("Private I/O exports: " + ", ".join(sorted(leaks)))
+
+    # Installed extensions and mklib use these flags to link to the kernel.
+    # Strip the transient private archive and include paths from that interface.
+    config = prefix / "lib/plumed/src/config"
+    paths = [
+        config / "compile_options.sh",
+        config / "config.txt",
+        *sorted((prefix / "lib/pkgconfig").glob("*.pc")),
+    ]
+    for path in paths:
+        lines = []
+        for line in path.read_text().splitlines():
+            words = []
+            for word in line.split(" "):
+                if str(PRIVATE_IO) in word:
+                    key, equal, _ = word.partition("=")
+                    if not equal or str(PRIVATE_IO) in key:
+                        continue
+                    word = key + equal
+                words.append(word)
+            lines.append(" ".join(words))
+        path.write_text("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--finish", type=Path, metavar="PREFIX")
+    args = parser.parse_args()
+    if args.finish:
+        finish(args.finish)
+    else:
+        build()
