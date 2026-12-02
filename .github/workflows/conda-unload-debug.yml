@@ -1,31 +1,16 @@
-name: Conda kernel unload diagnostics
+name: Conda Linux x86-64 validation retry
+
 on:
   push:
     branches:
       - agents/dynamic-libs/conda-unload-debug
+
 permissions:
   contents: read
+
 jobs:
-  diagnostic:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04-arm, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v6
-      - run: |
-          curl -fLO https://raw.githubusercontent.com/GiovanniBussi/conda-ci/master/conda-ci
-          source ./conda-ci install
-          source ./conda-ci install-conda-build
-      - run: |
-          source activate base
-          export VERSION=none CONDA_BLD_PATH="$RUNNER_TEMP/conda-unload-build"
-          python extensions/conda_recipe.py
-          conda-build -c conda-forge conda/plumed
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: conda-kernel-${{ matrix.os }}
-          path: ${{ runner.temp }}/conda-unload-build/*/plumed-none-*.conda
-          if-no-files-found: ignore
+  conda:
+    uses: ./.github/workflows/condaWF.yml
+    with:
+      full_matrix: false
+      upload_test_packages: false

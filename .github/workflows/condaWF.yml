@@ -20,6 +20,7 @@ on:
         required: false
 
 env:
+  CONDA_REMOTE_READ_TIMEOUT_SECS: '120'
 # on CI, better dump stack trace in case there is an error
   PLUMED_STACK_TRACE: yes
 # use two threads for openMP tests
