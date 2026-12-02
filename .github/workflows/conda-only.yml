@@ -1,16 +1,25 @@
-name: Conda private I/O validation
-
+name: Conda kernel unload diagnostics
 on:
   push:
     branches:
-      - agents/dynamic-libs/conda-static-io-ci
-
+      - agents/dynamic-libs/conda-unload-debug
 permissions:
   contents: read
-
 jobs:
-  conda:
-    uses: ./.github/workflows/condaWF.yml
-    with:
-      full_matrix: true
-      upload_test_packages: false
+  diagnostic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          curl -fLO https://raw.githubusercontent.com/GiovanniBussi/conda-ci/master/conda-ci
+          source ./conda-ci install
+          source ./conda-ci install-conda-build
+      - run: |
+          source activate base
+          export VERSION=none
+          python extensions/conda_recipe.py
+          conda-build -c conda-forge conda/plumed
