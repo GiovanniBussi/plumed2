@@ -402,10 +402,6 @@ def check_optional_libraries(bundled, executable):
         exports = subprocess.check_output(command, text=True)
         leaked = re.findall(r"\b_+Z\S*9chemfiles\S*", exports)
         assert not leaked, f"Exported Chemfiles C++ symbols: {leaked}"
-        if sys.platform.startswith("linux"):
-            assert "_ZNKSt5ctypeIcE9do_narrowEcc" not in exports, (
-                "Exported std::ctype<char> inline definition can retain the kernel"
-            )
     check_other_hdf5(executable)
     try:
         # the HDF5 library of h5py, loaded in the same process

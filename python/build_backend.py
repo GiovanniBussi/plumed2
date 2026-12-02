@@ -495,6 +495,29 @@ def _build_runtime() -> None:
         _store_runtime(cached)
 
 
+def _write_linux_symbol_map(source: Path, destination: Path) -> None:
+    """Keep definitions also provided by libstdc++ private to the kernel."""
+    config = (source / "Makefile.conf").read_text()
+    compiler = shlex.split(re.search(r"^CXX=(.*)$", config, re.MULTILINE)[1])
+    library = Path(
+        subprocess.check_output(
+            [*compiler, "-print-file-name=libstdc++.so.6"], cwd=source, text=True
+        ).strip()
+    )
+    names = set()
+    if library.is_file():
+        nm = shlex.split(os.environ.get("NM", "nm"))
+        exports = subprocess.check_output(
+            [*nm, "-D", "--defined-only", "-j", str(library)], text=True
+        )
+        names = {line.partition("@")[0] for line in exports.splitlines()}
+        names = {name for name in names if re.fullmatch(r"_Z[\w.$]+", name)}
+    # Archive definitions are hidden by --exclude-libs. This also covers
+    # Chemfiles definitions emitted by PLUMED's own translation units.
+    rules = "".join(f'    "{name}";\n' for name in sorted(names))
+    destination.write_text("{ local:\n    _Z*9chemfiles*;\n" + rules + "};\n")
+
+
 def _compile_runtime(source_root: Path, modules: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="plumed-wheel-build-") as temporary:
         source = Path(temporary) / "plumed"
@@ -545,11 +568,9 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         link_env["LD_RUN_PATH"] = "$ORIGIN/../lib"
         make_flags = []
         if sys.platform.startswith("linux"):
-            # libstdc++ can bind this weak inline definition to the kernel
-            # when the kernel is the first library to load it. Keep the
-            # definition local so libstdc++ does not retain the kernel.
+            # A cold libstdc++ can bind back to kernel exports and retain it.
             symbols = source / "wheel-kernel-local.map"
-            symbols.write_text("{ local: _ZNKSt5ctypeIcE9do_narrowEcc; };\n")
+            _write_linux_symbol_map(source, symbols)
             make_flags.append(f"KERNEL_LDFLAGS=-Wl,--version-script,{symbols}")
         elif sys.platform == "darwin" and _dependencies():
             # -load_hidden covers the archive. Also localize definitions
