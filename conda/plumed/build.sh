@@ -47,16 +47,6 @@ if [[ $(uname) == Darwin ]]; then
 else
   blas_library="$PREFIX/lib/libopenblas.so.0"
   io_libraries="$private_io/lib/libchemfiles.a $private_io/lib/libhdf5.a $private_io/lib/libz.a -ldl -lm"
-  # Hide Chemfiles and the standard-library definitions through which
-  # libstdc++ can keep a cold-loaded kernel resident.
-  cat > "$private_io/kernel-local.map" <<'SYMBOLS'
-{
-  local:
-    _Z*9chemfiles*;
-    _ZNKSt5ctypeIcE9do_narrowEcc;
-    _ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE12_M_constructILb1EEEvPKcm;
-};
-SYMBOLS
   kernel_link="-Wl,--exclude-libs,libchemfiles.a:libhdf5.a:libz.a -Wl,--version-script,$private_io/kernel-local.map"
 fi
 export LIBS="$io_libraries $blas_library $LIBS"
@@ -69,6 +59,10 @@ export LIBS="$io_libraries $blas_library $LIBS"
 # --enable-libchemfiles reads more trajectory formats in the driver (--itraj)
 BASH_COMPLETION_DIR="$PREFIX/share/bash-completion/completions" \
 python extensions/conda_config.py --module kernel -- ./configure --prefix=$PREFIX --disable-mpi --disable-python --disable-fftw --enable-zlib --enable-libhdf5 --disable-libsearch --disable-static-patch --disable-static-archive --disable-basic-warnings || { cat config.log; exit 1; }
+
+if [[ $(uname) == Linux ]]; then
+  python conda/plumed/private_io.py --linux-symbol-map "$private_io/kernel-local.map"
+fi
 
 python extensions/conda_config.py --module kernel -- make -j${CPU_COUNT} "KERNEL_LDFLAGS=$kernel_link"
 make install "KERNEL_LDFLAGS=$kernel_link"
