@@ -503,6 +503,11 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
         module_option = "--enable-modules=none:" + ":".join(
             "+" + name for name in modules
         )
+        cxxflags = os.environ.get("CXXFLAGS", "") + " -O2 -D__PLUMED_PIP_BUNDLE"
+        if sys.platform == "darwin" and _dependencies():
+            # -load_hidden covers the archive. Chemfiles headers also emit
+            # inline definitions in the consumer translation units.
+            cxxflags += " -fvisibility-inlines-hidden"
         configure = [
             "./configure",
             f"--prefix={prefix}",
@@ -520,8 +525,7 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
             "--disable-fftw",
             "--disable-zlib",
             "--disable-rpath",
-            "CXXFLAGS="
-            + (os.environ.get("CXXFLAGS", "") + " -O2 -D__PLUMED_PIP_BUNDLE").strip(),
+            "CXXFLAGS=" + cxxflags.strip(),
             "CFLAGS=" + (os.environ.get("CFLAGS", "") + " -O2").strip(),
         ]
         if sys.platform == "darwin":
