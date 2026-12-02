@@ -20,6 +20,12 @@ jobs:
           source ./conda-ci install-conda-build
       - run: |
           source activate base
-          export VERSION=none
+          export VERSION=none CONDA_BLD_PATH="$RUNNER_TEMP/conda-unload-build"
           python extensions/conda_recipe.py
           conda-build -c conda-forge conda/plumed
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: conda-kernel-${{ matrix.os }}
+          path: ${{ runner.temp }}/conda-unload-build/*/plumed-none-*.conda
+          if-no-files-found: ignore

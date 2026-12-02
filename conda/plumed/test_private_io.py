@@ -143,7 +143,7 @@ def check_package(prefix):
                 failed |= result.returncode != 0
                 print(f"diagnostic {mode} cold={cold} returncode={result.returncode}", flush=True)
                 for line in file.read_text().splitlines():
-                    if re.search(r"NODELETE|relocation dependency|__cxa_thread_atexit|libplumedKernel.*(calling fini|destroying link map)|still loaded", line, re.IGNORECASE):
+                    if re.search(r"NODELETE|relocation dependency|__cxa_thread_atexit|calling fini:.*libplumedKernel|libplumedKernel.*destroying link map|still loaded", line, re.IGNORECASE):
                         print(line, flush=True)
                     elif "binding file" in line and " to " in line:
                         caller, target = line.split(" to ",1)
