@@ -39,6 +39,12 @@ def loader_probe(kernel, visibility, h5py=None):
         finalize(state)
         assert result.value == 0, (arguments, result.value)
 
+    if os.environ.get("PLUMED_COLD_PROBE"):
+        lib = ctypes.CDLL(str(kernel), mode=visibility)
+        dlclose(lib._handle)
+        print(f"cold loaded after dlclose mode {visibility}: {loaded()}", flush=True)
+        return
+
     Path("traj.xyz").write_text("2\nprobe\nAr 0 0 0\nAr 0 0 10\n")
     with gzip.open("input.gz", "wt") as stream:
         stream.write("#! FIELDS time q\n0.0 2.5\n")
@@ -117,11 +123,40 @@ def check_package(prefix):
         command = ["otool", "-L"] if macos else ["readelf", "-d"]
         imports = subprocess.check_output([*command, binary], text=True)
         assert not re.search(r"lib(?:chemfiles|hdf5(?:_hl)?|z)\.", imports), imports
+    if macos:
+        for mode in ("RTLD_LOCAL", "RTLD_GLOBAL"):
+            with tempfile.TemporaryDirectory() as work:
+                subprocess.run(
+                    [sys.executable, __file__, str(kernel), mode], cwd=work, check=True
+                )
+        return
+    print(subprocess.check_output(["readelf", "-d", kernel], text=True), flush=True)
+    symbols = subprocess.check_output(["readelf", "-W", "--dyn-syms", kernel], text=True)
+    for line in symbols.splitlines():
+        if "UNIQUE" in line or "__cxa_thread_atexit" in line:
+            print("ELF symbol", line, flush=True)
+    failed = False
     for mode in ("RTLD_LOCAL", "RTLD_GLOBAL"):
-        with tempfile.TemporaryDirectory() as work:
-            subprocess.run(
-                [sys.executable, __file__, str(kernel), mode], cwd=work, check=True
-            )
+        for cold in (True, False):
+            with tempfile.TemporaryDirectory() as work:
+                env = dict(os.environ, LD_DEBUG="files,bindings")
+                if cold:
+                    env["PLUMED_COLD_PROBE"] = "1"
+                file = Path(work) / "trace"
+                with file.open("w") as trace:
+                    result = subprocess.run(
+                        [sys.executable, __file__, str(kernel), mode], cwd=work, env=env, stderr=trace
+                    )
+                failed |= result.returncode != 0
+                print(f"diagnostic {mode} cold={cold} returncode={result.returncode}", flush=True)
+                for line in file.read_text().splitlines():
+                    if re.search(r"NODELETE|relocation dependency|__cxa_thread_atexit|calling fini:.*libplumedKernel|libplumedKernel.*destroying link map|still loaded", line, re.IGNORECASE):
+                        print(line, flush=True)
+                    elif "binding file" in line and " to " in line:
+                        caller, target = line.split(" to ",1)
+                        if "libplumedKernel" not in caller and "libplumedKernel" in target:
+                            print(line, flush=True)
+    assert not failed
 
 
 if __name__ == "__main__":
