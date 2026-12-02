@@ -75,6 +75,10 @@ def build():
     check_pins({name: pin[1:] for name, pin in recipe["LIBRARIES"].items()})
     licenses = recipe["LICENSE_FILES"]
     licenses["hdf5"] = [*licenses["hdf5"], "COPYING_LBNL_HDF5"]
+    if sys.platform.startswith("linux"):
+        # GCC's GNU-unique definitions can make glibc keep a shared object
+        # resident. Match the kernel's own -fno-gnu-unique for private C++.
+        os.environ["CXXFLAGS"] = os.environ.get("CXXFLAGS", "") + " -fno-gnu-unique"
     build_dir = PRIVATE_IO / "build"
     build_dir.mkdir(parents=True, exist_ok=True)
     for name, builder in recipe["BUILDERS"].items():
