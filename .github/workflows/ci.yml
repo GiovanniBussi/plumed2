@@ -1,13 +1,6 @@
 name: CI
 
 on:
-  # Branch filtering is repository-dependent, so it is applied by the policy job.
-  # Forks run every branch; upstream runs master, release branches and tags.
-  push:
-    branches:
-      - '**'
-    tags:
-      - '*'
   pull_request:
     # closed is listed only so that closing or merging a PR starts a run that, through the concurrency
     # group below, cancels the CI still running for it; all the jobs of that run are skipped.
