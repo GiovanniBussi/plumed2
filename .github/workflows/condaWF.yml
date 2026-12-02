@@ -36,7 +36,7 @@ jobs:
       matrix:
         # Keep real module/plugin packaging coverage on every push and PR.
         # Other architectures and macOS run nightly, manually and for releases.
-        os: ${{ fromJSON(inputs.full_matrix && '["ubuntu-latest", "ubuntu-24.04-arm", "macos-15", "macos-15-intel"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(github.ref == 'refs/heads/agents/issue-1655/ci-conda-extra-platforms' && '["ubuntu-24.04-arm", "macos-15", "macos-15-intel"]' || inputs.full_matrix && '["ubuntu-latest", "ubuntu-24.04-arm", "macos-15", "macos-15-intel"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
     steps:

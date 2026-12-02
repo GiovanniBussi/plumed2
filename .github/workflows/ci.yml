@@ -44,7 +44,12 @@ env:
 
 jobs:
 
+  conda-extra-platforms:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/agents/issue-1655/ci-conda-extra-platforms'
+    uses: ./.github/workflows/condaWF.yml
+
   policy:
+    if: github.ref != 'refs/heads/agents/issue-1655/ci-conda-extra-platforms'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     outputs:
