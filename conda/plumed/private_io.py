@@ -9,6 +9,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 
 import yaml
 
@@ -30,6 +32,26 @@ def check_pins(wheel_pins):
         raise SystemExit("Conda and wheel private I/O source pins differ")
 
 
+def patch_chemfiles(source):
+    # fmt 6.1 asks libc++ for char_traits<fmt::char8_t>, which newer libc++
+    # no longer provides. Compute the byte count while the pointer is char*.
+    archive = source / "external/fmt.tar.gz"
+    with tempfile.TemporaryDirectory(dir=source) as work:
+        with tarfile.open(archive, "r:gz") as tar:
+            tar.extractall(work, filter="data")
+        header = Path(work) / "fmt/include/fmt/format.h"
+        text = header.read_text()
+        old = "reinterpret_cast<const char8_t*>(s)) {}"
+        new = "reinterpret_cast<const char8_t*>(s), std::strlen(s)) {}"
+        if text.count(new) == 1:
+            return
+        if text.count(old) != 1:
+            raise SystemExit("Cannot apply the Chemfiles fmt compatibility fix")
+        header.write_text(text.replace(old, new))
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(Path(work) / "fmt", arcname="fmt")
+
+
 def build():
     # Use the same portable CMake settings as the wheel, with Conda's
     # activated toolchain and the sources already provided by conda-build.
@@ -41,6 +63,8 @@ def build():
     build_dir.mkdir(parents=True, exist_ok=True)
     for name, builder in recipe["BUILDERS"].items():
         source = ROOT / "_private_io_sources" / name
+        if name == "chemfiles" and sys.platform == "darwin":
+            patch_chemfiles(source)
         builder("cmake", source, build_dir / name, PRIVATE_IO)
         destination = PRIVATE_IO / "licenses" / name
         destination.mkdir(parents=True, exist_ok=True)
