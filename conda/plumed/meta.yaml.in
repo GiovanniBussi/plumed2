@@ -59,9 +59,11 @@ requirements:
     - python
     - pyyaml
 @MODULE_BUILD_REQUIREMENTS@  host:
-{{ public_requirements(module_host) }}    - llvm-openmp  # [osx]
+{{ public_requirements(module_host) }}
+    - llvm-openmp  # [osx]
   run:
-{{ public_requirements(module_run) }}    - gawk
+{{ public_requirements(module_run) }}
+    - gawk
     - llvm-openmp  # [osx]
 
 test:

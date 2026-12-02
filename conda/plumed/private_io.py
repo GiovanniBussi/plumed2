@@ -32,24 +32,40 @@ def check_pins(wheel_pins):
         raise SystemExit("Conda and wheel private I/O source pins differ")
 
 
-def patch_chemfiles(source):
-    # fmt 6.1 asks libc++ for char_traits<fmt::char8_t>, which newer libc++
-    # no longer provides. Compute the byte count while the pointer is char*.
-    archive = source / "external/fmt.tar.gz"
+def patch_chemfiles_header(source, archive_name, relative_header, old, new):
+    archive = source / f"external/{archive_name}.tar.gz"
     with tempfile.TemporaryDirectory(dir=source) as work:
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(work, filter="data")
-        header = Path(work) / "fmt/include/fmt/format.h"
+        header = Path(work) / archive_name / relative_header
         text = header.read_text()
-        old = "reinterpret_cast<const char8_t*>(s)) {}"
-        new = "reinterpret_cast<const char8_t*>(s), std::strlen(s)) {}"
         if text.count(new) == 1:
             return
         if text.count(old) != 1:
-            raise SystemExit("Cannot apply the Chemfiles fmt compatibility fix")
+            raise SystemExit(f"Cannot patch {relative_header} in {archive.name}")
         header.write_text(text.replace(old, new))
         with tarfile.open(archive, "w:gz") as tar:
-            tar.add(Path(work) / "fmt", arcname="fmt")
+            tar.add(Path(work) / archive_name, arcname=archive_name)
+
+
+def patch_chemfiles(source):
+    # fmt 6.1 asks libc++ for char_traits<fmt::char8_t>, which newer libc++
+    # no longer provides. Compute the byte count while the pointer is char*.
+    patch_chemfiles_header(
+        source,
+        "fmt",
+        "include/fmt/format.h",
+        "reinterpret_cast<const char8_t*>(s)) {}",
+        "reinterpret_cast<const char8_t*>(s), std::strlen(s)) {}",
+    )
+    # The vendored MessagePack code expects <tuple> to expose type traits.
+    patch_chemfiles_header(
+        source,
+        "mmtf-cpp",
+        "msgpack-c/include/msgpack/v1/cpp_config_decl.hpp",
+        "#include <tuple>\n",
+        "#include <tuple>\n#include <type_traits>\n",
+    )
 
 
 def build():

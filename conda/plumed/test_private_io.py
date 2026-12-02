@@ -58,11 +58,15 @@ def loader_probe(kernel, visibility, h5py=None):
         Path("table.txt").unlink(missing_ok=True)
         run(library, b"plumed h5convert --input table.hpa --output table.txt")
         if cycle == 0:
-            run(library, b"plumed driver --itraj traj.xyz --plumed restart.dat")
+            Path("restart.xyz").write_text(
+                Path("traj.xyz").read_text() + "2\nold tail\nAr 0 0 0\nAr 0 0 20\n"
+            )
+            run(library, b"plumed driver --itraj restart.xyz --plumed restart.dat")
         else:
+            Path("restart.xyz").write_text("2\nnew tail\nAr 0 0 0\nAr 0 0 40\n")
             run(
                 library,
-                b"plumed driver --itraj traj.xyz --plumed restart.dat --restart --initial-step 1",
+                b"plumed driver --itraj restart.xyz --plumed restart.dat --restart --initial-step 1",
             )
             run(library, b"plumed h5convert --input restart.hpa --output restart.txt")
             rows = [
@@ -70,12 +74,18 @@ def loader_probe(kernel, visibility, h5py=None):
                 for line in Path("restart.txt").read_text().splitlines()
                 if not line.startswith("#")
             ]
-            assert rows == [(0.0, 1.0), (1.0, 1.0)], rows
+            assert rows == [(0.0, 1.0), (1.0, 4.0)], rows
         if h5py is not None:
             Path("table.h5").unlink(missing_ok=True)
             run(library, b"plumed h5convert --input table.hpa --output table.h5")
             with h5py.File("table.h5") as table:
-                assert list(table.keys()), "empty HDF5 file"
+                (block,) = table.values()
+                assert list(block["d"]) == [1.0]
+                assert list(block["q"]) == [2.5]
+            with h5py.File("h5py.h5", "w") as table:
+                table["value"] = [5.0]
+            with h5py.File("h5py.h5") as table:
+                assert list(table["value"]) == [5.0]
         with gzip.open("colvar.gz", "rt") as stream:
             for content in (stream.read(), Path("table.txt").read_text()):
                 rows = [
@@ -116,13 +126,18 @@ def check_package(prefix):
 
 if __name__ == "__main__":
     if sys.argv[1] == "--with-h5py":
+        kernel = Path(sys.argv[2]).resolve()
+        shared_hdf5 = kernel.with_name(f"libhdf5{kernel.suffix}")
+        hdf5 = ctypes.CDLL(str(shared_hdf5), mode=os.RTLD_GLOBAL)
+
         import h5py
 
         print("Shared HDF5 from h5py:", h5py.version.hdf5_version, flush=True)
         assert h5py.version.hdf5_version != sys.argv[3]
         with tempfile.TemporaryDirectory() as work:
             os.chdir(work)
-            loader_probe(Path(sys.argv[2]), os.RTLD_GLOBAL, h5py=h5py)
+            loader_probe(kernel, os.RTLD_GLOBAL, h5py=h5py)
+        dlclose(hdf5._handle)
     elif len(sys.argv) == 3:
         loader_probe(Path(sys.argv[1]), getattr(os, sys.argv[2]))
     else:
