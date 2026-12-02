@@ -20,6 +20,7 @@ on:
         required: false
 
 env:
+  CONDA_REMOTE_READ_TIMEOUT_SECS: "120"
 # on CI, better dump stack trace in case there is an error
   PLUMED_STACK_TRACE: yes
 # use two threads for openMP tests
@@ -36,7 +37,7 @@ jobs:
       matrix:
         # Keep real module/plugin packaging coverage on every push and PR.
         # Other architectures and macOS run nightly, manually and for releases.
-        os: ${{ fromJSON(inputs.full_matrix && '["ubuntu-latest", "ubuntu-24.04-arm", "macos-15", "macos-15-intel"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(github.ref_name == 'agents/dynamic-libs/conda-private-io-arm-ci' && '["macos-15"]' || inputs.full_matrix && '["ubuntu-latest", "ubuntu-24.04-arm", "macos-15", "macos-15-intel"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
     steps:

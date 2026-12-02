@@ -1,0 +1,16 @@
+name: Conda private I/O validation on Apple Silicon
+
+on:
+  push:
+    branches:
+      - agents/dynamic-libs/conda-private-io-arm-ci
+
+permissions:
+  contents: read
+
+jobs:
+  conda:
+    uses: ./.github/workflows/condaWF.yml
+    with:
+      full_matrix: true
+      upload_test_packages: false
