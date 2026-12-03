@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -33,7 +33,12 @@ jobs:
           python extensions/conda_recipe.py
           conda-build -c conda-forge conda/plumed
           conda-build -c local -c conda-forge conda/plumed-hdf5
-          conda-build -c local -c conda-forge conda/py-plumed
+      - name: Build the Python wrapper for the coexistence test
+        shell: bash -l {0}
+        run: |
+          source activate base
+          if [[ $(uname) == Darwin ]]; then export CONDA_ALWAYS_COPY=true; fi
+          conda-build -c local -c conda-forge --variants '{"python": ["3.13"]}' conda/py-plumed
       - name: Validate solver selection and installed HDF5 I/O
         shell: bash -l {0}
         run: |
