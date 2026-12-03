@@ -541,9 +541,8 @@ AC_MSG_NOTICE([Module overrides: PLUMED_MODULE_ENABLED=$PLUMED_MODULE_ENABLED PL
 
 # set enable flags for ./configure
 
-# This can be disabled when configuring within a package manager
-# such as macports to make sure that only libraries explicitly
-# listed in LDFLAGS are linked
+# Package builds can disable discovery and supply libraries in LIBS.
+# STATIC_LIBS supplies the separate runtime-wrapper and host-engine links.
 PLUMED_CONFIG_FEATURE([libsearch], [allow probes to add library flags], [search for missing libraries], [yes allows searching])
 
 # This can be disabled to avoid the extra tests for static patching.
