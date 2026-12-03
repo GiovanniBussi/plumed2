@@ -170,6 +170,25 @@ bool Value::operator==(const Value& v) const {
 }
 
 namespace {
+// An exception can carry code from the extension, even when its type is
+// declared in the kernel. Destroy it before its library can be unloaded.
+template<class Function>
+decltype(auto) invokeBackend(Function&& function) {
+#ifdef __PLUMED_HDF5_TABLE_BACKEND
+  return function();
+#else
+  std::string message;
+  try {
+    return function();
+  } catch(const std::exception& error) {
+    message=error.what();
+  } catch(...) {
+    message="Unknown HDF5 backend error";
+  }
+  throw ExceptionError()<<message;
+#endif
+}
+
 const BackendOperations* resolveBackend(DLLoader& loader,const PlumedMain* plumed) {
 #ifdef __PLUMED_HDF5_TABLE_BACKEND
   (void)loader;
@@ -179,7 +198,7 @@ const BackendOperations* resolveBackend(DLLoader& loader,const PlumedMain* plume
   const std::vector<void*> empty;
   const auto entry=ModuleLoader::loadProvider("hdf5","plumed_h5table_backend",
                    plumed ? plumed->getLoadedLibraryHandles() : empty,loader);
-  return entry ? reinterpret_cast<decltype(&plumed_h5table_backend)>(entry)() : nullptr;
+  return entry ? invokeBackend(reinterpret_cast<decltype(&plumed_h5table_backend)>(entry)) : nullptr;
 #endif
 }
 }
@@ -209,7 +228,9 @@ struct Writer::Impl {
   Backend backend;
   std::unique_ptr<WriterBackend> writer;
   Impl(const Backend& provider,const std::string& path,bool append,std::size_t batch):
-    backend(provider), writer(backend.impl->operations->writer(path,append,batch)) {}
+    backend(provider), writer(invokeBackend([&] {
+    return provider.impl->operations->writer(path,append,batch);
+  })) {}
 };
 
 Writer::Writer(const std::string& path,bool append,std::size_t batch):
@@ -221,18 +242,20 @@ Writer::Writer(const Backend& backend,const std::string& path,bool append,std::s
 Writer::~Writer() = default;
 
 void Writer::addRow(const std::vector<Field>& row,const std::vector<Field>& constants) {
-  impl->writer->addRow(row,constants);
+  invokeBackend([&] { impl->writer->addRow(row,constants); });
 }
 
 void Writer::flush() {
-  impl->writer->flush();
+  invokeBackend([&] { impl->writer->flush(); });
 }
 
 struct Reader::Impl {
   Backend backend;
   std::unique_ptr<ReaderBackend> reader;
   Impl(const std::string& path,const PlumedMain* plumed):
-    backend(path,plumed), reader(backend.impl->operations->reader(path)) {}
+    backend(path,plumed), reader(invokeBackend([&] {
+    return backend.impl->operations->reader(path);
+  })) {}
 };
 
 Reader::Reader(const std::string& path): Reader(path,nullptr) {}
@@ -243,11 +266,11 @@ Reader::Reader(const std::string& path,const PlumedMain* plumed):
 Reader::~Reader() = default;
 
 bool Reader::getline(std::string& line) {
-  return impl->reader->getline(line);
+  return invokeBackend([&] { return impl->reader->getline(line); });
 }
 
 void Backend::copy(const std::string& input,const std::string& output,std::size_t batch) const {
-  impl->operations->copy(input,output,batch);
+  invokeBackend([&] { impl->operations->copy(input,output,batch); });
 }
 
 void copy(const std::string& input,const std::string& output,std::size_t batch) {
@@ -256,7 +279,7 @@ void copy(const std::string& input,const std::string& output,std::size_t batch) 
 
 unsigned long long Backend::trimArchive(const std::string& path,double tcut,const std::string& backup,
                                         bool& hasTime,bool& increasing) const {
-  return impl->operations->trimArchive(path,tcut,backup,hasTime,increasing);
+  return invokeBackend([&] { return impl->operations->trimArchive(path,tcut,backup,hasTime,increasing); });
 }
 
 unsigned long long trimArchive(const std::string& path,double tcut,const std::string& backup,

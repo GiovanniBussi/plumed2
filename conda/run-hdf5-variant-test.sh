@@ -77,6 +77,11 @@ PY
   fi
   grep -q 'LOAD MODULE=hdf5' disabled.log
   test ! -e "$series.hpa"
+  if "$program" h5cat missing.hpa > malformed.log 2>&1; then
+    echo 'Reading a missing HDF5 archive unexpectedly succeeded' >&2
+    exit 1
+  fi
+  grep -q 'missing.hpa' malformed.log
   "$program" h5convert --input table.txt --output "$series.hpa"
   PLUMED_AUTOLOAD=0 "$program" --load-module=hdf5 h5convert --input "$series.hpa" --output "$series.h5"
   sed "s/protected.hpa/threads-$series.hpa/" input.dat > threads.dat
