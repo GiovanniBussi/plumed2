@@ -48,8 +48,8 @@ atom $i$ and atom $j$ and its inclusion in the numerator and the denominator of 
 over all of the other atoms in the system ensures that we are calculating an average
 of the function of $x_{ij}$, $y_{ij}$ and $z_{ij}$ for the atoms in the first coordination sphere around atom $i$.  Lastly, $\alpha$
 is a parameter that can be set by the user, which by default is equal to three.
-The $s_i$ values are stored in the vector with label `label_n` (e.g. `d_n` in the inputs below), while the vector with the label of the action contains
-the numerators of the expression above, as explained for [COORDINATION_SHELL_AVERAGE](COORDINATION_SHELL_AVERAGE.md).  The values of $a$ and $b$ are calculated from $\alpha$ using:
+The $s_i$ values are stored both under the action label and under `label_n` (e.g. `d` and `d_n` in the inputs below),
+as explained for [COORDINATION_SHELL_AVERAGE](COORDINATION_SHELL_AVERAGE.md).  The values of $a$ and $b$ are calculated from $\alpha$ using:
 
 $$
 a = \frac{ 80080}{ 2717 + 16 \alpha} \qquad \textrm{and} \qquad b = \frac{ 16(\alpha - 143) }{2717 + 16\alpha}
