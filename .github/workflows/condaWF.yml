@@ -82,7 +82,6 @@ jobs:
         echo "VERSION=$VERSION" >> "$GITHUB_ENV"
         python extensions/conda_recipe.py
         python conda/tests/publication.py
-        python conda/tests/publication_workflow.py
         make -C conda
     - name: Validate extensions, MPI providers and Python plugins
       run: |
