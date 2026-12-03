@@ -507,6 +507,7 @@ void CoordShellVectorFunction::registerKeywords( Keywords& keys ) {
   keys.needsAction("CONTACT_MATRIX");
   keys.needsAction("FCCUBIC_FUNC");
   keys.needsAction("CUSTOM");
+  keys.needsAction("COMBINE");
   keys.needsAction("ONES");
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
   keys.addFlag("USEGPU",false,"run part of this calculation on the GPU");
@@ -633,7 +634,8 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   createLabel(ones);
   readInputLine( onesLab + ": ONES SIZE=" + size );
-  readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT "
+  const std::string numerator = getName()=="COORDINATION_SHELL_FUNCTION" ? getShortcutLabel() : getShortcutLabel() + "_numer";
+  readInputLine( numerator + ": MATRIX_VECTOR_PRODUCT "
                  "ARG=" + wvfuncLab + "," + onesLab + doUSEGPU);
   std::string olab=getShortcutLabel();
   if( getName()!="COORDINATION_SHELL_FUNCTION" ) {
@@ -642,9 +644,10 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     createLabel(denom);
     readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT "
                    "ARG=" + matLab + ".w," + onesLab + doUSEGPU);
-    // And normalise
+    // Normalize the local value used by reductions and the public vector.
     readInputLine( olab + ": CUSTOM "
-                   "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=x/y PERIODIC=NO");
+                   "ARG=" + numerator + "," + denomLab + " FUNC=x/y PERIODIC=NO");
+    readInputLine( getShortcutLabel() + ": COMBINE ARG=" + olab + " PERIODIC=NO");
   }
   // And expand the functions
   std::map<std::string,std::string> keymap;
