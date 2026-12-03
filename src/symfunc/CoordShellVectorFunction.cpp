@@ -155,6 +155,7 @@ void CoordShellVectorFunction::registerKeywords( Keywords& keys ) {
   keys.needsAction("CONTACT_MATRIX");
   keys.needsAction("FCCUBIC_FUNC");
   keys.needsAction("CUSTOM");
+  keys.needsAction("COMBINE");
   keys.needsAction("ONES");
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
 }
@@ -230,14 +231,16 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   std::string size;
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + size );
-  readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_wvfunc," + getShortcutLabel() + "_ones");
+  const std::string numerator = getName()=="COORDINATION_SHELL_FUNCTION" ? getShortcutLabel() : getShortcutLabel() + "_numer";
+  readInputLine( numerator + ": MATRIX_VECTOR_PRODUCT ARG=" + getShortcutLabel() + "_wvfunc," + getShortcutLabel() + "_ones");
   std::string olab=getShortcutLabel();
   if( getName()!="COORDINATION_SHELL_FUNCTION" ) {
     olab = getShortcutLabel() + "_n";
     // Calculate coordination numbers for denominator
     readInputLine( getShortcutLabel() + "_denom: MATRIX_VECTOR_PRODUCT ARG=" + matlab + ".w," + getShortcutLabel() + "_ones");
-    // And normalise
-    readInputLine( getShortcutLabel() + "_n: CUSTOM ARG=" + getShortcutLabel() + "," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+    // Normalize the local value used by reductions and the public vector.
+    readInputLine( olab + ": CUSTOM ARG=" + numerator + "," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+    readInputLine( getShortcutLabel() + ": COMBINE ARG=" + olab + " PERIODIC=NO");
   }
   // And expand the functions
   std::map<std::string,std::string> keymap;
