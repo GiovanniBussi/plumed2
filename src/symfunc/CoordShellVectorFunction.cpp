@@ -186,8 +186,8 @@ PRINT ARG=cv_n FILE=colvar
 ```
 
 The above input calculates 64 $s_i$ values - one $s_i$ values for each of the atoms specified using the SPECIES keyword.  These 64 numbers are then output to a file.
-Notice that the $s_i$ values are stored in the vector with label `cv_n`: the vector with label `cv` contains the numerators of the expression above,
-i.e. the sums that are not yet divided by the coordination numbers. The same holds for the shortcuts that compute a coordination shell average, such as
+Notice that the $s_i$ values are stored in both the vector with label `cv` and its compatibility alias `cv_n`,
+and both contain averages divided by the coordination numbers. The same holds for the shortcuts that compute a coordination shell average, such as
 [SIMPLECUBIC](SIMPLECUBIC.md), [TETRAHEDRAL](TETRAHEDRAL.md) and [FCCUBIC](FCCUBIC.md).
 The function of x, y, z and r to be evaluated is specified using the FUNCTION keyword.  Obviously, if your function does not depend on all four of these variables
 they can be excluded from your function.
@@ -282,8 +282,8 @@ In this expression $x_{ij}$, $y_{ij}$ and $z_{ij}$ are the $x$, $y$ and $z$ comp
 atom $j$ and $r_{ij}$ is the magnitude of this vector.  $\sigma(r_{ij})$ is a switching function that acts on the distance between atom $i$ and atom $j$ and its inclusion in the numerator and the denominator of the above expression as well as the fact that we are summing
 over all of the other atoms in the system ensures that we are calculating an average
 of the function of $x_{ij}$, $y_{ij}$ and $z_{ij}$ for the atoms in the first coordination sphere around atom $i$.
-The $s_i$ values are stored in the vector with label `label_n` (e.g. `sc_n` in the first input below), while the vector with the label of the action contains
-the numerators of the expression above, as explained for [COORDINATION_SHELL_AVERAGE](COORDINATION_SHELL_AVERAGE.md).
+The $s_i$ values are stored both under the action label and under `label_n` (e.g. `sc` and `sc_n` in the first input below),
+as explained for [COORDINATION_SHELL_AVERAGE](COORDINATION_SHELL_AVERAGE.md).
 This quantity is once again a multicolvar so you can compute it for multiple atoms using a single PLUMED action and then compute
 the average value for the atoms in your system, the number of atoms that have an $s_i$ value that is more that some target and
 so on.  Notice also that you can rotate the reference frame if you are using a non-standard unit cell.
@@ -390,8 +390,8 @@ Here $r_{ij}$ is the magnitude of the vector connecting atom $i$ to atom $j$ and
 are its three components.  The function  $\sigma( r_{ij} )$ is a switching function that acts on the distance between
 atoms $i$ and $j$.  The parameters of this function should be set so that the function is equal to one
 when atom $j$ is in the first coordination sphere of atom $i$ and is zero otherwise.
-The $s(i)$ values are stored in the vector with label `label_n` (e.g. `tt_n` in the first input below), while the vector with the label of the action contains
-the numerators of the expression above, as explained for [COORDINATION_SHELL_AVERAGE](COORDINATION_SHELL_AVERAGE.md).
+The $s(i)$ values are stored both under the action label and under `label_n` (e.g. `tt` and `tt_n` in the first input below),
+as explained for [COORDINATION_SHELL_AVERAGE](COORDINATION_SHELL_AVERAGE.md).
 
 The following command calculates the average value of the TETRAHEDRAL parameter for a set of 64 atoms all of the same type
 and outputs this quantity to a file called colvar.
@@ -507,6 +507,7 @@ void CoordShellVectorFunction::registerKeywords( Keywords& keys ) {
   keys.needsAction("CONTACT_MATRIX");
   keys.needsAction("FCCUBIC_FUNC");
   keys.needsAction("CUSTOM");
+  keys.needsAction("COMBINE");
   keys.needsAction("ONES");
   keys.needsAction("MATRIX_VECTOR_PRODUCT");
   keys.addFlag("USEGPU",false,"run part of this calculation on the GPU");
@@ -633,7 +634,8 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
   Tools::convert( (av->copyOutput(0))->getShape()[1], size );
   createLabel(ones);
   readInputLine( onesLab + ": ONES SIZE=" + size );
-  readInputLine( getShortcutLabel() + ": MATRIX_VECTOR_PRODUCT "
+  const std::string numerator = getName()=="COORDINATION_SHELL_FUNCTION" ? getShortcutLabel() : getShortcutLabel() + "_numer";
+  readInputLine( numerator + ": MATRIX_VECTOR_PRODUCT "
                  "ARG=" + wvfuncLab + "," + onesLab + doUSEGPU);
   std::string olab=getShortcutLabel();
   if( getName()!="COORDINATION_SHELL_FUNCTION" ) {
@@ -642,9 +644,10 @@ CoordShellVectorFunction::CoordShellVectorFunction(const ActionOptions& ao):
     createLabel(denom);
     readInputLine( denomLab + ": MATRIX_VECTOR_PRODUCT "
                    "ARG=" + matLab + ".w," + onesLab + doUSEGPU);
-    // And normalise
+    // Normalize the local value used by reductions and the public vector.
     readInputLine( olab + ": CUSTOM "
-                   "ARG=" + getShortcutLabel() + "," + denomLab + " FUNC=x/y PERIODIC=NO");
+                   "ARG=" + numerator + "," + denomLab + " FUNC=x/y PERIODIC=NO");
+    readInputLine( getShortcutLabel() + ": COMBINE ARG=" + olab + " PERIODIC=NO");
   }
   // And expand the functions
   std::map<std::string,std::string> keymap;
