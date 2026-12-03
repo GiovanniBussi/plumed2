@@ -2824,9 +2824,8 @@ $as_echo "$as_me: Module overrides: PLUMED_MODULE_ENABLED=$PLUMED_MODULE_ENABLED
 
 # set enable flags for ./configure
 
-# This can be disabled when configuring within a package manager
-# such as macports to make sure that only libraries explicitly
-# listed in LDFLAGS are linked
+# Package builds can disable discovery and supply libraries in LIBS.
+# STATIC_LIBS supplies the separate runtime-wrapper and host-engine links.
 
 
 # Check whether --enable-libsearch was given.
