@@ -20,10 +20,10 @@ parser.add_argument("--enable-extension-modules", required=True)
 parser.add_argument("--prefix", type=Path)
 # Auto prefers nvcc and can fall back to hipcc. The CUDA runtime is shared by
 # default, as for the Conda packages.
+parser.add_argument("--enable-hip", default="auto", choices=("auto", "yes", "no"))
 parser.add_argument(
-    "--enable-hip", default="auto", choices=("auto", "yes", "no")
+    "--disable-hip", dest="enable_hip", action="store_const", const="no"
 )
-parser.add_argument("--disable-hip", dest="enable_hip", action="store_const", const="no")
 parser.add_argument("--with-cudart", choices=("shared", "static"), default="shared")
 # Variables read by this script can also be given as arguments, as for the native
 # configure (e.g. PYTHON_BIN=python3.12 for the modules with toolchain python).
