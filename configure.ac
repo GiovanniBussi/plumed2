@@ -1980,9 +1980,12 @@ remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
 remove_non_kernel_feature LIBHDF5 "$HDF5_LIBS"
 case " $PLUMED_NATIVE_EXTENSIONS " in
   (*" hdf5 "*) ;;
-  (*) case " $toolchain_modules " in
-        (*" hdf5 "*) AC_DEFINE([__PLUMED_HDF5_TABLE_BACKEND],[1],[Define for a built-in HDF5 table backend]) ;;
-      esac ;;
+  (*) for modules_name in $toolchain_modules; do
+        if test "$modules_name" = hdf5; then
+          AC_DEFINE([__PLUMED_HDF5_TABLE_BACKEND],[1],[Define for a built-in HDF5 table backend])
+          break
+        fi
+      done ;;
 esac
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
