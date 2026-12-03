@@ -1,0 +1,9 @@
+name: hdf5
+type: default-on
+placement: extension
+use: [tools]
+requires: [LIBHDF5]
+description: Read and write PLUMED tables using HDF5
+conda:
+  tests:
+    regtests: [basic/rt-h5-tar, opes/rt-h5-opes, opes/rt-h5-grids]

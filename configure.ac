@@ -312,8 +312,9 @@ plumed_module_placement() {
     (*)
       # Builds without extension support can compile supported toolchains
       # directly into the kernel when there is no explicit placement override.
-      if { test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; } &&
-         test "$(src/maketools/module-header toolchain "src/$[]1/module.yml")" != openacc; then
+      if test "$[]1" = hdf5 ||
+         { { test "$shared" != true || test "$__PLUMED_HAS_DLOPEN" != yes; } &&
+           test "$(src/maketools/module-header toolchain "src/$[]1/module.yml")" != openacc; }; then
         echo any
       else
         src/maketools/module-header placement "src/$[]1/module.yml"
@@ -1976,6 +1977,13 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
   (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature LIBHDF5 "$HDF5_LIBS"
+case " $PLUMED_NATIVE_EXTENSIONS " in
+  (*" hdf5 "*) ;;
+  (*) case " $toolchain_modules " in
+        (*" hdf5 "*) AC_DEFINE([__PLUMED_HDF5_TABLE_BACKEND],[1],[Define for a built-in HDF5 table backend]) ;;
+      esac ;;
+esac
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

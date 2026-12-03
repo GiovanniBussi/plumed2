@@ -46,7 +46,8 @@ test:
     - plumed-patch -h
     - "! plumed config has fftw"
     - plumed config module ves opes symfunc
-    - plumed config has external_blas external_lapack zlib libhdf5 libchemfiles
+    - plumed config has external_blas external_lapack zlib libchemfiles
+    - "! plumed config has libhdf5"
     - $PREFIX/lib/plumed/plumed-runtime -h
     - test -f $PREFIX/lib/libplumed$SHLIB_EXT
     - test -f $PREFIX/lib/libplumedWrapper.a

@@ -28,6 +28,7 @@
 #include <vector>
 
 namespace PLMD {
+class PlumedMain;
 /// (not "h5": libraries such as ITensor use a global namespace h5)
 namespace h5table {
 
@@ -37,7 +38,7 @@ Tables of fields (the files written with OFile::printField) stored in HDF5 files
 
 Simulations write them as archives of tables (`.hpa`, see below); a single HDF5 file (`.h5`)
 is read, and written only from scratch (by h5convert), never appended to: HDF5 updates it in place,
-so that an interrupted run could damage it. Requires libhdf5 (`./configure --enable-libhdf5`).
+so that an interrupted run could damage it. Requires the HDF5 module.
 Layout of a table, version 1:
 - the root group has the attribute `plumed_format` = "plumed-table" and `plumed_format_version` = 1;
 - the table is made of blocks, `block_0`, `block_1`, ...: a new block starts when the fields
@@ -67,7 +68,7 @@ an interruption. Existing files are recognized by their content (an archive befo
 HDF5 would read an archive as its first member).
 */
 
-/// True if PLUMED was compiled with libhdf5
+/// True if the HDF5 table backend can be used in the current context.
 bool available();
 
 /// True if the file is an HDF5 table (by its extension, .h5) or an archive of tables (.hpa or .h5.tar):
@@ -101,6 +102,19 @@ struct Field {
   Value value;
 };
 
+/// Keeps the selected backend alive across deferred opens and file operations.
+class Backend {
+  struct Impl;
+  std::shared_ptr<const Impl> impl;
+  friend class Writer;
+  friend class Reader;
+public:
+  explicit Backend(const std::string& path,const PlumedMain* plumed=nullptr);
+  void copy(const std::string& input,const std::string& output,std::size_t batch) const;
+  unsigned long long trimArchive(const std::string& path,double tcut,const std::string& backup,
+                                 bool& hasTime,bool& increasing) const;
+};
+
 /// Writes a table: rows are buffered and written in chunks (flush() writes them all)
 class Writer {
   struct Impl;
@@ -109,6 +123,7 @@ public:
 /// Create the file, or open it to append to it (append, only for an archive); rows are written
 /// every batch rows (in an archive, a member every batch rows at most)
   Writer(const std::string& path,bool append,std::size_t batch=4096);
+  Writer(const Backend& backend,const std::string& path,bool append,std::size_t batch=4096);
   ~Writer();
   Writer(const Writer&)=delete;
   Writer& operator=(const Writer&)=delete;
@@ -124,6 +139,7 @@ class Reader {
   std::unique_ptr<Impl> impl;
 public:
   explicit Reader(const std::string& path);
+  Reader(const std::string& path,const PlumedMain* plumed);
   ~Reader();
   Reader(const Reader&)=delete;
   Reader& operator=(const Reader&)=delete;

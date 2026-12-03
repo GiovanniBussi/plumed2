@@ -28,6 +28,7 @@
 !/function
 !/generic
 !/gridtools
+!/hdf5
 !/imd
 !/isdb
 !/isdb-pytorch

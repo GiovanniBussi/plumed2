@@ -1,22 +1,32 @@
 #!/usr/bin/env bash
-# A serial PLUMED kernel must coexist with an environment selecting MPI HDF5.
+# Both HDF5 majors must work with the same base and the environment's HDF5.
 set -euo pipefail
 : "${VERSION:?set VERSION to the built package version}"
 task=$(mktemp -d "${TMPDIR:-/tmp}/plumed-hdf5-variant.XXXXXX")
 trap 'rm -rf "$task"' EXIT
-prefix="$task/environment"
-conda create -y -p "$prefix" --override-channels -c local -c conda-forge "plumed=$VERSION"
-kernel=$(find "$prefix/lib" -maxdepth 1 -name 'libplumedKernel.*' -type f | head -n 1)
-cp "$kernel" "$task/kernel-before"
-conda install -y -p "$prefix" --override-channels -c local -c conda-forge 'hdf5=*=mpi_openmpi_*' openmpi
-cmp "$kernel" "$task/kernel-before"
-"$prefix/bin/plumed" --has-thread-mpi
-"$prefix/bin/plumed" config has libhdf5 -q
-cat > "$task/input.dat" <<'INPUT'
-d: DISTANCE ATOMS=1,2 NOPBC
-PRINT ARG=d FILE=table.hpa
-INPUT
-cat > "$task/positions.xyz" <<'XYZ'
+cd "$task"
+unset PLUMED_AUTOLOAD PLUMED_KERNEL PLUMED_LIB PLUMED_ROOT PLUMED_PLUGIN_PATH
+channels=(--override-channels -c local -c conda-forge)
+base="$task/base"
+conda create -y -p "$base" "${channels[@]}" "plumed=$VERSION"
+case $(uname) in
+  Darwin) suffix=dylib; linkage=(otool -L) ;;
+  *) suffix=so; linkage=(ldd) ;;
+esac
+kernel="lib/libplumedKernel.$suffix"
+base_links=$("${linkage[@]}" "$base/$kernel")
+if grep -qi libhdf5 <<< "$base_links" || "$base/bin/plumed" config has libhdf5 -q; then
+  echo 'The base kernel has an HDF5 dependency' >&2
+  exit 1
+fi
+test ! -e "$base/lib/plumed/plugins/hdf5.json"
+for record in "$base"/conda-meta/hdf5-*.json; do
+  test ! -e "$record"
+done
+"$base/bin/plumed" --has-thread-mpi
+
+printf '#! FIELDS time value\n0 2\n' > table.txt
+cat > positions.xyz <<'DATA'
 2
 10 10 10
 H 0 0 0
@@ -25,13 +35,87 @@ H 1 0 0
 10 10 10
 H 0 0 0
 H 2 0 0
-XYZ
-(cd "$task"; "$prefix/bin/plumed" driver --ixyz positions.xyz --length-units nm --plumed input.dat)
-"$prefix/bin/plumed" h5convert --input "$task/table.hpa" --output "$task/table.txt"
-python - "$task/table.txt" <<'PY'
-from pathlib import Path
+DATA
+cat > input.dat <<'INPUT'
+d: DISTANCE ATOMS=1,2 NOPBC
+PRINT ARG=d FILE=protected.hpa
+INPUT
+printf 'keep this file\n' > protected.hpa
+if "$base/bin/plumed" driver --ixyz positions.xyz --length-units nm --plumed input.dat > missing.log 2>&1; then
+  echo 'HDF5 output unexpectedly succeeded without the extension' >&2
+  exit 1
+fi
+grep -q 'Install plumed-ext-hdf5' missing.log
+grep -Fxq 'keep this file' protected.hpa
+
+for series in 1.14 2; do
+  prefix="$task/hdf5-$series"
+  conda create -y -p "$prefix" "${channels[@]}" \
+    "plumed=$VERSION" "plumed-ext-hdf5=$VERSION" "py-plumed=$VERSION" \
+    "hdf5=${series}.*=nompi_*" h5py
+  cmp "$base/$kernel" "$prefix/$kernel"
+  extension_links=$("${linkage[@]}" "$prefix/lib/libplumed-ext-hdf5.$suffix")
+  grep -qi libhdf5 <<< "$extension_links"
+  program="$prefix/bin/plumed"
+  if PLUMED_AUTOLOAD=0 "$program" h5convert --input table.txt --output "$series.hpa" > disabled.log 2>&1; then
+    echo 'HDF5 output unexpectedly succeeded with autoload disabled' >&2
+    exit 1
+  fi
+  grep -q 'LOAD MODULE=hdf5' disabled.log
+  test ! -e "$series.hpa"
+  "$program" h5convert --input table.txt --output "$series.hpa"
+  PLUMED_AUTOLOAD=0 "$program" --load-module=hdf5 h5convert --input "$series.hpa" --output "$series.h5"
+  if [[ $series == 2 ]]; then
+    "$program" h5convert --input 1.14.h5 --output from-1.14.txt
+    grep -Eq '^0[[:space:]]+2$' from-1.14.txt
+  fi
+
+  # Reuse the same extension binary with a matching Open MPI HDF5 build.
+  cp "$prefix/lib/libplumed-ext-hdf5.$suffix" extension-before
+  conda install -y -p "$prefix" "${channels[@]}" \
+    "hdf5=${series}.*=mpi_openmpi_*" 'h5py=*=mpi_openmpi_*'
+  cmp "$base/$kernel" "$prefix/$kernel"
+  cmp extension-before "$prefix/lib/libplumed-ext-hdf5.$suffix"
+  "$program" h5convert --input "$series.h5" --output "$series.txt"
+  grep -Eq '^0[[:space:]]+2$' "$series.txt"
+
+  # Use native HDF5 output and h5py in the same process, across kernel clients.
+  PLUMED_AUTOLOAD=0 PLUMED_KERNEL="$prefix/$kernel" "$prefix/bin/python" - "$series" <<'PY'
+import array
 import sys
-rows=[line.split() for line in Path(sys.argv[1]).read_text().splitlines() if not line.startswith('#')]
-assert [float(row[1]) for row in rows] == [1.0,2.0], rows
+import tarfile
+
+import h5py
+import plumed
+
+series = tuple(map(int, sys.argv[1].split('.')))
+assert h5py.version.hdf5_version_tuple[:len(series)] == series
+for cycle in range(2):
+    filename = f'client-{cycle}.hpa'
+    with plumed.Plumed() as client:
+        client.cmd('setMDEngine', 'python')
+        client.cmd('setNatoms', 2)
+        client.cmd('setLogFile', f'client-{cycle}.log')
+        client.cmd('init')
+        client.cmd('readInputLine', 'LOAD MODULE=hdf5')
+        client.cmd('readInputLine', 'd: DISTANCE ATOMS=1,2 NOPBC')
+        client.cmd('readInputLine', f'PRINT ARG=d FILE={filename}')
+        box = array.array('d', [10, 0, 0, 0, 10, 0, 0, 0, 10])
+        positions = array.array('d', [0, 0, 0, 0, 0, 2])
+        forces = array.array('d', [0] * 6)
+        virial = array.array('d', [0] * 9)
+        client.cmd('setStep', 0)
+        client.cmd('setBox', box)
+        client.cmd('setPositions', positions)
+        client.cmd('setForces', forces)
+        client.cmd('setVirial', virial)
+        client.cmd('calc')
+    with tarfile.open(filename) as archive:
+        with h5py.File(archive.extractfile(archive.getmembers()[0])) as table:
+            assert table['block_0/d'][:].tolist() == [2.0]
 PY
-echo 'MPI-enabled HDF5 solver substitution and numerical table I/O passed'
+done
+
+"$task/hdf5-1.14/bin/plumed" h5convert --input 2.h5 --output from-2.txt
+grep -Eq '^0[[:space:]]+2$' from-2.txt
+echo 'One base kernel passed HDF5 1.14 and 2.x extension checks, including Open MPI HDF5 and h5py'

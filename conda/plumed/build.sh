@@ -30,14 +30,13 @@ if [[ $(uname) == "Darwin" ]]; then
 fi
 
 # libraries are explicitly listed here due to --disable-libsearch
-# (hdf5 for the HDF5 tables, files with extension .hpa: the same library as h5py and other packages in the environment)
 # Link the actual provider SONAME, not a switchable BLAS/LAPACK symlink.
 if [[ $(uname) == Darwin ]]; then
   blas_library="$PREFIX/lib/libopenblas.0.dylib"
 else
   blas_library="$PREFIX/lib/libopenblas.so.0"
 fi
-export LIBS="-lchemfiles $blas_library -lz -lhdf5 $LIBS"
+export LIBS="-lchemfiles $blas_library -lz $LIBS"
 
 # python is disabled since it should be provided as a separate package
 # --disable-libsearch forces to link only explicitely requested libraries
@@ -46,7 +45,7 @@ export LIBS="-lchemfiles $blas_library -lz -lhdf5 $LIBS"
 # --disable-basic-warnings deactive the warning, compiling with the current compiler version (today is 28/10/2025) shows some false positives in ActionPilot
 # --enable-libchemfiles reads more trajectory formats in the driver (--itraj)
 BASH_COMPLETION_DIR="$PREFIX/share/bash-completion/completions" \
-python extensions/conda_config.py --module kernel -- ./configure --prefix=$PREFIX --disable-mpi --disable-python --disable-fftw --disable-libsearch --disable-static-patch --disable-static-archive --disable-basic-warnings || { cat config.log; exit 1; }
+python extensions/conda_config.py --module kernel -- ./configure --prefix=$PREFIX --disable-mpi --disable-python --disable-fftw --disable-libhdf5 --disable-libsearch --disable-static-patch --disable-static-archive --disable-basic-warnings || { cat config.log; exit 1; }
 
 python extensions/conda_config.py --module kernel -- make -j${CPU_COUNT}
 make install

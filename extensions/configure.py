@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 import python_embed
-from inventory import build_modules, generate_catalog, package_extensions
+from inventory import build_modules, generate_catalog, grouped_conda_extensions
 
 root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
@@ -67,7 +67,7 @@ catalog = generate_catalog()["modules"] if conda_build else build_modules()
 modules = args.enable_extension_modules.replace(":", " ").split()
 if modules == ["all"]:
     # Modules compiled with another toolchain are built only when named.
-    candidates = package_extensions(catalog) if conda_build else catalog
+    candidates = grouped_conda_extensions(catalog) if conda_build else catalog
     modules = [
         name
         for name in candidates

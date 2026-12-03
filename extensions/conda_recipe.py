@@ -14,6 +14,7 @@ from conda_config import (
 from conda_provenance import source_record
 from inventory import (
     generate_catalog,
+    grouped_conda_extensions,
     kernel_modules,
     kernel_requirements,
     package_extensions,
@@ -28,9 +29,8 @@ extras = set(package_extensions(catalog["modules"]))
 )
 # Modules compiled with another toolchain (CUDA, OpenACC) have their own recipe below.
 modules = {
-    name: module
-    for name, module in catalog["modules"].items()
-    if name in extras and module["toolchain"] == "cxx"
+    name: catalog["modules"][name]
+    for name in grouped_conda_extensions(catalog["modules"])
 }
 
 

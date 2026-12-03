@@ -24,6 +24,7 @@ recipes = (
     "plumed-mpi",
     "plumed-mklib",
     "plumed-extensions",
+    "plumed-hdf5",
     "plumed-pycv",
     "plumed-gpu-cuda-hip",
     "plumed-gpu-voronoi",
@@ -53,6 +54,7 @@ for revision in (0, 201001):
         "pin_subpackage": lambda name, **options: name + " 2026.11.12 build_201001",
         "py": 313,
         "mpi": "openmpi",
+        "hdf5": "2.1.0",
         "PKG_HASH": "example",
         "cuda_compiler_version": "13.0",
         "nvhpc_version": "25.11",
@@ -76,6 +78,7 @@ for revision in (0, 201001):
         if recipe in (
             "plumed",
             "plumed-extensions",
+            "plumed-hdf5",
             "plumed-pycv",
             "plumed-gpu-cuda-hip",
             "plumed-gpu-voronoi",
