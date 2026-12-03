@@ -1,0 +1,16 @@
+name: Conda private I/O validation
+
+on:
+  push:
+    branches:
+      - agents/dynamic-libs/conda-private-io-review-ci
+
+permissions:
+  contents: read
+
+jobs:
+  conda:
+    uses: ./.github/workflows/condaWF.yml
+    with:
+      full_matrix: true
+      upload_test_packages: false
