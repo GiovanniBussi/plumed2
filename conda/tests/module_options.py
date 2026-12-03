@@ -357,9 +357,9 @@ class ModuleOptions(unittest.TestCase):
             len(catalog["modules"]["pycv"]["conda"]["variants"]["python"]), 5
         )
         tests = regression_selection(catalog)["tests"]
-        self.assertEqual(len(tests), 9)
+        self.assertEqual(len(tests), 10)
         hdf5_tests = [case for case in tests if case["module"] == "hdf5"]
-        self.assertEqual(len(hdf5_tests), 3)
+        self.assertEqual(len(hdf5_tests), 4)
         self.assertTrue(
             all(case["packages"] == ["plumed-ext-hdf5"] for case in hdf5_tests)
         )

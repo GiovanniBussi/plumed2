@@ -51,9 +51,23 @@ grep -Fxq 'keep this file' protected.hpa
 for series in 1.14 2; do
   prefix="$task/hdf5-$series"
   conda create -y -p "$prefix" "${channels[@]}" \
-    "plumed=$VERSION" "plumed-ext-hdf5=$VERSION" "py-plumed=$VERSION" \
-    "hdf5=${series}.*=nompi_*" h5py
-  cmp "$base/$kernel" "$prefix/$kernel"
+    "plumed=$VERSION"
+  # Conda relocates the installed kernel and re-signs Mach-O binaries, so
+  # compare bytes across transactions at the same installation prefix.
+  cp "$prefix/$kernel" kernel-before
+  python - "$base" "$prefix" <<'PY'
+import json
+import os
+import sys
+from pathlib import Path
+
+pattern = f'conda-meta/plumed-{os.environ["VERSION"]}-*.json'
+records = [json.loads(next(Path(prefix).glob(pattern)).read_text()) for prefix in sys.argv[1:]]
+assert records[0]['sha256'] == records[1]['sha256']
+PY
+  conda install -y -p "$prefix" "${channels[@]}" \
+    "plumed-ext-hdf5=$VERSION" "py-plumed=$VERSION" "hdf5=${series}.*=nompi_*" h5py
+  cmp kernel-before "$prefix/$kernel"
   extension_links=$("${linkage[@]}" "$prefix/lib/libplumed-ext-hdf5.$suffix")
   grep -qi libhdf5 <<< "$extension_links"
   program="$prefix/bin/plumed"
@@ -65,6 +79,10 @@ for series in 1.14 2; do
   test ! -e "$series.hpa"
   "$program" h5convert --input table.txt --output "$series.hpa"
   PLUMED_AUTOLOAD=0 "$program" --load-module=hdf5 h5convert --input "$series.hpa" --output "$series.h5"
+  sed "s/protected.hpa/threads-$series.hpa/" input.dat > threads.dat
+  "$program" --tmpi-threads=4 driver --ixyz positions.xyz --length-units nm --multi 2 --plumed threads.dat
+  "$program" h5convert --input "threads-$series.0.hpa" --output threads.txt
+  grep -Eq '^0[[:space:]]+1$' threads.txt
   if [[ $series == 2 ]]; then
     "$program" h5convert --input 1.14.h5 --output from-1.14.txt
     grep -Eq '^0[[:space:]]+2$' from-1.14.txt
@@ -74,7 +92,7 @@ for series in 1.14 2; do
   cp "$prefix/lib/libplumed-ext-hdf5.$suffix" extension-before
   conda install -y -p "$prefix" "${channels[@]}" \
     "hdf5=${series}.*=mpi_openmpi_*" 'h5py=*=mpi_openmpi_*'
-  cmp "$base/$kernel" "$prefix/$kernel"
+  cmp kernel-before "$prefix/$kernel"
   cmp extension-before "$prefix/lib/libplumed-ext-hdf5.$suffix"
   "$program" h5convert --input "$series.h5" --output "$series.txt"
   grep -Eq '^0[[:space:]]+2$' "$series.txt"

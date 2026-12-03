@@ -28,7 +28,7 @@ requirements:
     - hdf5 {{ hdf5 }} nompi_*
   run:
     - {{ pin_compatible('plumed', exact=True) }}
-    # conda-forge's HDF5 run_exports add the lower bound and major-version cap.
+    # conda-forge's HDF5 run_exports supply the runtime ABI bounds.
     - hdf5
 
 test:
