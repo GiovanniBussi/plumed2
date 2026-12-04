@@ -15,6 +15,7 @@ jobs:
       macports_full: true
 
   smoke:
+    if: contains(github.event.head_commit.message, '[macports-ci]')
     strategy:
       fail-fast: false
       matrix:
