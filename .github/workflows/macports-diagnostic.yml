@@ -43,6 +43,18 @@ jobs:
     - name: Restore ccache into MacPorts
       if: matrix.mode == 'ccache'
       run: source .github/macports-ci/macports-ci ccache
+    - name: Reproduce local Git ownership rejection
+      if: matrix.os == 'macos-15' && matrix.mode == 'pkg'
+      run: |
+        repo=$(mktemp -d /private/var/tmp/macports-ci-git.XXXXXXXX)
+        chmod 755 "$repo"
+        git -C "$repo" init
+        if sudo -u macports /usr/bin/git -C "$repo" rev-parse --git-dir > "$RUNNER_TEMP/git-ownership.log" 2>&1; then
+          echo "Git unexpectedly accepted a repository owned by the runner."
+          exit 1
+        fi
+        cat "$RUNNER_TEMP/git-ownership.log"
+        grep -qi 'dubious ownership' "$RUNNER_TEMP/git-ownership.log"
     - name: Test the standard and local trees
       run: |
         port_bin=$(command -v port)

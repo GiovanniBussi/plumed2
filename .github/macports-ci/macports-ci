@@ -191,7 +191,7 @@ ports=$(mktemp -d /private/var/tmp/macports-ci.XXXXXXXX)
 trap 'rm -rf "$ports"' EXIT
 ditto --noacl --noextattr "$1" "$ports"
 chmod -R u+rwX,go+rX,go-w "$ports"
-"$MACPORTS_PREFIX/bin/portindex" -ef "$ports"
+"$MACPORTS_PREFIX/bin/portindex" -e -f "$ports"
 source_config=$(mktemp)
 trap 'rm -rf "$ports"; rm -f "$source_config"' EXIT
 {
