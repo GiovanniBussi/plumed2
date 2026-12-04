@@ -1,0 +1,17 @@
+name: Configure packaging CI
+
+on:
+  push:
+    branches:
+      - agents/fix-lib-auto/configure-unified-packaging-ci
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    uses: ./.github/workflows/pythonWF.yml
+  conda:
+    uses: ./.github/workflows/condaWF.yml
+    with:
+      full_matrix: true

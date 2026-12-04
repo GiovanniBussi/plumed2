@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - '**'
+      - '!agents/fix-lib-auto/configure-unified-packaging-ci'
     tags:
       - '*'
   pull_request:
