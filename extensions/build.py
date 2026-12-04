@@ -68,8 +68,9 @@ else:
     base_libdir = base / "lib"
     base_headers = base / "include/plumed"
     base_kernel = base_libdir / f"libplumedKernel.{soext}"
-    install_libdir = prefix / "lib"
-    install_headers = prefix / "include/plumed"
+    install_libdir = Path(args.destdir + str(prefix / "lib"))
+    extension_headers = prefix / "include/plumed"
+    install_headers = Path(args.destdir + str(extension_headers))
     selected = config["EXTENSION_MODULES"].split()
     build_id = config["EXTENSION_BUILD_ID"]
     work = root / "_extensions"
@@ -1009,11 +1010,15 @@ for name in order:
                 if module not in modules and module != "config":
                     return match[0]
                 location = include_root
-                if not native and (
-                    module == "config" or module in builtin or module in installed
-                ):
-                    location = base_headers
-                target = os.path.relpath(location / module, destination.parent)
+                relative_from = destination.parent
+                if not native:
+                    location = extension_headers
+                    relative_from = extension_headers / destination.parent.relative_to(
+                        include_root
+                    )
+                    if module == "config" or module in builtin or module in installed:
+                        location = base_headers
+                target = os.path.relpath(location / module, relative_from)
                 return '#include "' + target + "/" + rest
 
             text = re.sub(
