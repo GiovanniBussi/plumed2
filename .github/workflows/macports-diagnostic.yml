@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   packages:
+    if: ${{ !contains(github.event.head_commit.message, '[macports-downstream]') }}
     uses: ./.github/workflows/macWF.yml
     with:
       macports_only: true
@@ -80,3 +81,133 @@ jobs:
         source .github/macports-ci/macports-ci ccache --save
         test -f "$HOME/.macports-ci-ccache/ccache.conf"
         CCACHE_DIR="$HOME/.macports-ci-ccache" ccache -s
+
+  torch:
+    name: Native MacPorts PyTorch extensions
+    if: contains(github.event.head_commit.message, '[macports-downstream]')
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - uses: actions/checkout@v6
+      with:
+        ref: b4cf8351b1179c053ffc12807c9835108bb2def2
+        path: plumed-torch
+        persist-credentials: false
+    - uses: actions/checkout@v6
+      with:
+        repository: macports/macports-ports
+        ref: d8e0dcb360aafdb218229de9b28dcfeb63718b93
+        path: macports-ports
+        sparse-checkout: python/py-pytorch
+        persist-credentials: false
+    - name: Install MacPorts and index the patched package recipes
+      run: |
+        source .github/macports-ci/macports-ci install
+        git -C macports-ports apply "$GITHUB_WORKSPACE/.github/macports-ci/py-pytorch-shared-libomp.patch"
+        ports="$RUNNER_TEMP/plumed-torch-ports"
+        plumed-torch/macports/generate-portfile.sh --output "$ports"
+        cp -R macports-ports/python/py-pytorch "$ports/python/"
+        source .github/macports-ci/macports-ci localports "$ports"
+        port -N lint plumed-libtorch plumed-ext-pytorch plumed-ext-isdb-pytorch
+        port info --version --revision py314-pytorch
+    - name: Build and install MacPorts PyTorch with the shared OpenMP runtime
+      run: |
+        port=/opt/local/bin/port
+        sudo "$port" -N -k install py314-pytorch build.jobs=3
+        "$port" installed py314-pytorch
+        torch=/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/torch
+        test "$torch/lib/libomp.dylib" -ef /opt/local/lib/libomp/libomp.dylib
+    - name: Install and exercise both Torch extensions
+      working-directory: plumed-torch
+      run: |
+        port=/opt/local/bin/port
+        sudo "$port" -N -k install plumed-libtorch +python314
+        sudo "$port" -N -k install plumed-ext-pytorch plumed-ext-isdb-pytorch
+        /opt/local/bin/python3.14 extensions/tests/isdb_pytorch.py --prefix /opt/local
+        plumed --load-module=pytorch --load-module=isdb-pytorch modules --has pytorch isdb-pytorch -q
+        for regression in pytorch/rt-pytorch_model_strided isdb-pytorch/rt-emmivox-fixed; do
+          (
+            cd "regtest/$regression"
+            PLUMED_PREPEND_PATH=/opt/local/bin bash ../../scripts/run
+            if grep -Eq '^FAILURE|^NOT_APPLICABLE|^DEFERRED' report.txt; then exit 1; fi
+          )
+        done
+        sudo "$port" -N uninstall plumed-ext-pytorch plumed-ext-isdb-pytorch plumed-libtorch
+    - name: Collect native MacPorts logs
+      if: failure()
+      run: |
+        if [[ -d /opt/local/var/macports/logs ]]; then
+          sudo ditto /opt/local/var/macports/logs "$RUNNER_TEMP/torch-port-logs"
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/torch-port-logs"
+        fi
+    - uses: actions/upload-artifact@v6
+      if: always()
+      with:
+        name: macports-native-torch
+        path: |
+          ${{ runner.temp }}/torch-port-logs
+          plumed-torch/regtest/pytorch/rt-pytorch_model_strided/report.txt
+          plumed-torch/regtest/isdb-pytorch/rt-emmivox-fixed/report.txt
+
+  gromacs:
+    name: Native MacPorts gromacs-plumed
+    if: contains(github.event.head_commit.message, '[macports-downstream]')
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - uses: actions/checkout@v6
+      with:
+        repository: macports/macports-ports
+        ref: 7882fbb52b86a91d92dc20d7916155bff6ed9d7f
+        path: macports-ports
+        sparse-checkout: science/gromacs
+        persist-credentials: false
+    - name: Install MacPorts and index the migration recipes
+      run: |
+        source .github/macports-ci/macports-ci install
+        git -C macports-ports apply "$GITHUB_WORKSPACE/.github/macports-ci/gromacs-macports.patch"
+        ports="$RUNNER_TEMP/plumed-gromacs-ports"
+        macports/generate-portfile.sh --output "$ports"
+        cp -R macports-ports/science/gromacs macports-ports/science/gromacs-plumed "$ports/science/"
+        source .github/macports-ci/macports-ci localports "$ports"
+        port -N lint gromacs-plumed
+    - name: Install and exercise the runtime-patched GROMACS package
+      run: |
+        port=/opt/local/bin/port
+        sudo "$port" -N -k install gromacs-plumed
+        gmx_work="$("$port" -q work gromacs-plumed)"
+        python3 .ci/md-integration/gromacs/check.py --backend tmpi \
+          --gromacs-source "$gmx_work/gromacs-2026.4" --gmx /opt/local/bin/gmx \
+          --kernel /opt/local/lib/libplumedKernel.dylib --results "$RUNNER_TEMP/gmx-results"
+        (
+          mkdir "$RUNNER_TEMP/gmx-default"
+          cd "$RUNNER_TEMP/gmx-default"
+          cp "$GITHUB_WORKSPACE/.ci/md-integration/gromacs/plumed.dat" .
+          env -u PLUMED_KERNEL /opt/local/bin/gmx mdrun -s "$RUNNER_TEMP/gmx-results/base.tpr" \
+            -plumed plumed.dat -ntmpi 2 -ntomp 2 -pin off
+          grep -F 'LibraryPath: /opt/local/lib/libplumedKernel.dylib' PLUMED.OUT
+        )
+        "$port" contents gromacs-plumed
+        sudo "$port" -N uninstall gromacs-plumed
+        test ! -x /opt/local/bin/gmx
+    - name: Collect native MacPorts logs
+      if: failure()
+      run: |
+        if [[ -d /opt/local/var/macports/logs ]]; then
+          sudo ditto /opt/local/var/macports/logs "$RUNNER_TEMP/gromacs-port-logs"
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/gromacs-port-logs"
+        fi
+    - uses: actions/upload-artifact@v6
+      if: always()
+      with:
+        name: macports-native-gromacs
+        path: |
+          ${{ runner.temp }}/gromacs-port-logs
+          ${{ runner.temp }}/gmx-results
+          ${{ runner.temp }}/gmx-default/PLUMED.OUT

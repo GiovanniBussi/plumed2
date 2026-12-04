@@ -1,0 +1,138 @@
+diff --git a/science/gromacs/Portfile b/science/gromacs/Portfile
+--- a/science/gromacs/Portfile
++++ b/science/gromacs/Portfile
+@@ -8,6 +8,7 @@
+ PortGroup           linear_algebra 1.0
+ 
+ name                gromacs
++conflicts           gromacs-plumed
+ # not all versions have patches available for plumed; subport's patch will fail if not there
+ # find list at https://www.plumed.org/doc-v2.5/user-doc/html/_code_specific_notes.html
+ version             2021.3
+@@ -90,39 +91,6 @@
+ # look into this:
+ #NOTE: Regression tests have not been run. If you want to run them from the build system, get the correct version of the regression tests package and set REGRESSIONTEST_PATH in CMake to point to it, or set REGRESSIONTEST_DOWNLOAD=ON.
+ 
+-subport gromacs-plumed {
+-    description    ${description}: \
+-      (THIS PORT INSTALLS A VERSION OF GROMACS PATCHED WITH PLUMED)
+-    long_description    ${long_description}: \
+-      (THIS PORT INSTALLS A VERSION OF GROMACS PATCHED WITH PLUMED)
+-    conflicts gromacs
+-
+-# in case gromacs is compiled with MPI, also enforce that plumed is compiled with the same MPI variant:
+-    if {[mpi_variant_isset]} {
+-        mpi.enforce_variant path:${prefix}/lib/libplumedKernel.dylib:plumed
+-    }
+-# make sure that thread MPI is disabled, since it does not work with plumed
+-    configure.args-append -DGMX_THREAD_MPI=OFF
+-
+-    depends_build-append   path:${prefix}/bin/plumed:plumed
+-    depends_lib-append     path:${prefix}/lib/libplumedKernel.dylib:plumed
+-    post-patch {
+-# I need to execute with full path since PATH variable is not properly set here
+-# Also notice that I am patching with runtime. Notice that
+-# plumed compiled for MacPorts has the hardcoded path also in the runtime patch.
+-# This allows the user to work with MacPorts plumed and possibly
+-# override the choice setting the PLUMED_KERNEL environment variable.
+-# Also notice that gromacs version is hardcoded here. Plumed patch is not always
+-# updated when gromacs is.
+-        exec ${prefix}/bin/plumed patch --mdroot=${worksrcpath} -e gromacs-${version} --runtime -p
+-    }
+-    notes "
+-PLUMED is linked with runtime binding. By setting the environment variable PLUMED_KERNEL\
+-to the path of libplumedKernel.dylib you can replace your own PLUMED library at runtime.\
+-By default, ${prefix}/lib/libplumedKernel.dylib is linked.
+-"
+-}
+-
+ linalg.setup  noveclibfort
+ pre-configure {
+     if {[mpi_variant_isset]} {
+diff --git a/science/gromacs-plumed/Portfile b/science/gromacs-plumed/Portfile
+new file mode 100644
+--- /dev/null
++++ b/science/gromacs-plumed/Portfile
+@@ -0,0 +1,82 @@
++# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*-
++PortSystem          1.0
++PortGroup           cmake 1.1
++
++name                gromacs-plumed
++version             2026.4
++revision            0
++categories          science math
++license             LGPL-2.1
++maintainers         {dstrubbe @dstrubbe} {gmail.com:giovanni.bussi @GiovanniBussi} openmaintainer
++description         GROMACS with the full PLUMED runtime patch
++long_description    GROMACS molecular dynamics with the full PLUMED patch, including                     ENERGY, replica exchange, and alchemical sampling support.
++homepage            https://www.gromacs.org/
++conflicts           gromacs
++
++distname            gromacs-${version}
++dist_subdir         gromacs
++master_sites        https://ftp.gromacs.org/gromacs/
++checksums           rmd160  7a53019590bdb6722a635f851292b9199dbd4c4d \
++                    sha256  58eda60979b124fcf9dff8b1b63cedfbc72fdb36d99e921dc1bdc310571098b6 \
++                    size    45967942
++
++compiler.cxx_standard 2017
++compiler.blacklist-append *gcc*
++configure.cxxflags-append -D__PLUMED_DEFAULT_KERNEL=${prefix}/lib/libplumedKernel.dylib
++universal_variant   no
++
++depends_build-append port:pkgconfig \
++                    path:${prefix}/bin/plumed:plumed
++depends_lib-append   port:fftw-3-single \
++                    port:hwloc \
++                    port:hdf5 \
++                    port:libomp \
++                    port:OpenBLAS \
++                    port:zlib \
++                    path:${prefix}/lib/libplumedKernel.dylib:plumed
++
++post-patch {
++    system -W ${worksrcpath} "${prefix}/bin/plumed patch -p --runtime -e gromacs-${version}"
++}
++
++configure.args-append -DGMX_USE_PLUMED=ON \
++                    -DGMX_MPI=OFF \
++                    -DGMX_THREAD_MPI=ON \
++                    -DGMX_GPU=OFF \
++                    -DGMX_HWLOC=ON \
++                    -DGMX_USE_HDF5=ON \
++                    -DGMX_OPENMP=ON \
++                    "-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp -I${prefix}/include/libomp" \
++                    -DOpenMP_CXX_LIB_NAMES=omp \
++                    -DOpenMP_omp_LIBRARY=${prefix}/lib/libomp/libomp.dylib \
++                    -DGMX_FFT_LIBRARY=fftw3 \
++                    -DGMX_BLAS_USER=${prefix}/lib/libopenblas.dylib \
++                    -DGMX_LAPACK_USER=${prefix}/lib/libopenblas.dylib \
++                    -DGMXAPI=OFF \
++                    -DGMX_BUILD_HELP=OFF \
++                    -DGMX_VERSION_STRING_OF_FORK=macports
++
++if {${configure.build_arch} eq "arm64"} {
++    configure.args-append -DGMX_SIMD=ARM_NEON_ASIMD
++} else {
++    configure.args-append -DGMX_SIMD=SSE4.1
++}
++
++proc native_mpi {provider} {
++    global prefix
++    depends_lib-append port:${provider}-default
++    configure.args-replace -DGMX_MPI=OFF -DGMX_MPI=ON
++    configure.args-replace -DGMX_THREAD_MPI=ON -DGMX_THREAD_MPI=OFF
++    configure.args-append -DMPI_C_COMPILER=${prefix}/bin/mpicc-${provider}-mp \
++                          -DMPI_CXX_COMPILER=${prefix}/bin/mpicxx-${provider}-mp
++}
++
++variant openmpi conflicts mpich description {Build with Open MPI} {
++    native_mpi openmpi
++}
++
++variant mpich conflicts openmpi description {Build with MPICH} {
++    native_mpi mpich
++}
++
++notes "GROMACS uses the PLUMED kernel at ${prefix}/lib/libplumedKernel.dylib by default. Set PLUMED_KERNEL to select another compatible kernel."
