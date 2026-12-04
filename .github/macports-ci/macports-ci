@@ -1,0 +1,259 @@
+#! /bin/bash
+
+# Copyright (c) 2017-2025 Giovanni Bussi
+
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+macports_ci_run() (
+set -e
+set -o pipefail
+
+MACPORTS_PREFIX=/opt/local
+MACPORTS_SYNC=rsync
+
+action=${1:-}
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$action" in
+(install)
+
+SOURCE=no
+MACPORTS_VERSION=
+echo "macports-ci: install"
+
+KEEP_BREW=yes
+
+for opt
+do
+  case "$opt" in
+  (--source) SOURCE=yes ;;
+  (--binary) SOURCE=no ;;
+  (--keep-brew) KEEP_BREW=yes ;;
+  (--remove-brew) KEEP_BREW=no ;;
+  (--version=*) MACPORTS_VERSION="${opt#--version=}" ;;
+  (--prefix=*)  MACPORTS_PREFIX="${opt#--prefix=}" ;;
+  (--sync=*)    MACPORTS_SYNC="${opt#--sync=}" ;;
+  (*) echo "macports-ci: unknown option $opt"
+      exit 1 ;;
+  esac
+done
+
+if [ -z "$MACPORTS_VERSION" ]; then
+  release_url=$(curl -fsSL --retry 3 https://distfiles.macports.org/MacPorts/RELEASE_URL)
+  MACPORTS_VERSION=${release_url##*/v}
+fi
+if [[ ! $MACPORTS_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "macports-ci: invalid MacPorts version: $MACPORTS_VERSION" >&2
+  exit 1
+fi
+
+workdir=$(mktemp -d)
+trap 'sudo rm -rf "$workdir"' EXIT
+cd "$workdir"
+
+if test "$KEEP_BREW" = no ; then
+  echo "macports-ci: removing homebrew"
+  curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/uninstall.sh > uninstall
+  chmod +x uninstall
+  ./uninstall --force
+  hash -r  # So that /usr/bin/curl can be found below
+else
+  echo "macports-ci: keeping HomeBrew"
+fi
+
+echo "macports-ci: prefix=$MACPORTS_PREFIX"
+
+if test "$MACPORTS_PREFIX" != /opt/local ; then
+  echo "macports-ci: Installing on non standard prefix $MACPORTS_PREFIX can be only made from sources"
+  SOURCE=yes
+fi
+
+if test "$SOURCE" = yes ; then
+  echo "macports-ci: Installing from source"
+else
+  echo "macports-ci: Installing from binary"
+fi
+
+echo "macports-ci: Sync mode=$MACPORTS_SYNC"
+
+URL="https://github.com/macports/macports-base/releases/download/v$MACPORTS_VERSION"
+if [ "$SOURCE" = yes ]; then
+  archive="MacPorts-${MACPORTS_VERSION}.tar.bz2"
+  curl -fsSLO --retry 3 "$URL/$archive"
+  tar xjf "$archive"
+  cd "MacPorts-$MACPORTS_VERSION"
+  ./configure --prefix="$MACPORTS_PREFIX" --with-applications-dir="$MACPORTS_PREFIX/Applications"
+  make -j"$(sysctl -n hw.ncpu)"
+  sudo make install
+else
+  os_version=$(sw_vers -productVersion)
+  case "$os_version" in
+    10.*) os_version=$(cut -d. -f1,2 <<< "$os_version") ;;
+    *) os_version=${os_version%%.*} ;;
+  esac
+  case "$os_version" in
+    10.10) os_name=Yosemite ;;
+    10.11) os_name=ElCapitan ;;
+    10.12) os_name=Sierra ;;
+    10.13) os_name=HighSierra ;;
+    10.14) os_name=Mojave ;;
+    10.15) os_name=Catalina ;;
+    11) os_name=BigSur ;;
+    12) os_name=Monterey ;;
+    13) os_name=Ventura ;;
+    14) os_name=Sonoma ;;
+    15) os_name=Sequoia ;;
+    26) os_name=Tahoe ;;
+    27) os_name=GoldenGate ;;
+    *) echo "macports-ci: no installer mapping for macOS $os_version ($(uname -m)); use --source" >&2; exit 1 ;;
+  esac
+  if [ "$os_version" = 10.12 ] && [ "$MACPORTS_VERSION" = 2.6.3 ]; then
+    MACPORTS_VERSION=2.6.2
+    URL="https://github.com/macports/macports-base/releases/download/v$MACPORTS_VERSION"
+  fi
+  package="MacPorts-$MACPORTS_VERSION-$os_version-$os_name.pkg"
+  if ! curl -fsSLO --retry 3 "$URL/$package"; then
+    echo "macports-ci: could not download $package for $(uname -m); check availability or use --source" >&2
+    exit 1
+  fi
+  sudo installer -verbose -pkg "$package" -target /
+fi
+
+export PATH="$MACPORTS_PREFIX/bin:$PATH"
+port_bin="$MACPORTS_PREFIX/bin/port"
+sources="$MACPORTS_PREFIX/etc/macports/sources.conf"
+
+case "$MACPORTS_SYNC" in
+  rsync) ;;
+  github)
+    repo="$MACPORTS_PREFIX/var/macports/sources/github.com/macports/macports-ports"
+    git clone https://github.com/macports/macports-ports.git "$workdir/macports-ports"
+    sudo mkdir -p "$(dirname "$repo")"
+    sudo mv "$workdir/macports-ports" "$repo"
+    awk -v repo="file://$repo" '$NF == "[default]" { print repo " [default]"; next } { print }' "$sources" > "$workdir/sources.conf"
+    sudo install -m 644 "$workdir/sources.conf" "$sources"
+    ;;
+  tarball)
+    awk '$NF == "[default]" { print "https://distfiles.macports.org/ports.tar.gz [default]"; next } { print }' "$sources" > "$workdir/sources.conf"
+    sudo install -m 644 "$workdir/sources.conf" "$sources"
+    ;;
+  *) echo "macports-ci: unknown sync mode $MACPORTS_SYNC" >&2; exit 1 ;;
+esac
+
+for ((attempt=1; attempt<=5; attempt++)); do
+  if sudo "$port_bin" -N selfupdate && "$port_bin" info xdrfile >/dev/null; then
+    break
+  fi
+  if [ "$attempt" -eq 5 ]; then
+    echo "macports-ci: could not update the ports tree after $attempt attempts" >&2
+    exit 1
+  fi
+  sleep 5
+done
+
+printf 'export PATH=%q:"$PATH"\n' "$MACPORTS_PREFIX/bin" > "$macports_ci_env"
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  printf '%s\n' "$MACPORTS_PREFIX/bin" >> "$GITHUB_PATH"
+fi
+;;
+
+(localports)
+if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
+  echo "macports-ci: provide one local ports directory" >&2
+  exit 1
+fi
+
+port_bin=$(command -v port)
+MACPORTS_PREFIX=${port_bin%/bin/port}
+sources="$MACPORTS_PREFIX/etc/macports/sources.conf"
+
+# Stage the tree outside the runner's home so the MacPorts build user can
+# traverse it. Use a fresh index and leave the checkout's permissions alone.
+ports=$(mktemp -d /private/var/tmp/macports-ci.XXXXXXXX)
+trap 'rm -rf "$ports"' EXIT
+ditto --noacl --noextattr "$1" "$ports"
+chmod -R u+rwX,go+rX,go-w "$ports"
+"$MACPORTS_PREFIX/bin/portindex" -ef "$ports"
+source_config=$(mktemp)
+trap 'rm -rf "$ports"; rm -f "$source_config"' EXIT
+{
+  printf 'file://%s\n' "$ports"
+  cat "$sources"
+} > "$source_config"
+sudo install -m 644 "$source_config" "$sources"
+trap 'rm -f "$source_config"' EXIT
+echo "macports-ci: registered $ports before the default source"
+;;
+
+(ccache)
+port_bin=$(command -v port)
+MACPORTS_PREFIX=${port_bin%/bin/port}
+cache="$MACPORTS_PREFIX/var/macports/build/.ccache"
+saved="$HOME/.macports-ci-ccache"
+conf="$MACPORTS_PREFIX/etc/macports/macports.conf"
+case "${1:---install}" in
+  --install)
+    sudo "$port_bin" -N install ccache
+    temp_conf=$(mktemp)
+    trap 'rm -f "$temp_conf"' EXIT
+    awk '!/^[[:space:]#]*configureccache[[:space:]]/ { print }
+         END { print "configureccache yes" }' "$conf" > "$temp_conf"
+    sudo install -m 644 "$temp_conf" "$conf"
+    if [ -f "$saved/ccache.conf" ]; then
+      sudo mkdir -p "$cache"
+      sudo ditto "$saved" "$cache"
+      build_user=$(awk '$1 == "macportsuser" { user=$2 } END { print user ? user : "macports" }' "$conf")
+      sudo chown -R "$build_user" "$cache"
+    fi
+    ;;
+  --save)
+    mkdir -p "$saved"
+    sudo ditto "$cache" "$saved"
+    sudo chown -R "$(id -u):$(id -g)" "$saved"
+    ;;
+  *) echo "macports-ci: unknown ccache option $1" >&2; exit 1 ;;
+esac
+;;
+
+*) echo "macports-ci: unknown action ${action:-<missing>}" >&2; exit 1 ;;
+esac
+)
+
+macports_ci_main() {
+  local macports_ci_env status
+  macports_ci_env=$(mktemp) || return
+  # The worker is invoked as a simple command in a subshell so its error
+  # handling still applies when the caller uses source in a conditional.
+  status=0
+  env BASH_ENV=/dev/null bash -c "$(declare -f macports_ci_run)"'
+macports_ci_env=$1; shift; macports_ci_run "$@"' macports-ci "$macports_ci_env" "$@" || status=$?
+  if [ "$status" -eq 0 ]; then
+    source "$macports_ci_env"
+    export COLUMNS=80
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+      printf 'COLUMNS=80\n' >> "$GITHUB_ENV"
+    fi
+  fi
+  rm -f "$macports_ci_env"
+  return "$status"
+}
+
+macports_ci_main "$@"

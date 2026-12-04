@@ -1,0 +1,63 @@
+name: MacPorts diagnostic
+
+on:
+  push:
+    branches: [agents/macports/diagnostic]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26]
+        mode: [pkg, prefix, ccache]
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - name: Install MacPorts
+      env:
+        INSTALL_MODE: ${{ matrix.mode }}
+      run: |
+        if [[ "$INSTALL_MODE" == prefix ]]; then
+          source .github/macports-ci/macports-ci install --prefix=/opt/macports-ci
+        else
+          source .github/macports-ci/macports-ci install
+        fi
+    - name: Identify the ccache toolchain
+      id: toolchain
+      if: matrix.mode == 'ccache'
+      run: |
+        fingerprint=$({ xcodebuild -version; clang --version; sw_vers; port version; } | shasum -a 256)
+        echo "id=${fingerprint%% *}" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v5
+      if: matrix.mode == 'ccache'
+      with:
+        path: ~/.macports-ci-ccache
+        key: ccache-${{ matrix.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.id }}-${{ github.sha }}
+        restore-keys: ccache-${{ matrix.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.id }}-
+    - name: Restore ccache into MacPorts
+      if: matrix.mode == 'ccache'
+      run: source .github/macports-ci/macports-ci ccache
+    - name: Test the standard and local trees
+      run: |
+        port_bin=$(command -v port)
+        "$port_bin" installed
+        sudo "$port_bin" -N install xdrfile
+        sudo "$port_bin" -N uninstall xdrfile
+        before=$(shasum "${port_bin%/bin/port}/etc/macports/macports.conf")
+        source .github/macports-ci/macports-ci localports .github/macports-ci/test_portfiles
+        test "$before" = "$(shasum "${port_bin%/bin/port}/etc/macports/macports.conf")"
+        "$port_bin" dir xdrfile1
+        sudo "$port_bin" -N install xdrfile1
+        sudo "$port_bin" -N uninstall xdrfile1
+    - name: Save and inspect ccache
+      if: matrix.mode == 'ccache'
+      run: |
+        source .github/macports-ci/macports-ci ccache --save
+        test -f "$HOME/.macports-ci-ccache/ccache.conf"
+        CCACHE_DIR="$HOME/.macports-ci-ccache" ccache -s
