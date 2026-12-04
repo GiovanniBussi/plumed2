@@ -102,7 +102,7 @@ new file mode 100644
 +                    -DGMX_HWLOC=ON \
 +                    -DGMX_USE_HDF5=ON \
 +                    -DGMX_OPENMP=ON \
-+                    "-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp -I${prefix}/include/libomp" \
++                    "-DOpenMP_CXX_FLAGS=\"-Xpreprocessor -fopenmp -I${prefix}/include/libomp\"" \
 +                    -DOpenMP_CXX_LIB_NAMES=omp \
 +                    -DOpenMP_omp_LIBRARY=${prefix}/lib/libomp/libomp.dylib \
 +                    -DGMX_FFT_LIBRARY=fftw3 \

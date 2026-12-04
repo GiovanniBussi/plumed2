@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   packages:
-    if: ${{ !contains(github.event.head_commit.message, '[macports-downstream]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[macports-downstream]') && !contains(github.event.head_commit.message, '[macports-gromacs]') }}
     uses: ./.github/workflows/macWF.yml
     with:
       macports_only: true
@@ -154,7 +154,7 @@ jobs:
 
   gromacs:
     name: Native MacPorts gromacs-plumed
-    if: contains(github.event.head_commit.message, '[macports-downstream]')
+    if: contains(github.event.head_commit.message, '[macports-downstream]') || contains(github.event.head_commit.message, '[macports-gromacs]')
     runs-on: macos-15
     timeout-minutes: 180
     steps:
