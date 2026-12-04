@@ -8,6 +8,12 @@ permissions:
   contents: read
 
 jobs:
+  packages:
+    uses: ./.github/workflows/macWF.yml
+    with:
+      macports_only: true
+      macports_full: true
+
   smoke:
     strategy:
       fail-fast: false
