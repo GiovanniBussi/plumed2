@@ -1,0 +1,5 @@
+UNITS NATURAL
+d: DISTANCE ATOMS=1,2 COMPONENTS NOPBC
+eds: EDS ARG=d.x CENTER=1 INIT=3 FIXED=13 RAMP PERIOD=5 TEMP=1 BIAS_SCALE=1
+calc: CUSTOM ARG=eds.d.x_coupling,d.x FUNC=x*(y-1) PERIODIC=NO
+PRINT ARG=d.x,eds.bias,eds.force2,eds.d.x_coupling,calc FILE=COLVAR FMT=%.12g
