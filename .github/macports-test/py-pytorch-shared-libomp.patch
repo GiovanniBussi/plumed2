@@ -1,0 +1,29 @@
+diff --git a/python/py-pytorch/Portfile b/python/py-pytorch/Portfile
+--- a/python/py-pytorch/Portfile
++++ b/python/py-pytorch/Portfile
+@@ -6,7 +6,7 @@
+ PortGroup           python 1.0
+ 
+ github.setup        pytorch pytorch 2.13.0 v
+-revision            0
++revision            1
+ name                py-${github.project}
+ license             BSD
+ maintainers         nomaintainer
+@@ -210,6 +210,16 @@
+ 
+     post-destroot {
+         set py_torch_root ${python.pkgd}/torch
++
++        # PyTorch's wheel can copy libomp into torch/lib. Point the wheel's
++        # @loader_path reference at the shared MacPorts runtime so that a
++        # host already linked to libomp uses the same loaded image.
++        set bundled_omp ${destroot}${py_torch_root}/lib/libomp.dylib
++        if {[file exists $bundled_omp]} {
++            delete $bundled_omp
++            ln -s ${prefix}/lib/libomp/libomp.dylib $bundled_omp
++        }
++
+         foreach slib [glob -directory ${destroot}${py_torch_root} *.so] {
+             system "install_name_tool -add_rpath ${py_torch_root}/lib ${slib}"
+         }

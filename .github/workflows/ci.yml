@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - '**'
+      - '!agents/macports/diagnostic-pr1759'
     tags:
       - '*'
   pull_request:
