@@ -315,7 +315,7 @@ void EDS::registerKeywords(Keywords &keys) {
 
   keys.addOutputComponent("force2", "default", "squared value of force from the bias");
   keys.addOutputComponent("pressure", "default", "If using virial keyword, this is the current sum of virial terms. It is in units of pressure (energy / vol^3)");
-  keys.addOutputComponent("_coupling", "default", "For each named CV biased, there will be a corresponding output CV_coupling storing the current linear bias prefactor.");
+  keys.addOutputComponent("_coupling", "default", "For each named CV biased, there will be a corresponding output CV_coupling storing the linear bias prefactor used for the current frame.");
 }
 
 EDS::EDS(const ActionOptions &ao) : PLUMED_BIAS_INIT(ao),
@@ -797,6 +797,7 @@ void EDS::apply_bias() {
   for (unsigned int i = 0; i < ncvs_; ++i) {
     cv = difference(i, center_[i], getArgument(i));
     m = current_coupling_[i];
+    out_coupling_[i]->set(m);
     f = -m;
     ene += m * cv;
     setOutputForce(i, f);
@@ -1073,10 +1074,6 @@ void EDS::update() {
     b_equil_ = true; // back to equilibration now
   }                  // close update if
 
-  // pass couplings out so they are accessible
-  for (unsigned int i = 0; i < ncvs_; ++i) {
-    out_coupling_[i]->set(current_coupling_[i]);
-  }
 }
 
 EDS::~EDS() {
