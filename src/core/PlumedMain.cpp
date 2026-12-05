@@ -677,6 +677,7 @@ void PlumedMain::cmd(std::string_view word,const TypesafePtr & val) {
         break;
       case cmd_setNoVirial: {
         CHECK_NOTINIT(initialized,word);
+        novirial=true;
         ActionToPutData* ap=actionSet.selectWithLabel<ActionToPutData*>("Box");
         if( ap ) {
           ap->noforce=true;
@@ -1001,6 +1002,15 @@ void PlumedMain::init() {
     readInputFile(plumedDat);
     plumedDat="";
   }
+  // Legacy hosts may request no virial before setNatoms creates the Box action.
+  // Retain that request until all interface actions have been constructed.
+  if( novirial ) {
+    ActionToPutData* box=actionSet.selectWithLabel<ActionToPutData*>("Box");
+    if( box ) {
+      box->noforce=true;
+    }
+  }
+
   setUnits( passtools->usingNaturalUnits, passtools->units );
   ActionToPutData* ts = actionSet.selectWithLabel<ActionToPutData*>("timestep");
   if(ts) {

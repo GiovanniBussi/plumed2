@@ -1,0 +1,4 @@
+before-natoms 4 -4 0
+after-natoms 4 -4 0
+zero-then-natoms 4 -4 0
+virial-buffer 4 -4 12
