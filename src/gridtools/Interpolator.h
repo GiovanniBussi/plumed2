@@ -38,6 +38,7 @@ public:
   /// Interpolate the function using splines
   double splineInterpolation( const std::vector<double>& x, std::vector<double>& der ) const ;
   double splineInterpolation( View<const double> x, std::vector<double>& der ) const ;
+  double splineInterpolation( View<const double> x, View<double> der ) const ;
 };
 
 }

@@ -23,6 +23,8 @@
 #include "Random.h"
 #include "Matrix.h"
 #include "Checkpoint.h"
+
+#include <array>
 #include <limits>
 
 namespace PLMD {
@@ -63,13 +65,13 @@ void GridCoordinatesObject::setup( const std::string& geom, const std::vector<bo
     std::vector<unsigned> tindices( dimension );
     std::vector<double> mindists( npoints );
     for(unsigned i=0; i<npoints; ++i) {
-      getFibonacciCoordinates( i, icoord );
+      getFibonacciCoordinates( i, View<double>(icoord.data(),dimension) );
       mindists[i] = 0;
       for(unsigned j=0; j<npoints; ++j) {
         if( i==j ) {
           continue ;  // Points are not neighbors to themselves
         }
-        getFibonacciCoordinates( j, jcoord );
+        getFibonacciCoordinates( j, View<double>(jcoord.data(),dimension) );
         // Calculate the dot product
         double dot=0;
         for(unsigned k=0; k<dimension; ++k) {
@@ -93,12 +95,12 @@ void GridCoordinatesObject::setup( const std::string& geom, const std::vector<bo
     fib_nlist.resize( npoints );
     for(unsigned i=0; i<npoints; ++i) {
       fib_nlist[i].resize(0);
-      getFibonacciCoordinates( i, icoord );
+      getFibonacciCoordinates( i, View<double>(icoord.data(),dimension) );
       for(unsigned j=0; j<npoints; ++j) {
         if( i==j ) {
           continue ;  // Points are not neighbors to themselves
         }
-        getFibonacciCoordinates( j, jcoord );
+        getFibonacciCoordinates( j, View<double>(jcoord.data(),dimension) );
         // Calculate the dot product
         double dot=0;
         for(unsigned k=0; k<dimension; ++k) {
@@ -232,6 +234,10 @@ void GridCoordinatesObject::readCheckpoint( const CheckpointReader& r, const std
 }
 
 std::size_t GridCoordinatesObject::getIndex( const std::vector<unsigned>& indices ) const {
+  return getIndex( View<const unsigned>(indices.data(),indices.size()) );
+}
+
+std::size_t GridCoordinatesObject::getIndex( View<const unsigned> indices ) const {
   plumed_dbg_assert( gtype==flat && indices.size()==dimension );
   // indices are flattended using a column-major order
   return lattice.getIndex( indices.data(), dimension );
@@ -254,6 +260,10 @@ void GridCoordinatesObject::getIndices( const std::vector<double>& point, std::v
 }
 
 void GridCoordinatesObject::getIndices( const View<const double> point, std::vector<unsigned>& indices ) const {
+  getIndices( point, View<unsigned>(indices.data(),indices.size()) );
+}
+
+void GridCoordinatesObject::getIndices( const View<const double> point, View<unsigned> indices ) const {
   plumed_dbg_assert( gtype==flat && bounds_set && point.size()==dimension && indices.size()==dimension );
   // along periodic directions the point is brought back into the grid
   lattice.getIndices( point.data(), indices.data(), dimension );
@@ -271,9 +281,9 @@ std::size_t GridCoordinatesObject::getIndex( const std::vector<double>& point ) 
 std::size_t GridCoordinatesObject::getIndex( const View<const double> point ) const {
   plumed_dbg_assert( bounds_set && point.size()==dimension );
   if( gtype==flat ) {
-    std::vector<unsigned> indices(dimension);
-    getIndices( point, indices );
-    return getIndex( indices );
+    std::array<unsigned,GridLattice::maxdim> indices;
+    getIndices( point, View<unsigned>(indices.data(),dimension) );
+    return getIndex( View<const unsigned>(indices.data(),dimension) );
   } else if( gtype==fibonacci ) {
     return getFibonacciIndex( point );
   } else {
@@ -323,7 +333,7 @@ std::size_t GridCoordinatesObject::getFibonacciIndex( const View<const double> p
     }
     costheta = 2*ttt - costheta;
     unsigned i = std::floor( 0.5*npoints*(1+costheta) );
-    getFibonacciCoordinates( i, thisp );
+    getFibonacciCoordinates( i, View<double>(thisp.data(),thisp.size()) );
     double dist=0;
     for(unsigned j=0; j<3; ++j) {
       double tmp=thisp[j]-p[j];
@@ -353,11 +363,19 @@ void GridCoordinatesObject::getIndices( const std::size_t& index, std::vector<un
 }
 
 void GridCoordinatesObject::getGridPointCoordinates( const std::size_t& ipoint, std::vector<double>& x ) const {
-  std::vector<unsigned> tindices( dimension );
-  getGridPointCoordinates( ipoint, tindices, x );
+  getGridPointCoordinates( ipoint, View<double>(x.data(),x.size()) );
 }
 
 void GridCoordinatesObject::getGridPointCoordinates( const std::size_t& ipoint, std::vector<unsigned>& tindices, std::vector<double>& x ) const {
+  getGridPointCoordinates( ipoint, View<unsigned>(tindices.data(),tindices.size()), View<double>(x.data(),x.size()) );
+}
+
+void GridCoordinatesObject::getGridPointCoordinates( const std::size_t& ipoint, View<double> x ) const {
+  std::array<unsigned,GridLattice::maxdim> tindices;
+  getGridPointCoordinates( ipoint, View<unsigned>(tindices.data(),dimension), x );
+}
+
+void GridCoordinatesObject::getGridPointCoordinates( const std::size_t& ipoint, View<unsigned> tindices, View<double> x ) const {
   plumed_dbg_assert( bounds_set && x.size()==dimension && tindices.size()==dimension && ipoint<npoints );
   if( gtype==flat ) {
     getFlatGridCoordinates( ipoint, tindices, x );
@@ -368,13 +386,13 @@ void GridCoordinatesObject::getGridPointCoordinates( const std::size_t& ipoint, 
   }
 }
 
-void GridCoordinatesObject::getFlatGridCoordinates( const std::size_t& ipoint, std::vector<unsigned>& tindices, std::vector<double>& x ) const {
+void GridCoordinatesObject::getFlatGridCoordinates( const std::size_t& ipoint, View<unsigned> tindices, View<double> x ) const {
   plumed_dbg_assert( gtype==flat );
   lattice.getIndices( ipoint, tindices.data(), dimension );
   lattice.getPoint( tindices.data(), dimension, x.data(), dimension );
 }
 
-void GridCoordinatesObject::getFibonacciCoordinates( const std::size_t& ipoint, std::vector<double>& x ) const {
+void GridCoordinatesObject::getFibonacciCoordinates( const std::size_t& ipoint, View<double> x ) const {
   plumed_dbg_assert( gtype==fibonacci );
   x[1] = (ipoint*fib_offset) + fib_shift;
   double r = sqrt( 1 - x[1]*x[1] );

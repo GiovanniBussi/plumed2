@@ -59,9 +59,9 @@ private:
 /// Get the index of the closest point on the fibonacci sphere
   std::size_t getFibonacciIndex( View<const double> p ) const ;
 /// Get the flat grid coordinates
-  void getFlatGridCoordinates( const std::size_t& ipoint, std::vector<unsigned>& tindices, std::vector<double>& x ) const ;
+  void getFlatGridCoordinates( const std::size_t& ipoint, View<unsigned> tindices, View<double> x ) const ;
 /// Get the coordinates on the Fibonacci grid
-  void getFibonacciCoordinates( const std::size_t& ipoint, std::vector<double>& x ) const ;
+  void getFibonacciCoordinates( const std::size_t& ipoint, View<double> x ) const ;
 public:
 /// Setup the grid
   void setup( const std::string& geom, const std::vector<bool>& ipbc, const unsigned& np, const double& fib_cutoff );
@@ -96,16 +96,20 @@ public:
   std::size_t getIndex( View<const double> point ) const ;
 ///  Flatten the grid and get the grid index for a point
   std::size_t getIndex( const std::vector<unsigned>& indices ) const ;
+  std::size_t getIndex( View<const unsigned> indices ) const ;
 /// Get the indices fof a point
   void getIndices( const std::size_t& index, std::vector<unsigned>& indices ) const ;
 /// Get the indices of a particular point
   void getIndices( const std::vector<double>& point, std::vector<unsigned>& indices ) const ;
   void getIndices( View<const double> point, std::vector<unsigned>& indices ) const ;
+  void getIndices( View<const double> point, View<unsigned> indices ) const ;
 /// Get the number of points in the grid
   std::size_t getNumberOfPoints() const;
 /// Get the coordinates for a point in the grid
   void getGridPointCoordinates( const std::size_t&, std::vector<double>& ) const ;
   void getGridPointCoordinates( const std::size_t&, std::vector<unsigned>&, std::vector<double>& ) const ;
+  void getGridPointCoordinates( const std::size_t&, View<double> ) const ;
+  void getGridPointCoordinates( const std::size_t&, View<unsigned>, View<double> ) const ;
 /// Get the dimensionality of the function
   unsigned getDimension() const ;
 /// Is the grid periodic in the ith direction

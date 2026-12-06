@@ -23,6 +23,8 @@
 #include "core/PlumedMain.h"
 #include "core/ActionSet.h"
 
+#include <array>
+
 namespace PLMD {
 namespace gridtools {
 
@@ -88,8 +90,8 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
   unsigned dimension = gridobject.getDimension();
   plumed_dbg_assert( args.size()==dimension && funcout.values.size()==1 );
   if( func.interpolation_type==spline ) {
-    std::vector<double> der( dimension );
-    funcout.values[0] =  func.spline_interpolator->splineInterpolation( args, der );
+    std::array<double,GridLattice::maxdim> der;
+    funcout.values[0] =  func.spline_interpolator->splineInterpolation( args, View<double>(der.data(),dimension) );
     if( noderiv ) {
       return ;
     }
@@ -97,11 +99,11 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
       funcout.derivs[0][j] = der[j];
     }
   } else if( func.interpolation_type==linear ) {
-    std::vector<double> xfloor(dimension);
-    std::vector<unsigned> indices(dimension), nindices(dimension), ind(dimension);
-    gridobject.getIndices( args, indices );
-    std::size_t nn=gridobject.getIndex(args);
-    gridobject.getGridPointCoordinates( nn, nindices, xfloor );
+    std::array<double,GridLattice::maxdim> xfloor;
+    std::array<unsigned,GridLattice::maxdim> indices, nindices, ind;
+    gridobject.getIndices( args, View<unsigned>(indices.data(),dimension) );
+    std::size_t nn=gridobject.getIndex( View<const unsigned>(indices.data(),dimension) );
+    gridobject.getGridPointCoordinates( nn, View<unsigned>(nindices.data(),dimension), View<double>(xfloor.data(),dimension) );
     double y1 = func.function->get(nn);
     funcout.values[0] = y1;
     for(unsigned i=0; i<args.size(); ++i) {
@@ -114,7 +116,7 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
       for(unsigned j=0; j<args.size(); ++j) {
         ind[j] = indices[j];
       }
-      if( gridobject.isPeriodic(i) && (ind[i]+1)==gridobject.getNbin(false)[i] ) {
+      if( gridobject.isPeriodic(i) && (ind[i]+1)==gridobject.getLattice().getNumberOfPointsAlong()[i] ) {
         ind[i]=0;
       } else {
         ind[i] = ind[i] + 1;
@@ -122,16 +124,17 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
       if( X<epsilon ) {
         continue ;
       }
-      funcout.values[0] += ( func.function->get( gridobject.getIndex(ind) ) - y1 )*X;
+      const double delta = func.function->get( gridobject.getIndex( View<const unsigned>(ind.data(),dimension) ) ) - y1;
+      funcout.values[0] += delta*X;
       if( noderiv ) {
         continue ;
       }
-      funcout.derivs[0][i] = ( func.function->get( gridobject.getIndex(ind) ) - y1 ) / ddx;
+      funcout.derivs[0][i] = delta / ddx;
     }
   } else if( func.interpolation_type==floor ) {
-    std::vector<unsigned> indices(dimension);
-    gridobject.getIndices( args, indices );
-    std::size_t nn = gridobject.getIndex(indices);
+    std::array<unsigned,GridLattice::maxdim> indices;
+    gridobject.getIndices( args, View<unsigned>(indices.data(),dimension) );
+    std::size_t nn = gridobject.getIndex( View<const unsigned>(indices.data(),dimension) );
     plumed_dbg_assert( nn<func.function->getNumberOfValues() );
     funcout.values[0] = func.function->get( nn );
     if( noderiv ) {
@@ -141,16 +144,16 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
       funcout.derivs[0][j] = func.function->getGridDerivative( nn, j );
     }
   } else if( func.interpolation_type==ceiling ) {
-    std::vector<unsigned> indices(dimension);
-    gridobject.getIndices( args, indices );
-    for(unsigned i=0; i<indices.size(); ++i) {
-      if( gridobject.isPeriodic(i) && (indices[i]+1)==gridobject.getNbin(false)[i] ) {
+    std::array<unsigned,GridLattice::maxdim> indices;
+    gridobject.getIndices( args, View<unsigned>(indices.data(),dimension) );
+    for(unsigned i=0; i<dimension; ++i) {
+      if( gridobject.isPeriodic(i) && (indices[i]+1)==gridobject.getLattice().getNumberOfPointsAlong()[i] ) {
         indices[i]=0;
       } else {
         indices[i] = indices[i] + 1;
       }
     }
-    std::size_t nn = gridobject.getIndex(indices);
+    std::size_t nn = gridobject.getIndex( View<const unsigned>(indices.data(),dimension) );
     funcout.values[0] = func.function->get( nn );
     if( noderiv ) {
       return;

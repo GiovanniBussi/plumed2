@@ -25,6 +25,8 @@
 #include "EvaluateGridFunction.h"
 #include "core/ActionWithGrid.h"
 
+#include <array>
+
 //+PLUMEDOC GRIDANALYSIS INTERPOLATE_GRID
 /*
 Interpolate a smooth function stored on a grid onto a grid with a smaller grid spacing.
@@ -244,16 +246,12 @@ void InterpolateGrid::calculate() {
 void InterpolateGrid::getArgumentInputData( std::vector<double>& inputdata ) const {
   std::size_t ndim = output_grid.getDimension();
   std::size_t nstored = getConstPntrToComponent(0)->getNumberOfStoredValues();
-  std::vector<double> pos( ndim );
   if( inputdata.size()!=nstored*ndim ) {
     inputdata.resize( ndim*nstored );
   }
 
   for(unsigned i=0; i<nstored; ++i) {
-    output_grid.getGridPointCoordinates( i, pos );
-    for(unsigned j=0; j<ndim; ++j) {
-      inputdata[ i*ndim + j ] = pos[j];
-    }
+    output_grid.getGridPointCoordinates( i, View<double>(inputdata.data()+i*ndim,ndim) );
   }
 }
 
@@ -274,11 +272,11 @@ void InterpolateGrid::performTask( std::size_t task_index,
     View<const double> args(input.inputdata + task_index*input.ranks[0],input.ranks[0]);
     const GridCoordinatesObject & gridobject = actiondata.getGridObject();
     unsigned dimension = gridobject.getDimension();
-    std::vector<double> xfloor(dimension);
-    std::vector<unsigned> indices(dimension), nindices(dimension), ind(dimension);
-    gridobject.getIndices( args, indices );
-    std::size_t nn=gridobject.getIndex(indices);
-    gridobject.getGridPointCoordinates( nn, nindices, xfloor );
+    std::array<double,GridLattice::maxdim> xfloor;
+    std::array<unsigned,GridLattice::maxdim> indices, nindices;
+    gridobject.getIndices( args, View<unsigned>(indices.data(),dimension) );
+    std::size_t nn=gridobject.getIndex( View<const unsigned>(indices.data(),dimension) );
+    gridobject.getGridPointCoordinates( nn, View<unsigned>(nindices.data(),dimension), View<double>(xfloor.data(),dimension) );
     output.derivatives[0] = 0;
     for(unsigned i=0; i<dimension; ++i) {
       int x0=1;
@@ -315,36 +313,36 @@ void InterpolateGrid::getForceIndices( std::size_t task_index,
 
   const GridCoordinatesObject & gridobject = actiondata.getGridObject();
   unsigned dimension = gridobject.getDimension();
-  std::vector<unsigned> indices(dimension);
-  gridobject.getIndices( View<const double>(input.inputdata + task_index*input.ranks[0],input.ranks[0]), indices );
+  std::array<unsigned,GridLattice::maxdim> indices;
+  gridobject.getIndices( View<const double>(input.inputdata + task_index*input.ranks[0],input.ranks[0]), View<unsigned>(indices.data(),dimension) );
   force_indices.threadsafe_derivatives_end[0] = 0;
   if( actiondata.interpolation_type==EvaluateGridFunction::linear ) {
     force_indices.tot_indices[0] = 1 + dimension;
-    force_indices.indices[0][0] = gridobject.getIndex(indices);
-    std::vector<unsigned> ind( dimension );
+    force_indices.indices[0][0] = gridobject.getIndex( View<const unsigned>(indices.data(),dimension) );
+    std::array<unsigned,GridLattice::maxdim> ind;
     for(unsigned i=0; i<dimension; ++i) {
       for(unsigned j=0; j<dimension; ++j) {
         ind[j] = indices[j];
       }
-      if( gridobject.isPeriodic(i) && (ind[i]+1)==gridobject.getNbin(false)[i] ) {
+      if( gridobject.isPeriodic(i) && (ind[i]+1)==gridobject.getLattice().getNumberOfPointsAlong()[i] ) {
         ind[i]=0;
       } else {
         ind[i] = ind[i] + 1;
       }
-      force_indices.indices[0][1+i] = gridobject.getIndex(ind);
+      force_indices.indices[0][1+i] = gridobject.getIndex( View<const unsigned>(ind.data(),dimension) );
     }
   } else if( actiondata.interpolation_type==EvaluateGridFunction::floor ) {
-    force_indices.indices[0][0] = gridobject.getIndex(indices);
+    force_indices.indices[0][0] = gridobject.getIndex( View<const unsigned>(indices.data(),dimension) );
     force_indices.tot_indices[0] = 1;
   } else if( actiondata.interpolation_type==EvaluateGridFunction::ceiling ) {
     for(unsigned i=0; i<dimension; ++i) {
-      if( gridobject.isPeriodic(i) && (indices[i]+1)==gridobject.getNbin(false)[i] ) {
+      if( gridobject.isPeriodic(i) && (indices[i]+1)==gridobject.getLattice().getNumberOfPointsAlong()[i] ) {
         indices[i]=0;
       } else {
         indices[i] = indices[i] + 1;
       }
     }
-    force_indices.indices[0][0] = gridobject.getIndex(indices);
+    force_indices.indices[0][0] = gridobject.getIndex( View<const unsigned>(indices.data(),dimension) );
     force_indices.tot_indices[0] = 1;
   } else {
     plumed_merror("cannot calculate derivatives for this type of interpolation");

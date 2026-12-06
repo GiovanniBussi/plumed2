@@ -29,6 +29,10 @@ double Interpolator::splineInterpolation( const std::vector<double>& x, std::vec
 }
 
 double Interpolator::splineInterpolation( const View<const double> x, std::vector<double>& der ) const {
+  return splineInterpolation( x, View<double>(der.data(),der.size()) );
+}
+
+double Interpolator::splineInterpolation( const View<const double> x, View<double> der ) const {
   plumed_dbg_assert( gridobject.getGridType()=="flat" );
   const unsigned dimension = gridobject.getDimension();
   plumed_dbg_assert( x.size()==dimension && der.size()==dimension );
