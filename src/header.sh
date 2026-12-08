@@ -1,5 +1,5 @@
 # This script adds a LGPL header to all the source files
-# If the header is already present, it does not touch the file
+# Existing starting years are preserved; ending years are set to the current year
 # Please run it whenever you add a new file so as to keep copyright info there!
 
 test -d ../.git  || {
@@ -13,6 +13,8 @@ DIRS=$1
 DIRS=${DIRS%%/*}
 
 test -z "$DIRS" && DIRS=*
+
+now=$(date +%Y)
 
 for dir in $DIRS
 do
@@ -32,20 +34,27 @@ then
   COPYRIGHT="$FIX_COPYRIGHT"
   echo -n "Custom header for file: $file"
 else
-    years=$(git log --follow -M75% --format=%aD $file |
-    sort -r -n -k 4 |
-    awk -v now="$(date +%Y)" '{if(NR==1)last=$4;}END{
-# override last with now
-    last=now
-# Notice that the script could be simplified, I leave it as is for reference:
-    first=$4
-    if(first=="") print ""
-    else if(first==last) print first;
-    else if(first+1==last) print first "," last;
-    else print first "-" last}')
-  if test -z "$years" ; then
-    echo  "Error processing file: $file"
-    continue
+  # Git history may miss the origin of renamed or copied code. Keep the
+  # starting year from an existing PLUMED notice whenever one is present.
+  first=$(awk '
+    $1=="Copyright" && $2=="(c)" && $4=="The" && $5=="plumed" && $6=="team" &&
+    $3 ~ /^[0-9][0-9][0-9][0-9]([,-][0-9][0-9][0-9][0-9])?$/ {
+      print substr($3,1,4)
+      exit
+    }' "$file")
+  if test -z "$first" ; then
+    first=$(git log --follow -M75% --format=%aD -- "$file" |
+      awk '{if(NR==1 || $4<first) first=$4}END{print first}')
+  fi
+  # New, untracked files have no Git history yet.
+  test -n "$first" || first=$now
+
+  if test "$first" -eq "$now" ; then
+    years=$first
+  elif test "$((first+1))" -eq "$now" ; then
+    years="$first,$now"
+  else
+    years="$first-$now"
   fi
 
   COPYRIGHT="\
@@ -92,7 +101,7 @@ awk -v plus=$plus 'BEGIN{
 
 } > $file.tmp
 
-if [[ "$file" == *h && ! "$file" == asmjit_apibegin.h && ! "$file" == asmjit_apiend.h ]] ; then
+if [[ "$file" == *.h && ! "$file" == asmjit_apibegin.h && ! "$file" == asmjit_apiend.h ]] ; then
 # if [[ "$file" == *h ]] ; then 
 ff="${file//./_}"
 guard="__PLUMED_${dir}_${ff}"
