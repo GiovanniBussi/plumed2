@@ -1,6 +1,6 @@
 /* +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-   Copyright (c) envsim 2023-2024 The code team
-   (see the PEOPLE-envsim file at the root of the distribution for a list of names)
+   Copyright (c) envsim 2023-2023 The code team
+   (see the PEOPLE-envsim file at the root of this folder for a list of names)
 
    This file is part of envsim code module.
 
