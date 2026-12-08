@@ -2,7 +2,7 @@
 # Existing starting years are preserved; ending years are set to the current year
 # Please run it whenever you add a new file so as to keep copyright info there!
 
-test -d ../.git  || {
+test -e ../.git  || {
   echo "ERROR: this script should be run from a git repository!"
   exit 1
 }
@@ -81,7 +81,7 @@ else
 fi
 
 
-{
+if ! {
 
 plus="+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
 
@@ -91,20 +91,34 @@ $COPYRIGHT
 $plus */
 EOF
 
-awk -v plus=$plus 'BEGIN{
-  inheader=0;
-}{
-  if($1=="/*" && $2==plus) inheader=1;
-  if(inheader==0) print $0
-  if($1==plus && $2=="*/")  inheader=0;
-}' $file
+# Only replace the leading banner. Its two borders need not have the same
+# number of plus signs. Leave comments and banners in the source body alone.
+awk '{
+  if(NR==1 && $1=="/*" && $2 ~ /^\++$/) inheader=1;
+  if(!inheader) print $0;
+  if(inheader && $1 ~ /^\++$/ && $2=="*/") inheader=0;
+}END{
+  if(inheader) exit 1;
+}' "$file"
 
-} > $file.tmp
+} > "$file.tmp" ; then
+  echo " ERROR: unterminated header in $file; file left unchanged"
+  rm "$file.tmp"
+  exit 1
+fi
 
-if [[ "$file" == *.h && ! "$file" == asmjit_apibegin.h && ! "$file" == asmjit_apiend.h ]] ; then
+if [[ "$file" == *.h && ! "$file" == asmjit_apibegin.h && ! "$file" == asmjit_apiend.h &&
+      ! "$file" == asmjit-scope-begin.h && ! "$file" == asmjit-scope-end.h ]] ; then
 # if [[ "$file" == *h ]] ; then 
-ff="${file//./_}"
-guard="__PLUMED_${dir}_${ff}"
+guard="__PLUMED_${dir}_${file}"
+guard="${guard//[^a-zA-Z0-9_]/_}"
+
+# A marker or comment can precede an existing guard. Do not wrap that guard
+# in another copy of itself, which would disable the entire header body.
+if ! awk -v guard="$guard" '
+  $1=="#ifndef" && $2==guard {found=1}
+  END{exit !found}
+' "$file.tmp" ; then
 
 awk -v plus=$plus -v guard=$guard '
 {
@@ -128,6 +142,8 @@ awk -v plus=$plus -v guard=$guard '
 if(!found) print "#endif"
 }' $file.tmp > $file.tmp2
 mv $file.tmp2 $file.tmp
+
+fi
 
 fi
 
