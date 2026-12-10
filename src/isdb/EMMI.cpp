@@ -1761,33 +1761,27 @@ void EMMI::calculate() {
   // annealing rescale
   ene_ /= anneal_;
 
-  std::vector<double> GMMid_der_av_(GMMid_der_.size(), 0.0);
+  // Reduce the score derivatives before applying this replica's overlap weight.
+  std::vector<double> GMMid_der_sum(GMMid_der_.size(), 0.0);
   // in case of ensemble averaging
   if(!no_aver_ && nrep_>1) {
     // if master node, sum der_GMMid derivatives and ene
     if(rank_==0) {
-      for(unsigned i=0; i<GMMid_der_.size(); ++i) {
-        GMMid_der_av_[i] = (weight / norm) * GMMid_der_[i];
-      }
-      multi_sim_comm.Sum(&GMMid_der_av_[0], GMMid_der_av_.size());
+      GMMid_der_sum = GMMid_der_;
+      multi_sim_comm.Sum(GMMid_der_sum.data(), GMMid_der_sum.size());
       multi_sim_comm.Sum(&ene_, 1);
     } else {
-      // set der_GMMid derivatives and energy to zero
-      for(unsigned i=0; i<GMMid_der_av_.size(); ++i) {
-        GMMid_der_av_[i]=0.0;
-      }
       ene_ = 0.0;
     }
     // local communication
     if(size_>1) {
-      comm.Sum(&GMMid_der_av_[0], GMMid_der_av_.size());
+      comm.Sum(GMMid_der_sum.data(), GMMid_der_sum.size());
       comm.Sum(&ene_, 1);
     }
   } else {
-    for (unsigned i = 0; i < GMMid_der_.size(); ++i) {
-      GMMid_der_av_[i] = GMMid_der_[i];
-    }
+    GMMid_der_sum = GMMid_der_;
   }
+  const double overlap_derivative = weight / norm;
 
   // clean temporary std::vector
   for(unsigned i=0; i<atom_der_.size(); ++i) {
@@ -1800,7 +1794,7 @@ void EMMI::calculate() {
     unsigned id = nl_[i] / GMM_m_type_.size();
     unsigned im = nl_[i] % GMM_m_type_.size();
     // chain rule + replica normalization
-    Vector tot_der = GMMid_der_av_[id] * ovmd_der_[i] * scale_ / anneal_;
+    Vector tot_der = overlap_derivative * GMMid_der_sum[id] * ovmd_der_[i] * scale_ / anneal_;
     Vector pos;
     if(pbc_) {
       pos = pbcDistance(GMM_d_m_[id], getPosition(im)) + GMM_d_m_[id];
@@ -1828,9 +1822,9 @@ void EMMI::calculate() {
   if (do_reweight_) {
     double w_tmp = 0.;
     for (unsigned i = 0; i < ovmd_.size(); ++i) {
-      w_tmp += (ovmd_[i] - ovmd_ave_[i]) * GMMid_der_[i];
+      w_tmp += (ovmd_[i] - ovmd_ave_[i]) * GMMid_der_sum[i];
     }
-    w_tmp *= scale_ * (weight / norm) / kbt_ * decay_w_;
+    w_tmp *= scale_ * overlap_derivative / kbt_ * decay_w_ / anneal_;
 
     setArgDerivatives(getPntrToComponent("scoreb"), w_tmp);
     getPntrToComponent("biasDer")->set(w_tmp);
