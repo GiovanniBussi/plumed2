@@ -278,6 +278,10 @@ public:
 // active methods:
   void prepare() override;
   void calculate() override;
+  bool calculateConstantValues(const bool&) override {
+    // The overlap still depends on the atoms when the bias argument is constant.
+    return false;
+  }
 };
 
 inline
