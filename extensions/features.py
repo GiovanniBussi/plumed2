@@ -94,7 +94,14 @@ class FeatureProbes:
         if configured:
             includes += configured[0]
             native = list(configured[1])
-        for packages in definition.get("pkg_config", []) if not configured else ():
+        packages_to_try = definition.get("pkg_config", [])
+        # A packaged HDF5 supplies both headers and library in this prefix.
+        # A system pkg-config entry can otherwise mix two HDF5 ABIs.
+        if configured or (
+            feature == "LIBHDF5" and (self.prefix / "include" / "hdf5.h").is_file()
+        ):
+            packages_to_try = ()
+        for packages in packages_to_try:
             pkg_environment = dict(os.environ, PKG_CONFIG_ALLOW_SYSTEM_LIBS="1")
             try:
                 cflags, libraries = (
