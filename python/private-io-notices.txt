@@ -1,4 +1,5 @@
-The kernel privately links the following source releases.
+Bundled pip wheels privately link the following source releases. The base Conda
+kernel uses the listed zlib and Chemfiles releases.
 
 zlib 1.3.1
 https://github.com/madler/zlib/releases/tag/v1.3.1

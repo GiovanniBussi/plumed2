@@ -10228,7 +10228,7 @@ $as_echo "no" >&6; }
     found=ko
     __PLUMED_HAS_LIBHDF5=no
     if test "${libsearch}" = true ; then
-      testlibs=" hdf5_hl hdf5 "
+      testlibs=" hdf5 hdf5_serial "
     else
       testlibs=""
     fi
@@ -10236,7 +10236,7 @@ $as_echo "no" >&6; }
 
     # check if multiple libraries are required simultaneously
     multiple="no"
-    if test "true" = "true"; then
+    if test "" = "true"; then
       multiple="yes"
       all_LIBS=""
       for testlib in $testlibs;
@@ -11233,6 +11233,18 @@ rm -f core conftest.err conftest.$ac_objext \
  ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature LIBHDF5 "$HDF5_LIBS"
+case " $PLUMED_NATIVE_EXTENSIONS $PLUMED_MODULE_DISABLED " in
+  (*" hdf5 "*) ;;
+  (*) for modules_name in $toolchain_modules; do
+        if test "$modules_name" = hdf5; then
+
+$as_echo "#define __PLUMED_HDF5_TABLE_BACKEND 1" >>confdefs.h
+
+          break
+        fi
+      done ;;
+esac
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

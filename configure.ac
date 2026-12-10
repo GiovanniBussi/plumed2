@@ -1596,7 +1596,7 @@ int main() { return 0; }
       H5get_libversion(&majnum, &minnum, &relnum);
       return 0;
     }
-  ], [__PLUMED_HAS_LIBHDF5], [ hdf5_hl hdf5 ], [true], [quiet])
+  ], [__PLUMED_HAS_LIBHDF5], [ hdf5 hdf5_serial ], [], [quiet])
 fi
 PLUMED_REQUIRE_LIBRARY([libhdf5],[LIBHDF5],[HDF5])
 HDF5_LIBS=
@@ -2085,6 +2085,16 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
   (*kernel*) PLUMED_CHECK_LDFLAGS([-Wl,--no-as-needed]) ;;
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
+remove_non_kernel_feature LIBHDF5 "$HDF5_LIBS"
+case " $PLUMED_NATIVE_EXTENSIONS $PLUMED_MODULE_DISABLED " in
+  (*" hdf5 "*) ;;
+  (*) for modules_name in $toolchain_modules; do
+        if test "$modules_name" = hdf5; then
+          AC_DEFINE([__PLUMED_HDF5_TABLE_BACKEND],[1],[Define for a built-in HDF5 table backend])
+          break
+        fi
+      done ;;
+esac
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

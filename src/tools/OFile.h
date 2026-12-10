@@ -174,6 +174,7 @@ class OFile:
 /// True for an HDF5 table (extension .h5): the rows are written with h5writer
   bool h5mode=false;
 /// Writer of the HDF5 table (on the writing process only), created at the first row (see h5open)
+  std::unique_ptr<h5table::Backend> h5backend;
   std::unique_ptr<h5table::Writer> h5writer;
 /// The HDF5 table is appended to (restart, or after its first row) rather than created
   bool h5append=false;

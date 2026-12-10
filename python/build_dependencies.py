@@ -54,15 +54,19 @@ WINDOWS = sys.platform == "win32"
 UNIX_ARCHIVES = ("libchemfiles.a", "libhdf5.a", "libz.a")
 
 
-def private_link_libraries(prefix: Path) -> list[str]:
+def private_link_libraries(
+    prefix: Path, archives: tuple[str, ...] = UNIX_ARCHIVES
+) -> list[str]:
     """Libraries for the configure/make builds of the private kernel."""
-    libraries = [str(prefix / "lib" / name) for name in UNIX_ARCHIVES]
+    libraries = [str(prefix / "lib" / name) for name in archives]
     if sys.platform == "darwin":
         return [f"-Wl,-load_hidden,{library}" for library in libraries]
     return [*libraries, "-ldl", "-lm"]
 
 
-def configure_private_kernel(source: Path) -> None:
+def configure_private_kernel(
+    source: Path, archives: tuple[str, ...] = UNIX_ARCHIVES
+) -> None:
     """Append private-library visibility flags to the configured kernel flags."""
     # Archive visibility alone misses Chemfiles C++ definitions (such as
     # exception RTTI) emitted by PLUMED's own translation units.
@@ -72,13 +76,20 @@ def configure_private_kernel(source: Path) -> None:
         flags = [f"-Wl,-unexported_symbols_list,{symbols}"]
     else:
         symbols.write_text("{ local: _Z*9chemfiles*; };\n")
-        archives = ":".join(UNIX_ARCHIVES)
-        flags = [f"-Wl,--exclude-libs,{archives}", f"-Wl,--version-script,{symbols}"]
+        flags = [
+            f"-Wl,--exclude-libs,{':'.join(archives)}",
+            f"-Wl,--version-script,{symbols}",
+        ]
     with (source / "Makefile.conf").open("a") as configuration:
         configuration.write(f"\nKERNEL_LDFLAGS += {shlex.join(flags)}\n")
 
 
-def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> None:
+def audit_private_exports(
+    kernel: Path,
+    source: Path,
+    dependencies: Path,
+    archives: tuple[str, ...] = UNIX_ARCHIVES,
+) -> None:
     """Audit the linked kernel before packaging on both build systems."""
     if WINDOWS:
         definition = source / "cmake-msvc" / "plumedKernel.def"
@@ -116,7 +127,7 @@ def audit_private_exports(kernel: Path, source: Path, dependencies: Path) -> Non
 
     exported = symbols(kernel, shared=True)
     private = set().union(
-        *(symbols(dependencies / "lib" / archive) for archive in UNIX_ARCHIVES)
+        *(symbols(dependencies / "lib" / archive) for archive in archives)
     )
     leaks = exported & private
     if leaks:
