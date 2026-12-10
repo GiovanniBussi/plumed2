@@ -38,6 +38,11 @@ namespace cltools {
 /*
 Convert a PLUMED file between text and HDF5.
 
+With Conda, install `plumed-ext-hdf5` to enable native HDF5 table I/O.
+PLUMED loads the module when a table operation needs it. If you have disabled
+autoload, use `plumed --load-module=hdf5 h5convert ...` or add
+`LOAD MODULE=hdf5` before using HDF5 files in a PLUMED input.
+
 The files that PLUMED writes field by field (e.g. with [PRINT](PRINT.md), the hills of
 [METAD](METAD.md), the kernels of [OPES_METAD](OPES_METAD.md)) are written as archives of HDF5
 tables when their name ends with `.hpa` (HDF PLUMED archive; `.h5.tar` is also supported,

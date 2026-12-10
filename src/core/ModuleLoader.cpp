@@ -256,9 +256,9 @@ struct State {
     result.push_back(name);
   }
 
-  void activate(const std::string& name,DLLoader& loader,const std::string& entry="",bool command=false) {
+  void* activate(const std::string& name,DLLoader& loader,const std::string& entry="",bool command=false) {
     if(builtin(name)) {
-      return;
+      return nullptr;
     }
     Activation activation(activating,name);
     std::set<std::string> visiting,done;
@@ -329,6 +329,7 @@ struct State {
       throw std::runtime_error("Module "+name+" did not register "+(command?"command ":"action ")+entry);
     }
     loader.append(std::move(staged));
+    return images.at(name);
   }
 };
 State& state() {
@@ -491,6 +492,40 @@ bool ModuleLoader::loadAction(const std::string& action,DLLoader& loader) {
 
 bool ModuleLoader::loadCommand(const std::string& command,DLLoader& loader) {
   return loadMapped(command,loader,true);
+}
+
+void* ModuleLoader::loadProvider(const std::string& name,const char* symbol,
+                                 const std::vector<void*>& visible,DLLoader& owner) {
+#ifdef __PLUMED_HAS_DLOPEN
+  if(autoloadMode()==AutoloadMode::disabled) {
+    const auto contains=[symbol](const std::vector<void*>& images) {
+      return std::any_of(images.begin(),images.end(),
+      [symbol](void* image) {
+        return dlsym(image,symbol)!=nullptr;
+      });
+    };
+    const auto* context=currentContext();
+    if(!contains(visible) && !(context && contains(context->images))) {
+      return nullptr;
+    }
+  }
+  auto& shared=state();
+  std::lock_guard<std::recursive_mutex> lock(shared.mutex);
+  shared.discover();
+  if(shared.builtin(name) || !shared.catalog.count(name)) {
+    return nullptr;
+  }
+  auto* image=shared.activate(name,owner);
+  auto* entry=dlsym(image,symbol);
+  plumed_assert(entry)<<"Module "<<name<<" does not provide "<<symbol;
+  return entry;
+#else
+  (void)name;
+  (void)symbol;
+  (void)visible;
+  (void)owner;
+  return nullptr;
+#endif
 }
 
 bool ModuleLoader::available(const std::string& name,const DLLoader& loader) {

@@ -61,6 +61,10 @@ public:
   /// Resolve an action through installed extensions at the point of use.
   static bool loadAction(const std::string& action, DLLoader& loader);
   static bool loadCommand(const std::string& command, DLLoader& loader);
+  /// Resolve an optional service and retain its library in owner. Explicitly
+  /// loaded services are visible even when automatic loading is disabled.
+  static void* loadProvider(const std::string& name, const char* symbol,
+                            const std::vector<void*>& visible, DLLoader& owner);
   static void load(const std::string& name, DLLoader& loader);
   static bool available(const std::string& name, const DLLoader& loader);
   /// Path to a visible extension's shared library, if it has one.

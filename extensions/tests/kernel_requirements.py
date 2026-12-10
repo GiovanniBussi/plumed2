@@ -43,9 +43,13 @@ assert all(
     for entry in entries
 )
 assert {"spec": "chemfiles-lib 0.10.*"} in base["host"]
-assert {"spec": "hdf5 * nompi_*"} in base["host"]
-assert {"spec": "hdf5"} in base["run"]
-assert {"spec": "hdf5 * nompi_*"} not in base["run"]
+assert base["host"].count({"spec": "zlib"}) == 1
+assert all(
+    entry["spec"].split()[0] not in {"hdf5", "zlib", "libzlib"}
+    for entry in base["run"]
+)
+assert all(entry["spec"].split()[0] != "hdf5" for entry in base["host"])
+assert "hdf5" in published
 assert base["host"].count({"spec": "libopenblas"}) == 1
 
 changed = copy.deepcopy(modules)

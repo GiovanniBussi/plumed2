@@ -490,6 +490,7 @@ OFile& OFile::open(const std::string&setpath) {
     if(!h5table::isArchiveName(path)) {
       plumed_merror("file "+path+": PLUMED writes HDF5 tables as archives (.hpa), which survive an interrupted run and can be read while they are written: use the extension .hpa (a single .h5 file can be read, and written with plumed h5convert)");
     }
+    h5backend=std::make_unique<h5table::Backend>(path,plumed);
     // HDF5 table: fp is the null device on all the processes, the table is written by h5writer
     // (opened with "r+": the null device exists, nothing is created)
     h5mode=true;
@@ -620,6 +621,7 @@ OFile::~OFile() {
 
 void OFile::closeBackend() {
   h5writer.reset();
+  h5backend.reset();
   h5mode=false;
 }
 
@@ -630,7 +632,7 @@ void OFile::h5open() {
   if(trimPending_) {
     applyPendingTrim();
   }
-  h5writer=std::make_unique<h5table::Writer>(path,h5append);
+  h5writer=std::make_unique<h5table::Writer>(*h5backend,path,h5append);
   h5append=true;
 }
 

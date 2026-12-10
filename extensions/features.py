@@ -41,7 +41,8 @@ int main(){metatomic_torch::version(); metatensor_torch::version(); mts_version(
     },
     "LIBHDF5": {
         "source": "#include <hdf5.h>\nint main(){unsigned a,b,c; return H5get_libversion(&a,&b,&c);}",
-        "libraries": ["hdf5_hl", "hdf5"],
+        "libraries": ["hdf5"],
+        "pkg_config": [["hdf5"]],
     },
     "LIBITENSOR": {
         "source": '#include <itensor/all.h>\nint main(){auto i=itensor::Index(2,"i"); auto j=itensor::Index(2,"j"); auto t=itensor::ITensor(i,j); return 0;}',
@@ -108,7 +109,7 @@ class FeatureProbes:
             except (OSError, subprocess.CalledProcessError):
                 continue
             includes += shlex.split(cflags)
-            native += shlex.split(libraries)
+            native = shlex.split(libraries)
             break
         source = self.directory / (feature + ".cpp")
         output = self.directory / (feature + ".exe")
