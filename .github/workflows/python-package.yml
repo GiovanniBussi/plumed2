@@ -5,6 +5,7 @@ on:
     # Branch pushes build wheels on forks; upstream uses tags and pull requests.
     branches:
       - "**"
+      - "!agents/conda-shared-zlib-v2.11-conda-matrix"
     tags:
       - "v*"
   pull_request:

@@ -1,0 +1,15 @@
+name: Conda release validation
+
+on:
+  push:
+    branches:
+      - agents/conda-shared-zlib-v2.11-conda-matrix
+
+permissions:
+  contents: read
+
+jobs:
+  conda:
+    uses: ./.github/workflows/condaWF.yml
+    with:
+      full_matrix: true

@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - '**'
+      - '!agents/conda-shared-zlib-v2.11-conda-matrix'
     tags:
       - '*'
   pull_request:
