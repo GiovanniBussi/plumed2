@@ -829,7 +829,8 @@ EMMI::EMMI(const ActionOptions&ao):
   random_.setSeed(-iseed);
 
   // request the atoms
-  requestAtoms(atoms);
+  // Keep the reweighting argument as a dependency when requesting atoms.
+  requestAtoms(atoms, false);
   setDerivatives();
 
   // print bibliography
