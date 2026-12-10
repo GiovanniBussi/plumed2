@@ -1092,7 +1092,12 @@ def main():
     if sys.platform.startswith("linux"):
         dependencies = subprocess.check_output(["ldd", str(bundled)], text=True)
     elif sys.platform == "darwin":
-        dependencies = subprocess.check_output(["otool", "-L", str(bundled)], text=True)
+        imports = subprocess.check_output(["otool", "-L", str(bundled)], text=True)
+        dependencies = "\n".join(
+            Path(line.strip().split(" (compatibility version", 1)[0]).name
+            for line in imports.splitlines()
+            if line.startswith("\t")
+        )
     else:
         # the C++ runtime is linked statically (see build_backend.py): no
         # Visual C++ redistributable DLL is needed, nor added to the wheel
