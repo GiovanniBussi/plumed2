@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -870,6 +871,7 @@ for name in order:
         )
     toolchain_link = []
     runtime_library = None
+    preload_record = ""
     if toolchain == "cuda":
         toolchain_link = cuda_settings()["link"]
     elif toolchain == "python" and soext == "dylib":
@@ -882,6 +884,24 @@ for name in order:
         toolchain_link = python_settings()["link"]
     elif toolchain == "openacc":
         toolchain_link = openacc_settings()["link"]
+    if sys.platform == "linux" and enabled_features.get("LIBTORCH"):
+        # A cold libtorch load can bind to weak C++ symbols in an extension or
+        # its kernel. Give the native runtime a separate ELF lookup scope.
+        runtime_library = work / (library.stem + ".runtime." + soext)
+        run(
+            [
+                *linker,
+                *search[1:],
+                *module_ldflags,
+                "-L" + str(base_libdir),
+                "-Wl,--no-as-needed",
+                *native_flags,
+                "-Wl,--as-needed",
+                "-o",
+                runtime_library,
+            ]
+        )
+        preload_record = f"preload ../../{runtime_library.name}\n"
     numeric_flags, imported_numeric = numeric_link_flags(objects)
     native_report[name] = {
         "module": name,
@@ -977,6 +997,7 @@ for name in order:
     variant_record = f"variant {variant_name}\n" if variant_name else ""
     registration.write_text(
         f"module {name}\nbuild {build_id}\n{variant_record}library ../../{library.name}\n"
+        + preload_record
         + "requires "
         + " ".join(dependencies(name))
         + "\n"

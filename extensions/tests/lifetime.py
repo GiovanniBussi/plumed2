@@ -11,6 +11,46 @@ import tempfile
 from pathlib import Path
 
 
+def check_installed(program, kernel, environment):
+    """Run each installed module in a fresh process to exercise a cold load."""
+    catalogs = {kernel.parent / "plumed/plugins"}
+    catalogs.update(
+        Path(entry)
+        for entry in environment.get("PLUMED_MODULE_PATH", "").split(os.pathsep)
+        if entry
+    )
+    exceptions = {
+        # The GPU runtimes outlive PLUMED objects with these link configurations.
+        "linux": {"gpu_cuda_hip", "gpu_voronoi", "gpu_openacc"},
+        # dyld retains libraries that contain native TLS from pybind11.
+        "darwin": {"pycv"},
+    }
+    tested = set()
+    for manifest in sorted(
+        {p for catalog in catalogs for p in catalog.glob("*.plumed")}
+    ):
+        fields = dict(
+            line.split(" ", 1)
+            for line in manifest.read_text().splitlines()
+            if line and not line.startswith("#")
+        )
+        name = fields["module"]
+        if name in exceptions.get(sys.platform, set()):
+            print(f"Skipping documented lifetime exception {name}")
+            continue
+        image = (manifest.parent / fields["library"]).resolve()
+        if (name, image) in tested:
+            continue
+        tested.add((name, image))
+        subprocess.run(
+            [program, "extension", kernel, image, name],
+            env=environment,
+            check=True,
+            timeout=120,
+        )
+        print(f"Installed extension {name} unloaded after both lifetimes")
+
+
 def check_lifetime(base):
     source = Path(__file__).resolve().parents[2]
     base = base.resolve()
@@ -31,11 +71,27 @@ def check_lifetime(base):
         module_flags.append("-fno-gnu-unique")
     with tempfile.TemporaryDirectory(prefix="plumed-module-lifetime-") as scratch:
         root = Path(scratch)
-        environment = dict(os.environ, PLUMED_AUTOLOAD="0")
+        environment = dict(os.environ, PLUMED_AUTOLOAD="0", PLUMED_LOAD_DLCLOSE="yes")
+        environment.pop("PLUMED_MODULE_OVERRIDE", None)
+        program = root / "lifetime"
+        subprocess.run(
+            [
+                *compiler,
+                *common,
+                str(source / "extensions/tests/lifetime.cpp"),
+                "-pthread",
+                *([] if sys.platform == "darwin" else ["-ldl"]),
+                "-o",
+                str(program),
+            ],
+            check=True,
+            timeout=120,
+        )
+        check_installed(program, kernel, environment)
         installed_catalog = kernel.parent / "plumed/plugins"
         if sys.platform == "linux" and any(installed_catalog.glob("*.plumed")):
             # Test eager autoload with just the synthetic catalog. Production
-            # extensions may independently retain the kernel, e.g. LibTorch.
+            # extensions may independently retain the kernel, e.g. GPU modules.
             kernel = Path(shutil.copy2(kernel, root))
             environment["LD_LIBRARY_PATH"] = os.pathsep.join(
                 filter(
@@ -88,20 +144,6 @@ def check_lifetime(base):
                 check=True,
                 timeout=120,
             )
-        program = root / "lifetime"
-        subprocess.run(
-            [
-                *compiler,
-                *common,
-                str(source / "extensions/tests/lifetime.cpp"),
-                "-pthread",
-                *([] if sys.platform == "darwin" else ["-ldl"]),
-                "-o",
-                str(program),
-            ],
-            check=True,
-            timeout=120,
-        )
         catalog = root / "catalog"
         catalog.mkdir()
         for name in ("lifetime_dep", "lifetime_root"):

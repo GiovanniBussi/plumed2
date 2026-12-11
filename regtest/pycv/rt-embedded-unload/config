@@ -1,0 +1,10 @@
+type=make
+plumed_link=runtime
+plumed_needs="tools:dlopen tools:dladdr"
+plumed_modules="pycv"
+export PLUMED_LOAD_DLCLOSE=yes
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+
+plumed_regtest_before() {
+  export PLUMED_AUTOLOAD=0
+}

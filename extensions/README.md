@@ -123,7 +123,10 @@ Each package owns its library in the selected library directory and a small
 `.plumed` registration under `PROGRAM/plugins` in that directory. The file
 declares `module`, exact `build`,
 `library` (relative to the registration directory), optional `variant`, and
-`requires` (direct hard module dependencies). Compatibility of the complete
+`requires` (direct hard module dependencies). Linux LibTorch registrations
+also include `preload`, a private shared library in the module's library
+directory. It loads the external runtimes before opening the extension,
+avoiding relocations back into the extension. Compatibility of the complete
 selected dependency closure is checked before loading it. Each generated
 extension also imports a data symbol specific to that build identity. A native
 loader must resolve that import before it runs extension constructors. The
@@ -139,7 +142,8 @@ installed from source, remove its `libPROGRAM-ext-NAME.so` (or `.dylib` on
 macOS), its `NAME.plumed` and `NAME.json` files in `PROGRAM/plugins` under the
 library directory, and its `PROGRAM/NAME` header directory under the include
 directory, if present. For `pycv`, also remove `libPROGRAM-ext-pycv-python.dylib`
-if present. Keep any hard dependencies still used by other extensions. The base
+if present. For Linux LibTorch modules, also remove `libPROGRAM-ext-NAME.runtime.so`.
+Keep any hard dependencies still used by other extensions. The base
 `make uninstall` preserves separately installed extensions.
 
 ## Loading

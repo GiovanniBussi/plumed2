@@ -60,7 +60,7 @@ const ModuleLoaderContextData* currentContext() {
 }
 struct Module {
   std::string name, build, variant;
-  fs::path library;
+  fs::path library, preload;
   std::vector<std::string> dependencies;
 };
 
@@ -177,6 +177,8 @@ struct State {
               module.variant=value;
             } else if(key=="library") {
               module.library=file.parent_path()/pathFromUTF8(value);
+            } else if(key=="preload") {
+              module.preload=file.parent_path()/pathFromUTF8(value);
             } else if(key=="requires") {
               std::istringstream deps(value);
               std::string dep;
@@ -202,6 +204,8 @@ struct State {
             if(!(fs::equivalent(previous->second.library,module.library,error)
                  && previous->second.build==module.build
                  && previous->second.variant==module.variant
+                 && ((previous->second.preload.empty() && module.preload.empty())
+                     || fs::equivalent(previous->second.preload,module.preload,error))
                  && previous->second.dependencies==module.dependencies)) {
               conflicts.insert(module.name);
             }
@@ -248,6 +252,9 @@ struct State {
     if(!fs::is_regular_file(module.library)) {
       throw std::runtime_error("Missing module library "+module.library.string());
     }
+    if(!module.preload.empty() && !fs::is_regular_file(module.preload)) {
+      throw std::runtime_error("Missing module runtime library "+module.preload.string());
+    }
     for(const auto& dep:module.dependencies) {
       closure(dep,visiting,done,result);
     }
@@ -268,6 +275,15 @@ struct State {
     // first: its native links, rather than PLUMED load order, resolve symbols.
     std::reverse(dependencies.begin(),dependencies.end());
     DLLoader staged;
+    // Load external runtimes outside the extensions' ELF lookup scopes. A
+    // runtime that keeps its mappings must not bind to an extension's symbols
+    // on first load, or the dynamic loader will keep the extension mapped too.
+    for(const auto& dep:dependencies) {
+      const auto& preload=catalog.at(dep).preload;
+      if(!preload.empty()) {
+        staged.load(pathToUTF8(fs::canonical(preload)));
+      }
+    }
     std::map<std::string,void*> images;
     for(const auto& dep:dependencies) {
       auto& module=catalog.at(dep);

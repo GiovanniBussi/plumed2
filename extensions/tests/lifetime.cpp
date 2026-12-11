@@ -77,7 +77,7 @@ void overlap(const char* kernel,const char* library) {
 }
 
 int main(int argc,char** argv) try {
-  require(argc==4 || argc==6,"Expected mode, kernel, library, [hidden, restored]");
+  require(argc>=4 && argc<=6,"Expected mode, kernel, library, [module or hidden and restored]");
   const std::string mode=argv[1];
   const char* kernel=argv[2];
   const char* library=argv[3];
@@ -91,6 +91,26 @@ int main(int argc,char** argv) try {
   Dl_info info{};
   kernelCanUnload=!dladdr(symbol,&info);
   std::printf("Kernel unload baseline: %s\n",kernelCanUnload?"yes":"native retention");
+  if(mode=="extension") {
+    require(argc==5,"Extension mode needs the module name");
+    const auto load=std::string("LOAD MODULE=")+argv[4];
+    for(int cycle=0; cycle<2; ++cycle) {
+      {
+        auto p=Plumed::dlopen(kernel);
+        require(p.valid(),"Cannot create PLUMED");
+        symbol=kernelSymbol(kernel);
+        const int natoms=0;
+        p.cmd("setNatoms",&natoms);
+        p.cmd("setLogFile","/dev/null");
+        p.cmd("init");
+        p.cmd("readInputLine",load.c_str());
+        require(resident(library),"LOAD MODULE did not open the extension");
+      }
+      require(!resident(library),"Extension retained after explicit loading and finalization");
+      checkKernel(symbol);
+    }
+    return 0;
+  }
   setenv("PLUMED_AUTOLOAD","1",1);
   if(mode=="failure") {
     require(argc==6,"Failure mode needs the missing library paths");

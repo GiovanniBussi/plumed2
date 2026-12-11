@@ -74,18 +74,15 @@ void checkSingleInterpreter() {
   }
 }
 
-// Once used, this library is never unloaded, as any Python extension (as the
-// separate extension of the plugin was): when PLUMED runs within Python, the
-// Python code can keep plumedCommunications (its types and functions, whose
-// code is in this library) after PLUMED has closed this library; when pycv
-// started the interpreter, libpython (loaded with this library) must stay with
-// it, e.g. for the thread-specific data that it destroys when a thread that
-// used it exits
-void keepThisLibraryLoaded() {
+// A borrowed interpreter can retain the types and functions of
+// plumedCommunications. An interpreter we finalize releases those references,
+// but libpython still owns cleanup callbacks on the threads that called it.
+void keepLibraryLoaded(const void* symbol) {
   Dl_info info;
-  if(dladdr(reinterpret_cast<void*>(&keepThisLibraryLoaded),&info) && info.dli_fname) {
-    // the handle is never closed: the library is already loaded
-    dlopen(info.dli_fname,RTLD_NOW|RTLD_NOLOAD|RTLD_NODELETE);
+  if(dladdr(symbol,&info) && info.dli_fname) {
+    if(void* handle=dlopen(info.dli_fname,RTLD_NOW|RTLD_NOLOAD|RTLD_NODELETE)) {
+      dlclose(handle);
+    }
   }
 }
 
@@ -133,11 +130,15 @@ public:
     // under the lock: Py_GetVersion writes a static buffer at each call
     checkPythonVersion();
     checkSingleInterpreter();
-    keepThisLibraryLoaded();
     bool started=false;
-    if(leases==0 && !Py_IsInitialized()) {
-      startOwner();
-      started=true;
+    if(leases==0) {
+      if(Py_IsInitialized()) {
+        keepLibraryLoaded(reinterpret_cast<const void*>(&keepLibraryLoaded));
+      } else {
+        keepLibraryLoaded(reinterpret_cast<const void*>(&Py_Initialize));
+        startOwner();
+        started=true;
+      }
     }
     ++leases;
     return started;
