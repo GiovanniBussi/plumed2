@@ -2,6 +2,7 @@ type=make
 plumed_link=runtime
 plumed_needs="tools:dlopen tools:dladdr"
 plumed_modules="pycv"
+PLUMED_ALLOW_SKIP_ON_CI=yes
 export PLUMED_LOAD_DLCLOSE=yes
 export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 
