@@ -92,6 +92,12 @@ public:
   void calculate() override;
   void prepare() override;
   virtual double pairing(double distance,double&dfunc,unsigned i,unsigned j)const=0;
+  virtual bool canPairBatch() const {
+    return false;
+  }
+  virtual void pairingBatch(const double*,double*,double*,unsigned) const {
+    plumed_merror("No batch switch is available");
+  }
 /// Square of the distance beyond which pairing() is exactly zero, with zero derivative:
 /// the pairs farther than this are skipped. By default all the pairs are computed.
   virtual double pairCutoff2() const;

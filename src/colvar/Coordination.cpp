@@ -137,6 +137,8 @@ public:
 // active methods:
   static void registerKeywords( Keywords& keys );
   double pairing(double distance,double&dfunc,unsigned i,unsigned j)const override;
+  bool canPairBatch() const override;
+  void pairingBatch(const double*,double*,double*,unsigned) const override;
   double pairCutoff2() const override;
 };
 
@@ -190,6 +192,14 @@ double Coordination::pairing(double distance,double&dfunc,unsigned i,unsigned j)
   (void) i; // avoid warnings
   (void) j; // avoid warnings
   return switchingFunction.calculateSqr(distance,dfunc);
+}
+
+bool Coordination::canPairBatch() const {
+  return switchingFunction.hasSqrBatch();
+}
+
+void Coordination::pairingBatch(const double* d2,double* weights,double* derivatives,unsigned count) const {
+  switchingFunction.calculateSqrBatch(d2,weights,derivatives,count);
 }
 
 double Coordination::pairCutoff2() const {

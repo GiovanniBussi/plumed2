@@ -281,6 +281,7 @@ void CoordinationBase::calculateBlocks() {
   }
 
   const double cut2=pairCutoff2();
+  const bool batchSwitch=canPairBatch();
   const Vector* const pos=getPositions().data();
 
   OpenMP::parallel(nt,[&]() {
@@ -311,24 +312,28 @@ void CoordinationBase::calculateBlocks() {
         // local accumulators (in registers): the value and the virial, symmetric since dd is parallel to the distance
         double batchValue=0.0;
         double vxx=0.0,vxy=0.0,vxz=0.0,vyy=0.0,vyz=0.0,vzz=0.0;
-        for(unsigned k=0; k<count; ++k) {
-          const Vector& distance=distances[k];
-          const double d2=distance.modulo2();
-          if(d2>cut2) {
-            continue;
+        auto visitPairs=[&](auto accept) {
+          for(unsigned k=0; k<count; ++k) {
+            const double d2=distances[k].modulo2();
+            if(d2>cut2) {
+              continue;
+            }
+            const unsigned ir=rowBase+r0+batchRow[k];
+            const unsigned ic=colBase+batchCol[k];
+            const unsigned i0=rowFirst ? ir : ic;
+            const unsigned i1=rowFirst ? ic : ir;
+            if(samePairsPossible && getAbsoluteIndex(i0)==getAbsoluteIndex(i1)) {
+              continue;
+            }
+            accept(k,d2,i0,i1);
           }
-          const unsigned ir=rowBase+r0+batchRow[k];
-          const unsigned ic=colBase+batchCol[k];
-          const unsigned i0=rowFirst ? ir : ic;
-          const unsigned i1=rowFirst ? ic : ir;
-          if(samePairsPossible && getAbsoluteIndex(i0)==getAbsoluteIndex(i1)) {
-            continue;
-          }
-          double dfunc=0.;
-          batchValue += pairing(d2,dfunc,i0,i1);
+        };
+        auto accumulate=[&](unsigned k,double weight,double dfunc) {
+          batchValue+=weight;
           if(dfunc==0.0) {
-            continue;
+            return;
           }
+          const Vector& distance=distances[k];
           const Vector dd(dfunc*distance);
           vxx+=dd[0]*distance[0];
           vxy+=dd[0]*distance[1];
@@ -344,6 +349,27 @@ void CoordinationBase::calculateBlocks() {
             rowDeriv[batchRow[k]]+=dd;
             cols[batchCol[k]]-=dd;
           }
+        };
+        if(batchSwitch) {
+          std::array<double,coordinationBatch> d2s, weights, factors;
+          std::array<unsigned,coordinationBatch> slots;
+          unsigned used=0;
+          visitPairs([&](unsigned k,double d2,unsigned,unsigned) {
+            d2s[used]=d2;
+            slots[used++]=k;
+          });
+          if(used) {
+            pairingBatch(d2s.data(),weights.data(),factors.data(),used);
+            for(unsigned k=0; k<used; ++k) {
+              accumulate(slots[k],weights[k],factors[k]);
+            }
+          }
+        } else {
+          visitPairs([&](unsigned k,double d2,unsigned i0,unsigned i1) {
+            double dfunc=0.0;
+            const double weight=pairing(d2,dfunc,i0,i1);
+            accumulate(k,weight,dfunc);
+          });
         }
         value+=batchValue;
         virial-=Tensor(vxx,vxy,vxz,vxy,vyy,vyz,vxz,vyz,vzz);
@@ -427,6 +453,7 @@ void CoordinationBase::calculateList() {
   }
 
   const double cut2=pairCutoff2();
+  const bool batchSwitch=canPairBatch();
   const Vector* const pos=getPositions().data();
 
   OpenMP::parallel(nt,[&]() {
@@ -455,30 +482,55 @@ void CoordinationBase::calculateList() {
       // local accumulators, as in calculateBlocks
       double batchValue=0.0;
       double vxx=0.0,vxy=0.0,vxz=0.0,vyy=0.0,vyz=0.0,vzz=0.0;
-      for(unsigned j=0; j<count; ++j) {
-        const Vector& distance=distances[j];
-        const double d2=distance.modulo2();
-        if(d2>cut2) {
-          continue;
+      auto visitPairs=[&](auto accept) {
+        for(unsigned j=0; j<count; ++j) {
+          const double d2=distances[j].modulo2();
+          if(d2>cut2) {
+            continue;
+          }
+          const unsigned i0=firstAtoms[j],i1=secondAtoms[j];
+          if(getAbsoluteIndex(i0)==getAbsoluteIndex(i1)) {
+            continue;
+          }
+          accept(j,d2,i0,i1);
         }
-        const unsigned i0=firstAtoms[j],i1=secondAtoms[j];
-        if(getAbsoluteIndex(i0)==getAbsoluteIndex(i1)) {
-          continue;
-        }
-        double dfunc=0.;
-        batchValue += pairing(d2,dfunc,i0,i1);
+      };
+      auto accumulate=[&](unsigned j,double weight,double dfunc) {
+        batchValue+=weight;
         if(dfunc==0.0) {
-          continue;
+          return;
         }
+        const Vector& distance=distances[j];
         const Vector dd(dfunc*distance);
-        deriv[i0]-=dd;
-        deriv[i1]+=dd;
+        deriv[firstAtoms[j]]-=dd;
+        deriv[secondAtoms[j]]+=dd;
         vxx+=dd[0]*distance[0];
         vxy+=dd[0]*distance[1];
         vxz+=dd[0]*distance[2];
         vyy+=dd[1]*distance[1];
         vyz+=dd[1]*distance[2];
         vzz+=dd[2]*distance[2];
+      };
+      if(batchSwitch) {
+        std::array<double,coordinationBatch> d2s,weights,factors;
+        std::array<unsigned,coordinationBatch> slots;
+        unsigned used=0;
+        visitPairs([&](unsigned j,double d2,unsigned,unsigned) {
+          d2s[used]=d2;
+          slots[used++]=j;
+        });
+        if(used) {
+          pairingBatch(d2s.data(),weights.data(),factors.data(),used);
+          for(unsigned j=0; j<used; ++j) {
+            accumulate(slots[j],weights[j],factors[j]);
+          }
+        }
+      } else {
+        visitPairs([&](unsigned j,double d2,unsigned i0,unsigned i1) {
+          double dfunc=0.0;
+          const double weight=pairing(d2,dfunc,i0,i1);
+          accumulate(j,weight,dfunc);
+        });
       }
       value+=batchValue;
       virial-=Tensor(vxx,vxy,vxz,vxy,vyy,vyz,vxz,vyz,vzz);

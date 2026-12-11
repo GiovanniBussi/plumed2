@@ -96,6 +96,14 @@ struct Data {
 struct Switch {
   virtual double calculate(double distance, double& dfunc) const = 0;
   virtual double calculateSqr(double distance2, double& dfunc) const = 0;
+  virtual bool hasSqrBatch() const {
+    return false;
+  }
+  virtual void calculateSqrBatch(const double* distance2,double* values,double* factors,unsigned count) const {
+    for(unsigned i=0; i<count; ++i) {
+      values[i]=calculateSqr(distance2[i],factors[i]);
+    }
+  }
   virtual const Data& getData() const = 0;
   virtual switchType getType() const = 0;
   virtual std::string description() const = 0;
@@ -144,6 +152,10 @@ public:
 /// The advantage is that in some case the expensive square root can be avoided
 /// (namely for rational functions, if nn and mm are even and d0 is zero)
   double calculateSqr(double distance2,double&dfunc)const;
+/// Whether this switch has a specialized batch implementation.
+  bool hasSqrBatch()const;
+/// Evaluate the switch on non-overlapping arrays of squared distances, values, and factors.
+  void calculateSqrBatch(const double* distance2,double* values,double* factors,unsigned count)const;
 /// Returns d0
   double get_d0() const;
 /// Returns r0

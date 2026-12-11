@@ -60,6 +60,16 @@ public:
     dfunc=d;
     return f;
   }
+  bool hasSqrBatch() const override {
+    return SF::hasSqrBatch;
+  }
+  void calculateSqrBatch(const double* distance2,double* values,double* factors,unsigned count) const override {
+    if constexpr (SF::hasSqrBatch) {
+      SF::calculateSqrBatch(data,distance2,values,factors,count);
+    } else {
+      Switch::calculateSqrBatch(distance2,values,factors,count);
+    }
+  }
   void setupStretch() override {
     if(data.dmax<std::numeric_limits<double>::max()) {
       data.stretch=1.0;
@@ -132,6 +142,8 @@ inline ValueDerivative applystretch(const Data&data,double distance,ValueDerivat
 /// container for the actual switching function used by PLMD::SwitchingFunction
 template<typename switching>
 struct baseSwitch {
+  static constexpr bool hasSqrBatch=false;
+
   static ValueDerivative calculate(const Data&data, const double distance) {
     const double rdist = (distance-data.d0)*data.invr0;
     if constexpr (switchContainersUtils::has_function_data<switching>) {
@@ -186,18 +198,21 @@ template<int N,
          std::enable_if_t< (N >0), bool> = true,
          std::enable_if_t< (N %2 == 0), bool> = true>
              struct fixedRational :public baseSwitch<fixedRational<N>> {
+  static constexpr bool hasSqrBatch=true;
 
   template <int POW>
-  static inline ValueDerivative doRational(const double rdist, double dfunc=0.0, double result=0.0) {
+  static inline double doRational(const double rdist, double& dfunc) {
+    // Both outputs reuse rdist^(POW-1) and the result of the division.
     const double rNdist=Tools::fastpow<POW-1>(rdist);
-    result=1.0/(1.0+rNdist*rdist);
+    const double result=1.0/(1.0+rNdist*rdist);
     dfunc = -POW*rNdist*result*result;
-    return {result,dfunc};
+    return result;
   }
 
   static inline ValueDerivative function(const Data&, double rdist) {
-    //preRes and preDfunc are passed already set
-    return doRational<N>(rdist);
+    double dfunc;
+    const double result=doRational<N>(rdist,dfunc);
+    return {result,dfunc};
   }
 
   static ValueDerivative calculateSqr(const Data& data,double distance2) {
@@ -205,13 +220,41 @@ template<int N,
     double dfunc=0.0;
     if(distance2 <= data.dmax_2) {
       const double rdist = distance2*data.invr0_2;
-      std::tie(result,dfunc) = doRational<N/2>(rdist);
+      result=doRational<N/2>(rdist,dfunc);
       dfunc*=2*data.invr0_2;
       // stretch:
       result=result*data.stretch+data.shift;
       dfunc*=data.stretch;
     }
     return {result,dfunc};
+  }
+
+  static void calculateSqrBatch(const Data& data,const double* distance2,double* values,double* factors,unsigned count) {
+    if(!count) {
+      return;
+    }
+    // Keep cutoff handling outside the arithmetic loop, including for NaNs.
+    if(!std::all_of(distance2,distance2+count,[&](double d2) {
+    return d2<=data.dmax_2;
+  })) {
+      for(unsigned i=0; i<count; ++i) {
+        const auto [value,factor]=calculateSqr(data,distance2[i]);
+        values[i]=value;
+        factors[i]=factor;
+      }
+      return;
+    }
+    const double invr0_2=data.invr0_2;
+    const double derivativeScale=2*invr0_2;
+    const double stretch=data.stretch;
+    const double shift=data.shift;
+    #pragma omp simd
+    for(unsigned i=0; i<count; ++i) {
+      double derivative;
+      const double value=doRational<N/2>(distance2[i]*invr0_2,derivative);
+      values[i]=value*stretch+shift;
+      factors[i]=(derivative*derivativeScale)*stretch;
+    }
   }
 };
 
@@ -1170,6 +1213,14 @@ std::string SwitchingFunction::description() const {
 
 double SwitchingFunction::calculateSqr(double distance2,double&dfunc)const {
   return function->calculateSqr( distance2, dfunc);
+}
+
+bool SwitchingFunction::hasSqrBatch() const {
+  return function->hasSqrBatch();
+}
+
+void SwitchingFunction::calculateSqrBatch(const double* distance2,double* values,double* factors,unsigned count) const {
+  function->calculateSqrBatch(distance2,values,factors,count);
 }
 
 double SwitchingFunction::calculate(double distance,double&dfunc)const {
