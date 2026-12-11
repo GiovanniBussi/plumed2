@@ -23,7 +23,6 @@ along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 #include "tools/Pbc.h"
 
 #include <pybind11/embed.h> // everything needed for embedding
-#include <pybind11/numpy.h>
 #include <pybind11/operators.h>
 
 #include <cmath>
@@ -419,9 +418,10 @@ PythonCVInterface::PythonCVInterface(const ActionOptions&ao) :
 }())  {
   // the try is inside the body: in the handler of a function-try-block the members and the bases
   // (and with them the Python interpreter) are already destroyed
-  ReleaseOnFailure release({&pyModule,&pyCalculate,&pyPrepare,&pyUpdate,&dataContainer});
+  ReleaseOnFailure release(*this, {&pyModule,&pyCalculate,&pyPrepare,&pyUpdate,&dataContainer});
   try {
     py::gil_scoped_acquire gil;
+    setPythonBinding(bindPythonAction(this));
     //Loading the python module
     std::string import;
     parse("IMPORT",import);
@@ -446,7 +446,7 @@ PythonCVInterface::PythonCVInterface(const ActionOptions&ao) :
       if (py::isinstance<py::dict>(initFcn)) {
         initDict = initFcn;
       } else {
-        initDict = initFcn(this);
+        initDict = initFcn(pythonBinding);
       }
     } else if(initFunName!=PYCV_DEFAULTINIT) {
       //If the default INIT is not preset, is not a problem
@@ -610,7 +610,7 @@ void PythonCVInterface::prepare() {
     }
     if (hasPrepare) {
       py::gil_scoped_acquire gil;
-      py::dict prepareDict = pyPrepare(this);
+      py::dict prepareDict = pyPrepare(pythonBinding);
       if (prepareDict.contains("setAtomRequest")) {
         //should I use "interpretAtomList"?
         std::vector<PLMD::AtomNumber> myatoms;
@@ -640,7 +640,7 @@ void PythonCVInterface::update() {
   try {
     if(hasUpdate) {
       py::gil_scoped_acquire gil;
-      py::dict updateDict=pyUpdate(this);
+      py::dict updateDict=pyUpdate(pythonBinding);
       //See what to do here
     }
   } catch (const py::error_already_set &e) {
@@ -658,7 +658,7 @@ void PythonCVInterface::calculate() {
     }
     py::gil_scoped_acquire gil;
     // Call the function
-    py::object r = pyCalculate(this);
+    py::object r = pyCalculate(pythonBinding);
     if(getNumberOfComponents()>1) {		// MULTIPLE NAMED COMPONENTS
       calculateMultiComponent(r);
     } else { // SINGLE COMPONENT
@@ -685,16 +685,14 @@ void PythonCVInterface::readReturn(const py::object &r, Value* valPtr) {
         error(valPtr->getName()+" was declared without derivatives, but python returned with derivatives");
       }
       // 2nd return value: gradient: numpy array of (natoms, 3)
-      py::array_t<pycvComm_t> grad(rl[1]);
+      PythonDoubleArray grad(rl[1]);
       // Assert correct gradient shape
       if (grad.ndim() != 2 || grad.shape(0) != natoms || grad.shape(1) != 3) {
         log.printf("Error: wrong shape for the gradient return argument: should be "
-                   "(natoms=%d,3), received %ld x %ld\n",
+                   "(natoms=%ld,3), received %ld x %ld\n",
                    natoms, grad.shape(0), grad.shape(1));
         error("Python CV returned wrong gradient shape error");
       }
-      // To optimize, see "direct access"
-      // https://pybind11.readthedocs.io/en/stable/advanced/pycpp/numpy.html
       for (unsigned i = 0; i < natoms; i++) {
         Vector3d gi(grad.at(i, 0), grad.at(i, 1), grad.at(i, 2));
         setAtomsDerivatives(valPtr, i, gi);
@@ -707,7 +705,7 @@ void PythonCVInterface::readReturn(const py::object &r, Value* valPtr) {
       if(!valPtr->hasDerivatives()) {
         plumed_merror(valPtr->getName()+" was declared without derivatives, but python returned with box derivatives");
       }
-      py::array_t<pycvComm_t> pyBoxDev(rl[2]);
+      PythonDoubleArray pyBoxDev(rl[2]);
       // expecting the box derivatives
       Tensor boxDev;
       if (pyBoxDev.ndim() == 2 &&
@@ -724,7 +722,7 @@ void PythonCVInterface::readReturn(const py::object &r, Value* valPtr) {
         log.printf(
           "Error: wrong shape for the box derivatives return argument: "
           "should be (size 3,3 or 9), received %ld x %ld\n",
-          natoms, pyBoxDev.shape(0), pyBoxDev.shape(1));
+          pyBoxDev.shape(0), pyBoxDev.shape(1));
         error("Python CV returned wrong box derivatives shape error");
       }
       setBoxDerivatives(valPtr, boxDev);

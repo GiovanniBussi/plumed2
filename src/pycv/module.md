@@ -444,9 +444,11 @@ For getting the atomic data you can call the following functions:
 - pycv is compiled for one Python version, and it stops with an error if the
   Python interpreter is another version (e.g. when PLUMED runs within Python).
 - In a host Python interpreter, `plumedCommunications` can outlive the Plumed
-  object, so pycv and the kernel stay mapped. When pycv owns the interpreter,
-  it retains libpython for thread-exit cleanup after finalization. On macOS,
-  dyld also retains pycv because pybind11 uses native thread-local storage.
+  object. The pycv extension retains a private bindings library for the Python
+  types, and revokes each Python action wrapper when its PLUMED action is
+  destroyed. A pycv build inside the kernel retains the kernel itself when it
+  borrows the interpreter. When pycv owns the interpreter, it keeps thread-exit
+  cleanup code resident after it finalizes Python.
 - `plumedCommunications` is provided by pycv, not installed as a Python package:
   when PLUMED runs within Python, the Python script can import it (or a module
   that imports it) only after PLUMED has created a pycv action.

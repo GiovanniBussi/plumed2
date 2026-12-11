@@ -16,12 +16,12 @@ along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 
 #include "ActionWithPython.h"
+#include "PythonBindings.h"
 
 #include "core/ActionWithValue.h"
 #include "tools/DLLoader.h"
 
 #include <pybind11/embed.h> // everything needed for embedding
-#include <pybind11/numpy.h>
 #include <Python.h>
 
 #include <condition_variable>
@@ -86,22 +86,6 @@ void keepLibraryLoaded(const void* symbol) {
   }
 }
 
-// The module plumedCommunications is part of this library, not a separate
-// Python extension: put it in sys.modules before any user module imports it,
-// both when the interpreter is started here and when PLUMED runs within Python
-// (again if the interpreter has been restarted)
-void registerPlumedCommunications() {
-  py::gil_scoped_acquire gil;
-  auto modules = py::module_::import("sys").attr("modules");
-  if(modules.contains("plumedCommunications")) {
-    return;
-  }
-  static PyModuleDef definition{};
-  auto m = py::module_::create_extension_module("plumedCommunications", nullptr, &definition);
-  PLMD::pycv::definePlumedCommunications(m);
-  modules["plumedCommunications"] = m;
-}
-
 // The Python interpreter of pycv, shared by all its actions in all the threads.
 // It is the interpreter of the Python program that runs PLUMED, which pycv
 // borrows and never finalizes, or one that pycv starts for the first lease and
@@ -132,8 +116,12 @@ public:
     checkSingleInterpreter();
     bool started=false;
     if(leases==0) {
+#if defined(__APPLE__) && defined(__PLUMED_PYCV_SEPARATE_BINDINGS)
+      // The bindings library also owns the emulated TLS thread-exit callback.
+      keepLibraryLoaded(reinterpret_cast<const void*>(&PLMD::pycv::registerPythonBindings));
+#endif
       if(Py_IsInitialized()) {
-        keepLibraryLoaded(reinterpret_cast<const void*>(&keepLibraryLoaded));
+        keepLibraryLoaded(reinterpret_cast<const void*>(&PLMD::pycv::registerPythonBindings));
       } else {
         keepLibraryLoaded(reinterpret_cast<const void*>(&Py_Initialize));
         startOwner();
@@ -187,7 +175,7 @@ private:
     try {
       // without the Python signal handlers: the owner never runs Python code,
       // and e.g. ctrl-c must stop the program that runs PLUMED, as without pycv
-      py::initialize_interpreter(false);
+      PLMD::pycv::initializePythonInterpreter();
     } catch(const std::exception& e) {
       ownerError=e.what();
       setState(State::failed);
@@ -200,7 +188,7 @@ private:
       ownerCondition.wait(lk,[this] {return state==State::stopping;});
     }
     PyEval_RestoreThread(threadState);
-    py::finalize_interpreter();
+    PLMD::pycv::finalizePythonInterpreter();
   }
   // protects leases and the transitions of the owner
   std::mutex mutex;
@@ -231,7 +219,7 @@ PlumedScopedPythonInterpreter::PlumedScopedPythonInterpreter(::PLMD::Log&outlog)
   bool failed=false;
   std::string failure;
   try {
-    registerPlumedCommunications();
+    registerPythonBindings();
   } catch(const std::exception& e) {
     // the exception (maybe with Python objects) is destroyed before finalization
     failed=true;
@@ -254,20 +242,28 @@ PlumedScopedPythonInterpreter::~PlumedScopedPythonInterpreter() {
   }
 }
 
+void ActionWithPython::setPythonBinding(PythonBindingHandle binding) {
+  pythonBinding=py::reinterpret_steal<py::object>(binding.object);
+  pythonDispatch=binding.dispatch;
+}
+
 void ActionWithPython::releasePythonObjects(const std::vector<py::object*>& objects) noexcept {
   py::gil_scoped_acquire gil;
+  revokePythonBinding(pythonDispatch);
+  pythonDispatch=nullptr;
+  pythonBinding=py::object();
   for(auto* object : objects) {
     *object=py::object();
   }
 }
 
-ActionWithPython::ReleaseOnFailure::ReleaseOnFailure(std::vector<py::object*> o)
-  : objects(std::move(o)),
+ActionWithPython::ReleaseOnFailure::ReleaseOnFailure(ActionWithPython& owner,std::vector<py::object*> o)
+  : action(owner), objects(std::move(o)),
     exceptions(std::uncaught_exceptions()) {}
 
 ActionWithPython::ReleaseOnFailure::~ReleaseOnFailure() {
   if(std::uncaught_exceptions()>exceptions) {
-    releasePythonObjects(objects);
+    action.releasePythonObjects(objects);
   }
 }
 

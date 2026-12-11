@@ -21,6 +21,7 @@ along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 #include <vector>
 
 #include "core/Action.h"
+#include "PythonBindings.h"
 
 #include <pybind11/embed.h> // everything needed for embedding
 
@@ -53,19 +54,23 @@ class ActionWithPython: public virtual ::PLMD::Action {
   //the guard MUST be set up before the python objects
   // (so that it can be destroyed after them)
   PlumedScopedPythonInterpreter guard;
+  PythonActionDispatch* pythonDispatch=nullptr;
 protected:
+  ::pybind11::object pythonBinding;
+  void setPythonBinding(PythonBindingHandle binding);
   /// Releases Python objects with the GIL, which the thread that destroys
   /// them may not hold: call it in the destructor of the derived class for
   /// all its Python objects
-  static void releasePythonObjects(const std::vector<::pybind11::object*>&) noexcept;
+  void releasePythonObjects(const std::vector<::pybind11::object*>&) noexcept;
   /// Releases the Python objects (as releasePythonObjects) if the constructor
   /// of the derived class fails, when its members are destroyed without the
   /// GIL: declare it at the beginning of the body of the constructor
   class ReleaseOnFailure {
+    ActionWithPython& action;
     std::vector<::pybind11::object*> objects;
     int exceptions;
   public:
-    explicit ReleaseOnFailure(std::vector<::pybind11::object*> objects);
+    ReleaseOnFailure(ActionWithPython&,std::vector<::pybind11::object*> objects);
     ~ReleaseOnFailure();
     ReleaseOnFailure(const ReleaseOnFailure&)=delete;
     ReleaseOnFailure& operator=(const ReleaseOnFailure&)=delete;
@@ -93,9 +98,30 @@ void ActionWithPython::pyParse(
   }
 }
 
-/// Defines the module plumedCommunications, imported by the user's Python code
-/// (in PlumedPythonEmbeddedModule.cpp)
-void definePlumedCommunications(::pybind11::module_ m);
+class PythonCVInterface;
+class PythonFunction;
+PythonBindingHandle bindPythonAction(PythonCVInterface*);
+PythonBindingHandle bindPythonAction(PythonFunction*);
+
+class PythonDoubleArray {
+  PythonArrayData data;
+  ::pybind11::object owner;
+public:
+  explicit PythonDoubleArray(::pybind11::object object)
+    : data(readPythonArray(object.ptr())), owner(::pybind11::reinterpret_steal<::pybind11::object>(data.object)) {}
+  Py_ssize_t ndim() const {
+    return data.dimensions;
+  }
+  Py_ssize_t shape(unsigned dimension) const {
+    return dimension==0 ? data.rows : data.columns;
+  }
+  double at(std::size_t row) const {
+    return static_cast<const double*>(data.values)[row];
+  }
+  double at(std::size_t row,std::size_t column) const {
+    return at(row*data.columns+column);
+  }
+};
 
 void initializeValue(::PLMD::ActionWithValue&, pybind11::dict &);
 void initializeComponent(::PLMD::ActionWithValue&,const std::string&,pybind11::dict &);

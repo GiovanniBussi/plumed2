@@ -6,6 +6,7 @@
 #include <fstream>
 #include <future>
 #include <stdexcept>
+#include <string>
 #include <thread>
 
 namespace {
@@ -28,6 +29,8 @@ bool mapped(const char* path) {
 int main() try {
   const char* kernel=std::getenv("PLUMED_KERNEL");
   require(kernel,"PLUMED_KERNEL is required");
+  const char* extension=std::getenv("PLUMED_PYCV_TEST_LIBRARY");
+  const bool separate=extension && *extension && std::string(extension)!=kernel;
   {
     auto p=PLMD::Plumed::dlopen(kernel);
     require(p.valid(),"Cannot load the baseline kernel");
@@ -60,6 +63,7 @@ int main() try {
     });
     finalizedFuture.wait();
     const bool retained=mapped(kernel);
+    const bool retainedExtension=separate && mapped(extension);
     checked.set_value();
     worker.join();
     if(error) {
@@ -68,10 +72,9 @@ int main() try {
 #if defined(__linux__)
     require(!baselineUnloads || !retained,"Embedded pycv retained an otherwise unloadable kernel");
 #else
-    // dyld retains libraries containing pybind11's native TLS.
-    (void) baselineUnloads;
-    (void) retained;
+    require(!separate || !baselineUnloads || !retained,"Embedded pycv retained an otherwise unloadable kernel");
 #endif
+    require(!retainedExtension,"Embedded pycv extension stayed loaded");
   }
   std::ofstream("output")<<"Embedded Python teardown passed\n";
 } catch(const std::exception& error) {

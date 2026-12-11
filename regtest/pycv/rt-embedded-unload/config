@@ -8,4 +8,6 @@ export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 
 plumed_regtest_before() {
   export PLUMED_AUTOLOAD=0
+  PLUMED_PYCV_TEST_LIBRARY=$("${PLUMED_PROGRAM_NAME:-plumed}" --no-mpi --load-module=pycv modules --library pycv) || PLUMED_PYCV_TEST_LIBRARY=
+  export PLUMED_PYCV_TEST_LIBRARY
 }

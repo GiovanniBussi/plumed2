@@ -417,13 +417,20 @@ def cuda_settings():
         variant = "cuda" + release[1]
         macro = "-D__PLUMED_HAS_CUDA=1"
     libraries = cuda_flags("runtime", cuda_backend, cudart)
-    # The GPU runtime belongs to this library: never unload it while an MD code
-    # may still hold GPU memory (PLUMED unloads libraries when it is destroyed).
-    nodelete = [] if soext == "dylib" else ["-Wl,-z,nodelete"]
+    link = ["-L" + libdir, *libraries]
+    preload = []
+    if sys.platform == "linux" and (cuda_backend == "hipcc" or cudart == "shared"):
+        # Keep the shared GPU runtime alive for the host's buffers and context.
+        # This helper has no PLUMED symbols or PLUMED dependencies.
+        preload = [*link, "-Wl,-z,nodelete"]
+    elif soext != "dylib":
+        # A statically embedded runtime still has the lifetime of the extension.
+        link.append("-Wl,-z,nodelete")
     cuda_toolchain.update(
         flags=flags_,
         extra=extra,
-        link=["-L" + libdir, *libraries, *nodelete],
+        link=link,
+        preload=preload,
         variant=os.environ.get("PLUMED_EXTENSION_VARIANT", variant),
         macro=macro,
     )
@@ -667,65 +674,27 @@ def python_settings():
     return python_toolchain
 
 
-def python_runtime(name, module_cppflags, module_cxxflags, search):
-    """macOS: the private library that links libpython for the module.
-
-    The module itself is linked with -undefined dynamic_lookup, so that when PLUMED
-    runs inside a Python process the Python symbols are those of that process. When
-    it is not, this library (a dependency of the module) loads libpython and makes
-    its symbols global (extensions/python_runtime.cpp)."""
-    settings = python_settings()
+def build_python_library(name, sources, cppflags, cxxflags, search, link_flags):
+    """Build a private Python library with no dependency on the PLUMED kernel."""
     directory = object_work / name
-    obj = directory / "python_runtime.o"
-    compile_source(
-        (
-            [
-                *compiler,
-                *module_cppflags,
-                *module_cxxflags,
-                *settings["flags"],
-                "-I" + str(base_headers),
-                "-I" + str(root / "src"),
-                "-c",
-                root / "extensions/python_runtime.cpp",
-                "-o",
+    directory.mkdir(exist_ok=True)
+    objects = []
+    for source in sources:
+        obj = directory / (source.stem + ".o")
+        compile_source(
+            (
+                [*compiler, *cppflags, *cxxflags, "-c", source, "-o", obj],
+                source,
                 obj,
-            ],
-            root / "extensions/python_runtime.cpp",
-            obj,
-            None,
+                None,
+            )
         )
-    )
-    library = work / extension_library(name + "-python")
-    run(
-        [
-            *linker,
-            *flags("LDFLAGS"),
-            "-Wl,-install_name,@rpath/" + library.name,
-            *search[1:],
-            "-L" + str(base_libdir),
-            "-o",
-            library,
-            obj,
-            base_kernel,
-            *settings["link"],
-        ]
-    )
-    kernel_id = (
-        subprocess.check_output(["otool", "-D", str(base_kernel)], text=True)
-        .splitlines()[1]
-        .strip()
-    )
-    run(
-        [
-            "install_name_tool",
-            "-change",
-            kernel_id,
-            ("@loader_path/" if native and args.action == "install" else "@rpath/")
-            + base_kernel.name,
-            library,
-        ]
-    )
+        objects.append(obj)
+    library = work / extension_library(name)
+    identity = (
+        "-Wl,-install_name,@rpath/" if soext == "dylib" else "-Wl,-soname="
+    ) + library.name
+    run([*linker, identity, *search[1:], "-o", library, *objects, *link_flags])
     return library
 
 
@@ -754,6 +723,13 @@ for name in order:
     if toolchain == "python":
         module_cppflags += [python_settings()["macro"], *python_settings()["flags"]]
         module_cxxflags += python_settings()["cxxflags"]
+        sources.remove(root / "src" / name / "PlumedPythonEmbeddedModule.cpp")
+        module_cppflags += [
+            "-D__PLUMED_PYCV_SEPARATE_BINDINGS",
+            "-DPYBIND11_SIMPLE_GIL_MANAGEMENT",
+        ]
+        if soext == "dylib":
+            module_cxxflags.append("-femulated-tls")
     module_ldflags = extension_ldflags + shlex.split(module_env.get("LDFLAGS", ""))
     module_probes = probes
     if any(policy.get(key) for key in ("cppflags", "cxxflags", "ldflags")):
@@ -870,23 +846,56 @@ for name in order:
             "-Wl,-rpath," + flag[2:] for flag in native_flags if flag.startswith("-L")
         )
     toolchain_link = []
-    runtime_library = None
+    preload_link = []
+    private_libraries = []
     preload_record = ""
     if toolchain == "cuda":
         toolchain_link = cuda_settings()["link"]
-    elif toolchain == "python" and soext == "dylib":
-        runtime_library = python_runtime(name, module_cppflags, module_cxxflags, search)
-        toolchain_link = [
-            "-Wl,-undefined,dynamic_lookup",
-            "-Wl,-needed_library," + str(runtime_library),
-        ]
+        preload_link = cuda_settings()["preload"]
     elif toolchain == "python":
-        toolchain_link = python_settings()["link"]
+        binding_sources = [root / "src" / name / "PlumedPythonEmbeddedModule.cpp"]
+        python_link = python_settings()["link"]
+        binding_cxxflags = [
+            flag for flag in module_cxxflags if flag != "-femulated-tls"
+        ]
+        if soext == "dylib":
+            runtime = build_python_library(
+                name + ".python",
+                [root / "extensions/python_runtime.cpp"],
+                module_cppflags,
+                binding_cxxflags,
+                search,
+                python_link,
+            )
+            private_libraries.append(runtime)
+            python_link = [
+                "-Wl,-undefined,dynamic_lookup",
+                "-Wl,-needed_library," + str(runtime),
+            ]
+            binding_sources.append(root / "extensions/python_tls.cpp")
+        bindings = build_python_library(
+            name + ".bindings",
+            binding_sources,
+            module_cppflags,
+            binding_cxxflags,
+            search,
+            [*python_link, "-Wl,-Bsymbolic"]
+            if sys.platform == "linux"
+            else python_link,
+        )
+        private_libraries.append(bindings)
+        if sys.platform == "linux":
+            # Give the resident bindings their own lookup scope. Bind the C++
+            # definitions above locally even when the kernel is RTLD_GLOBAL.
+            preload_record = f"preload ../../{bindings.name}\n"
+        toolchain_link = [str(bindings), *python_link]
     elif toolchain == "openacc":
         toolchain_link = openacc_settings()["link"]
     if sys.platform == "linux" and enabled_features.get("LIBTORCH"):
         # A cold libtorch load can bind to weak C++ symbols in an extension or
         # its kernel. Give the native runtime a separate ELF lookup scope.
+        preload_link = native_flags
+    if preload_link:
         runtime_library = work / (library.stem + ".runtime." + soext)
         run(
             [
@@ -895,12 +904,13 @@ for name in order:
                 *module_ldflags,
                 "-L" + str(base_libdir),
                 "-Wl,--no-as-needed",
-                *native_flags,
+                *preload_link,
                 "-Wl,--as-needed",
                 "-o",
                 runtime_library,
             ]
         )
+        private_libraries.append(runtime_library)
         preload_record = f"preload ../../{runtime_library.name}\n"
     numeric_flags, imported_numeric = numeric_link_flags(objects)
     native_report[name] = {
@@ -1059,10 +1069,10 @@ for name in order:
         if args.action == "install":
             shutil.copy2(library, install_libdir / library.name)
             installed_files.append(("lib", library.name, install_libdir / library.name))
-            if runtime_library:
-                destination = install_libdir / runtime_library.name
-                shutil.copy2(runtime_library, destination)
-                installed_files.append(("lib", runtime_library.name, destination))
+            for private_library in private_libraries:
+                destination = install_libdir / private_library.name
+                shutil.copy2(private_library, destination)
+                installed_files.append(("lib", private_library.name, destination))
         shutil.copy2(registration, records / registration.name)
         if args.action == "install":
             for artifact in (metadata, registration):

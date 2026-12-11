@@ -19,12 +19,6 @@ def check_installed(program, kernel, environment):
         for entry in environment.get("PLUMED_MODULE_PATH", "").split(os.pathsep)
         if entry
     )
-    exceptions = {
-        # The GPU runtimes outlive PLUMED objects with these link configurations.
-        "linux": {"gpu_cuda_hip", "gpu_voronoi", "gpu_openacc"},
-        # dyld retains libraries that contain native TLS from pybind11.
-        "darwin": {"pycv"},
-    }
     tested = set()
     for manifest in sorted(
         {p for catalog in catalogs for p in catalog.glob("*.plumed")}
@@ -35,7 +29,11 @@ def check_installed(program, kernel, environment):
             if line and not line.startswith("#")
         )
         name = fields["module"]
-        if name in exceptions.get(sys.platform, set()):
+        # OpenACC and static CUDA still retain their containing libraries.
+        if sys.platform == "linux" and (
+            name == "gpu_openacc"
+            or (name in {"gpu_cuda_hip", "gpu_voronoi"} and "preload" not in fields)
+        ):
             print(f"Skipping documented lifetime exception {name}")
             continue
         image = (manifest.parent / fields["library"]).resolve()

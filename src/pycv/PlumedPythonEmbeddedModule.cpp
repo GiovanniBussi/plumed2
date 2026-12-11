@@ -16,281 +16,244 @@ along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 // PLUMED_FILE_COPYRIGHT
 
-#include <pybind11/embed.h> // everything needed for embedding
-#include <pybind11/pybind11.h>
+#include "PythonBindings.h"
+
+#include <pybind11/embed.h>
 #include <pybind11/numpy.h>
-#include <pybind11/operators.h>
-#include <pybind11/stl_bind.h>
-
-#include "tools/Vector.h"
-#include "tools/NeighborList.h"
-
-#include "PythonCVInterface.h"
-#include "PythonFunction.h"
-
-namespace py=pybind11;
-//a small trick to make this pass plumedcheck
-namespace PLMD {}
-#define defGetter(pyfun,classname, cppfun, type, description) \
-  def(pyfun, [](classname* self) -> type{ \
-    return self->cppfun(); }, description)
-
-//NB: the action methods are written two times due to the diamond inheritance
+#include <memory>
+#include <stdexcept>
 
 namespace PLMD {
 namespace pycv {
 
-// The module plumedCommunications is defined in the library of pycv, and it is
-// registered by PlumedScopedPythonInterpreter (see ActionWithPython.cpp)
-void definePlumedCommunications(py::module_ m) {
-  /*******************************default submodule****************************/
-  py::module_ defaults = m.def_submodule("defaults", "Submodule with the default definitions");
-  defaults.attr("COMPONENT") = py::dict(py::arg("period")=py::none(),py::arg("derivative")=true);
-  defaults.attr("COMPONENT_NODEV") = py::dict(py::arg("period")=py::none(),py::arg("derivative")=false);
+struct PythonActionDispatch {
+  void* action;
+  PythonDispatch invoke;
+};
 
-  /*************************PLMD::pycv::PythonCVInterface**********************/
-  py::class_<PLMD::pycv::PythonCVInterface>(m, "PythonCVInterface")
-  .def_readwrite("data",&PLMD::pycv::PythonCVInterface::dataContainer,"Return an accessible dictionary that persist along all the simulation")
-  /***************************Start of Action methods***************************/
-  //using "PLMD::pycv::PythonCVInterface::getStep" instead of the lambda gives compilation errors
-  .defGetter("getStep",PLMD::pycv::PythonCVInterface,getStep, long int,"Returns the current step")
-  .defGetter("getTime",PLMD::pycv::PythonCVInterface,getTime,double,"Return the present time")
-  .defGetter("getTimeStep",PLMD::pycv::PythonCVInterface,getTimeStep,double,"Return the timestep")
-  .defGetter("isRestart",PLMD::pycv::PythonCVInterface,getRestart,bool,"Return true if we are doing a restart")
-  .defGetter("isExchangeStep",PLMD::pycv::PythonCVInterface,getExchangeStep,bool,"Check if we are on an exchange step")
-  .defGetter("isCalculationOnly",PLMD::pycv::PythonCVInterface,isCalculationOnly,bool,"Check if calculate is evaluating an auxiliary configuration without updating persistent state")
-  .def_property_readonly("label",
-  [](PLMD::pycv::PythonCVInterface* self) -> std::string {
-    return self->getLabel();
-  },
-  "returns the label")
-  .def("log",[](PLMD::pycv::PythonCVInterface* self, py::object data) {
-    self->log << py::str(data).cast<std::string>();
-  },
-  "puts a string in the PLUMED output",py::arg("s"))
-  .def("lognl",[](PLMD::pycv::PythonCVInterface* self, py::object data) {
-    self->log << py::str(data).cast<std::string>()<< "\n";
-  },
-  "puts a string in the PLUMED output (and appends a newline)",py::arg("s"))
-  /****************************End of Action methods***************************/
-  .def("getPosition",
-  [](PLMD::pycv::PythonCVInterface* self, int i) -> py::array_t<double> {
-    if(i<0 || i>=static_cast<int>(self->getPositions().size())) {
-      throw py::index_error("atom index out of range");
+namespace py=pybind11;
+namespace {
+struct CV {};
+struct Function {};
+struct Pbc {};
+struct Neighbors {};
+
+template<class Tag>
+struct Binding {
+  std::shared_ptr<PythonActionDispatch> dispatch;
+
+  template<class... Args>
+  py::object call(PythonOperation operation, Args&&... args) const {
+    if(!dispatch->action) {
+      throw std::runtime_error("This PLUMED action has been destroyed");
     }
-    py::array_t<double>::ShapeContainer shape({3});
-    py::array_t<double> atom(shape,&self->getPosition(i)[0]);
-    return atom;
-  },
-  "Returns an ndarray with the position of the \"i\"th"
-  " atom requested by the action",py::arg("i"))
-  .def_property_readonly("nat",
-  [](PLMD::pycv::PythonCVInterface* self) -> size_t {
-    return self->getPositions().size();
-  },
-  "return the number of atoms"
-                        )
-
-  //here I can use &PLMD::pycv::PythonCVInterface::makeWhole because is not in Action
-  // that is inherithed both by withValue and Atomistic
-  .def("makeWhole",&PLMD::pycv::PythonCVInterface::makeWhole,"Make atoms whole, assuming they are in the proper order")
-  .def("getPositions",[](PLMD::pycv::PythonCVInterface* self) -> py::array_t<double> {
-    auto nat=self->getPositions().size();
-    ///nat and 3 must be the same type: no warning
-    py::array_t<double>::ShapeContainer shape({nat,static_cast<decltype(nat)>(3)});
-    py::array_t<double> atomList(shape,
-                                 &self->getPositions()[0][0]
-                                );
-    return atomList;
-  },
-  "Returns a numpy.array that contains the atomic positions of the atoms requested by the action")
-  .def("getPbc",&PLMD::pycv::PythonCVInterface::getPbc,
-       "returns an interface to the current pbcs")
-  .def("getNeighbourList",&PLMD::pycv::PythonCVInterface::getNL,
-       "returns an interface to the current Neighborlist")
-
-//https://pybind11.readthedocs.io/en/stable/advanced/functions.html#return-value-policies
-  /*.def("getAbsoluteIndexes", &PLMD::pycv::PythonCVInterface::getAbsoluteIndexes ,
-  "Get the vector of absolute indexes.",
-  py::return_value_policy::reference)*/
-  //using unsigned: if AtomNumber changes, also this must change
-  .def("absoluteIndexes",[](PLMD::pycv::PythonCVInterface* self) -> py::array_t<unsigned> {
-    auto nat=self->getPositions().size();
-    py::array_t<unsigned>::ShapeContainer shape({nat});
-    py::array_t<unsigned> atomIndexes(shape);
-    auto retAccessor = atomIndexes.mutable_unchecked<1>();
-    for (decltype(nat) i=0; i < nat; ++i) {
-      //at time of writing getAbsoluteIndexes returns const std::vector<AtomNumber> &
-      retAccessor(i)
-      =self->getAbsoluteIndexes()[i].index();
+    auto arguments=py::make_tuple(std::forward<Args>(args)...);
+    PyObject* result=dispatch->invoke(dispatch->action,operation,arguments.ptr());
+    if(!result) {
+      throw py::error_already_set();
     }
-    return atomIndexes;
-  },
-  "Get the vector of absolute indexes.")
+    return py::reinterpret_steal<py::object>(result);
+  }
+};
 
-  .def("charge", [](PLMD::pycv::PythonCVInterface* self, int i) -> double {
-    if(i<0 || i>=static_cast<int>(self->getPositions().size())) {
-      throw py::index_error("atom index out of range");
-    }
-    return self->getCharge(i);
-  },
-  "Get charge of i-th atom", py::arg("i"))
+using Op=PythonOperation;
 
-  .def("mass", [](PLMD::pycv::PythonCVInterface* self, int i) -> double {
-    if(i<0 || i>=static_cast<int>(self->getPositions().size())) {
-      throw py::index_error("atom index out of range");
-    }
-    return self->getMass(i);
+template<class Tag>
+auto bindAction(py::module_& module,const char* name) {
+  using Action=Binding<Tag>;
+  py::class_<Action> result(module,name);
+  result
+  .def("getStep",[](const Action& action) {
+    return action.call(Op::step);
+  },"Returns the current step")
+  .def("getTime",[](const Action& action) {
+    return action.call(Op::time);
+  },"Return the present time")
+  .def("getTimeStep",[](const Action& action) {
+    return action.call(Op::timestep);
+  },"Return the timestep")
+  .def("isRestart",[](const Action& action) {
+    return action.call(Op::restart);
+  },"Return true if we are doing a restart")
+  .def("isExchangeStep",[](const Action& action) {
+    return action.call(Op::exchange);
+  },"Check if we are on an exchange step")
+  .def("isCalculationOnly",[](const Action& action) {
+    return action.call(Op::calculationOnly);
   },
-  "Get mass of i-th atom", py::arg("i"))
-
-  .def("masses",
-  [](PLMD::pycv::PythonCVInterface* self) -> py::array_t<double> {
-    auto nat=self->getPositions().size();
-    py::array_t<double>::ShapeContainer shape({nat});
-    py::array_t<double> masses(shape);
-    auto retAccessor = masses.mutable_unchecked<1>();
-    for (decltype(nat) i=0; i < nat; ++i) {
-      retAccessor(i)
-      =self->getMass(i);
-    }
-    return masses;
+  "Check if calculate is evaluating an auxiliary configuration without updating persistent state")
+  .def_property_readonly("label",[](const Action& action) {
+    return action.call(Op::label);
+  },"Returns the label")
+  .def("log",[](const Action& action,py::object s) {
+    action.call(Op::log,py::str(s));
   },
-  "Returns and ndarray with the masses of the atoms requested by the action")
-
-  .def("charges",
-  [](PLMD::pycv::PythonCVInterface* self) -> py::array_t<double> {
-    auto nat=self->getPositions().size();
-    py::array_t<double>::ShapeContainer shape({nat});
-    py::array_t<double> charges(shape);
-    auto retAccessor = charges.mutable_unchecked<1>();
-    for (decltype(nat) i=0; i < nat; ++i) {
-      retAccessor(i)
-      =self->getCharge(i);
-    }
-    return charges;
+  "Writes a string to the PLUMED output",py::arg("s"))
+  .def("lognl",[](const Action& action,py::object s) {
+    action.call(Op::lognl,py::str(s));
   },
-  "Returns and ndarray with the charges of the atoms requested by the action");
+  "Writes a string and a newline to the PLUMED output",py::arg("s"));
+  return result;
+}
+}
 
-  /***********************************PLMD::Pbc********************************/
-  py::class_<PLMD::Pbc>(m, "Pbc")
-  //.def(py::init<>())
-  .def("apply",[](const PLMD::Pbc* self, py::array_t<double, py::array::c_style | py::array::forcecast>& deltas) -> py::array_t<double> {
+void registerPythonBindings() {
+  py::gil_scoped_acquire gil;
+  auto modules=py::module_::import("sys").attr("modules");
+  if(modules.contains("plumedCommunications")) {
+    return;
+  }
+  static PyModuleDef definition{};
+  auto m=py::module_::create_extension_module("plumedCommunications",nullptr,&definition);
+  auto defaults=m.def_submodule("defaults","Submodule with the default definitions");
+  defaults.attr("COMPONENT")=py::dict(py::arg("period")=py::none(),py::arg("derivative")=true);
+  defaults.attr("COMPONENT_NODEV")=py::dict(py::arg("period")=py::none(),py::arg("derivative")=false);
+
+  using CVAction=Binding<CV>;
+  bindAction<CV>(m,"PythonCVInterface")
+  .def_property("data",[](const CVAction& action) {
+    return action.call(Op::getData);
+  },
+  [](const CVAction& action,py::dict data) {
+    action.call(Op::setData,data);
+  },
+  "Dictionary that persists for the lifetime of the action")
+  .def("getPosition",[](const CVAction& action,int i) {
+    return action.call(Op::position,i);
+  },py::arg("i"))
+  .def_property_readonly("nat",[](const CVAction& action) {
+    return action.call(Op::natoms);
+  })
+  .def("makeWhole",[](const CVAction& action) {
+    action.call(Op::makeWhole);
+  },
+  "Make atoms whole, assuming they are in the proper order")
+  .def("getPositions",[](const CVAction& action) {
+    return action.call(Op::positions);
+  })
+  .def("getPbc",[](const CVAction& action) {
+    // Check the action before returning another view of it.
+    action.call(Op::natoms);
+    return Binding<Pbc> {action.dispatch};
+  })
+  .def("getNeighbourList",[](const CVAction& action) {
+    action.call(Op::checkNeighbors);
+    return Binding<Neighbors> {action.dispatch};
+  })
+  .def("absoluteIndexes",[](const CVAction& action) {
+    return action.call(Op::indexes);
+  })
+  .def("charge",[](const CVAction& action,int i) {
+    return action.call(Op::charge,i);
+  },py::arg("i"))
+  .def("mass",[](const CVAction& action,int i) {
+    return action.call(Op::mass,i);
+  },py::arg("i"))
+  .def("masses",[](const CVAction& action) {
+    return action.call(Op::masses);
+  })
+  .def("charges",[](const CVAction& action) {
+    return action.call(Op::charges);
+  });
+
+  using PbcView=Binding<Pbc>;
+  py::class_<PbcView>(m,"Pbc")
+  .def("apply",[](const PbcView& view,py::array_t<double,py::array::c_style|py::array::forcecast> deltas) {
     if(deltas.ndim()!=2 || deltas.shape(1)!=3) {
       throw py::value_error("apply needs an array of shape (n,3)");
     }
-    //TODO: this modifies the passed deltas, so no new intialization
-    //      ^this needs to be VERY clear to te user
-    self->apply(PLMD::VectorView(deltas.mutable_unchecked<2>().mutable_data(0,0),deltas.shape(0)));
-    return deltas;
-  },
-  "Apply PBC to a set of positions or distance vectors")
+    return view.call(Op::applyPbc,deltas,deltas.shape(0));
+  },"Apply PBC to a set of positions or distance vectors")
+  .def("getBox",[](const PbcView& view) {
+    return view.call(Op::box);
+  })
+  .def("getInvBox",[](const PbcView& view) {
+    return view.call(Op::inverseBox);
+  });
 
-  //this should be optimized for speed
-#define T3x3toArray( boxGetter ) \
-py::array_t<double> toRet({3,3}); \
-auto retAccessor = toRet.mutable_unchecked<2>(); \
-PLMD::Tensor box=boxGetter; \
-for(unsigned i=0;i<3;++i){ \
-  for(unsigned j=0;j<3;++j) \
-    retAccessor(i,j) = box(i, j); \
-} \
-return toRet;
-  .def("getBox",[](const PLMD::Pbc* self) -> py::array_t<double> {
-    T3x3toArray( self->getBox() )
-  },
-  "Get a numpy array of shape (3,3) with the box vectors")
+  using NeighborView=Binding<Neighbors>;
+  const auto neighborCount=[](const NeighborView& view) {
+    return view.call(Op::neighborCount);
+  };
+  py::class_<NeighborView>(m,"NeighborList")
+  .def_property_readonly("size",neighborCount)
+  .def("__len__",neighborCount)
+  .def("getClosePairs",[](const NeighborView& view) {
+    return view.call(Op::pairs);
+  });
 
-  .def("getInvBox",[](const PLMD::Pbc* self) -> py::array_t<double> {
-    T3x3toArray( self->getInvBox() )
-  },
-  "Get a numpy array of shape (3,3) with the inverted box vectors");
-#undef T3x3toArray
-
-  /******************************PLMD::NeighborList****************************/
-  py::class_<PLMD::NeighborList>(m, "NeighborList")
-  //.def(py::init<>())
-  //https://numpy.org/doc/stable/user/basics.types.html
-  //numpy.uint=unsigned long
-  .def_property_readonly("size",&PLMD::NeighborList::size,"the number of pairs")
-
-  .def("__len__", &PLMD::NeighborList::size)
-
-  .def("getClosePairs",[](const PLMD::NeighborList* self)->py::array_t<unsigned long> {
-    auto ncouples = self->size();
-    py::array_t<unsigned long>::ShapeContainer shape({ncouples,2});
-    py::array_t<unsigned long> couples(shape);
-    auto retAccessor = couples.mutable_unchecked<2>();
-    for(size_t c=0; c< ncouples; ++c) {
-      retAccessor(c,0)
-      = self->getClosePair(c).first;
-      retAccessor(c,1) = self->getClosePair(c).second;
-    }
-    return couples;
-  },
-  "get a (NC,2) nd array with the list of couple indexes");
-
-  /**************************PLMD::pycv::PythonFunction************************/
-  py::class_<PLMD::pycv::PythonFunction>(m, "PythonFunction")
-  /***************************Start of Action methods***************************/
-  //usin "PLMD::pycv::PythonCVInterface::getStep" instead of the lambda gives compilation errors
-  .defGetter("getStep",PLMD::pycv::PythonFunction,getStep, long int,"Returns the current step")
-  .defGetter("getTime",PLMD::pycv::PythonFunction,getTime,double,"Return the present time")
-  .defGetter("getTimeStep",PLMD::pycv::PythonFunction,getTimeStep,double,"Return the timestep")
-  .defGetter("isRestart",PLMD::pycv::PythonFunction,getRestart,bool,"Return true if we are doing a restart")
-  .defGetter("isExchangeStep",PLMD::pycv::PythonFunction,getExchangeStep,bool,"Check if we are on an exchange step")
-  .defGetter("isCalculationOnly",PLMD::pycv::PythonFunction,isCalculationOnly,bool,"Check if calculate is evaluating an auxiliary configuration without updating persistent state")
-  .def_property_readonly("label",
-  [](PLMD::pycv::PythonFunction* self) -> std::string {
-    return self->getLabel();
-  },
-  "returns the label")
-
-  .def("log",[](PLMD::pycv::PythonFunction* self, py::object data) {
-    self->log << py::str(data).cast<std::string>();
-  },
-  "puts a string in the PLUMED output",py::arg("s"))
-  .def("lognl",[](PLMD::pycv::PythonFunction* self, py::object data) {
-    self->log << py::str(data).cast<std::string>()<< "\n";
-  },
-  "puts a string in the PLUMED output (and appends a newline)",py::arg("s"))
-
-  /****************************End of Action methods***************************/
-  .def("argument", [](PLMD::pycv::PythonFunction* self, int i) -> double {
-    if(i<0 || i>=static_cast<int>(self->getNumberOfArguments())) {
-      throw py::index_error("argument index out of range");
-    }
-    return self->getArgument(i);
-  },
-  "Get value of the of i-th argument", py::arg("i"))
-
-  .def("arguments", [](PLMD::pycv::PythonFunction* self) -> py::array_t<double> {
-    auto nargs=self->getNumberOfArguments();
-    py::array_t<double>::ShapeContainer shape({nargs});
-    py::array_t<double> arguments(shape);
-    for(auto i=0u; i < nargs; ++i)
-      arguments.mutable_at(i) = self->getArgument(i);
-    return arguments;
-  }
-  ,"Retuns a ndarray with the values of the arguments")
-
-  .def_property_readonly("nargs", &PLMD::pycv::PythonFunction::
-                         getNumberOfArguments,"Get the number of arguments")
-
-  .def("difference", &PLMD::pycv::PythonFunction::
-       difference,"Takes the difference taking into account pbc for argument i",
-       py::arg("i"),py::arg("x"),py::arg("y"))
-
-  .def("bringBackInPbc", &PLMD::pycv::PythonFunction::
-       bringBackInPbc,"Takes one value and brings it back into the pbc of argument i",
-       py::arg("i"),py::arg("x"))
-
-  //I cannot find a way of testing properly this:
-  // .def("getProjection", &PLMD::pycv::PythonFunction::
-  //      getProjection,"Get the scalar product between the gradients of two variables",
-  //      py::arg("i"),py::arg("j"))
-  ;
+  using FunctionAction=Binding<Function>;
+  bindAction<Function>(m,"PythonFunction")
+  .def("argument",[](const FunctionAction& action,int i) {
+    return action.call(Op::argument,i);
+  },py::arg("i"))
+  .def("arguments",[](const FunctionAction& action) {
+    return action.call(Op::arguments);
+  })
+  .def_property_readonly("nargs",[](const FunctionAction& action) {
+    return action.call(Op::argumentCount);
+  })
+  .def("difference",[](const FunctionAction& action,int i,double x,double y) {
+    return action.call(Op::difference,i,x,y);
+  },py::arg("i"),py::arg("x"),py::arg("y"))
+  .def("bringBackInPbc",[](const FunctionAction& action,int i,double x) {
+    return action.call(Op::bringBack,i,x);
+  },py::arg("i"),py::arg("x"));
+  modules["plumedCommunications"]=m;
 }
 
-} // namespace pycv
-} // namespace PLMD
+void initializePythonInterpreter() {
+  py::initialize_interpreter(false);
+}
+
+void finalizePythonInterpreter() {
+  py::finalize_interpreter();
+}
+
+PythonArrayData readPythonArray(PyObject* object) {
+  py::array_t<double,py::array::c_style|py::array::forcecast> array(py::reinterpret_borrow<py::object>(object));
+  const auto dimensions=array.ndim();
+  const auto rows=dimensions>0 ? array.shape(0) : 0;
+  const auto columns=dimensions>1 ? array.shape(1) : 0;
+  const auto* values=array.data();
+  return {array.release().ptr(),values,dimensions,rows,columns};
+}
+
+template<typename T>
+static PythonArrayStorage allocateArray(Py_ssize_t rows,Py_ssize_t columns) {
+  auto array=columns<0 ? py::array_t<T>(rows) : py::array_t<T>({rows,columns});
+  auto* values=array.mutable_data();
+  return {array.release().ptr(),values};
+}
+
+PythonArrayStorage allocatePythonArray(PythonArrayType type,Py_ssize_t rows,Py_ssize_t columns) {
+  switch(type) {
+  case PythonArrayType::real:
+    return allocateArray<double>(rows,columns);
+  case PythonArrayType::index:
+    return allocateArray<unsigned>(rows,columns);
+  case PythonArrayType::pairIndex:
+    return allocateArray<unsigned long>(rows,columns);
+  }
+  throw std::logic_error("Invalid Python array type");
+}
+
+double* mutablePythonArrayData(PyObject* object) {
+  return py::reinterpret_borrow<py::array_t<double>>(object).mutable_data();
+}
+
+PythonBindingHandle makePythonBinding(void* action,PythonDispatch invoke,bool isCV) {
+  auto dispatch=std::make_shared<PythonActionDispatch>(PythonActionDispatch {action,invoke});
+  auto object=isCV ? py::cast(Binding<CV> {dispatch}) : py::cast(Binding<Function> {dispatch});
+  return {object.release().ptr(),dispatch.get()};
+}
+
+void revokePythonBinding(PythonActionDispatch* dispatch) noexcept {
+  if(dispatch) {
+    dispatch->action=nullptr;
+    dispatch->invoke=nullptr;
+  }
+}
+
+}
+}

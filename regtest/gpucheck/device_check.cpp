@@ -42,6 +42,8 @@ must still be the current one and its buffer must still be usable.
 
 The GPU of each action is read from the PLUMED log ("<label> runs on GPU <n>").
 Exit code 0 only if every check passes.
+Set PLUMED_GPU_CHECK_UNLOAD to the absolute path of a separately installed
+GPU module to check that it and PLUMED_KERNEL unload in two successive runs.
 */
 #include "plumed/wrapper/Plumed.h"
 
@@ -51,7 +53,10 @@ Exit code 0 only if every check passes.
 #include <cuda_runtime.h>
 #endif
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <dlfcn.h>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -60,6 +65,15 @@ Exit code 0 only if every check passes.
 namespace {
 
 int failures=0;
+
+bool mapped(const char* path) {
+  void* handle=dlopen(path,RTLD_NOW|RTLD_LOCAL|RTLD_NOLOAD);
+  if(!handle) {
+    return false;
+  }
+  dlclose(handle);
+  return true;
+}
 
 void check(const bool ok, const std::string& what) {
   std::printf("%s %s\n", ok ? "OK  " : "FAIL", what.c_str());
@@ -82,7 +96,7 @@ void checkCaller(const int device, void* buffer, const std::size_t bytes, const 
 
 }
 
-int main(int argc, char** argv) {
+int run(int argc, char** argv, const char* kernel, const char* extension) {
   const std::string mode = argc>1 ? argv[1] : "";
   if(argc<3 || (mode!="follow" && mode!="md")) {
     std::fprintf(stderr, "usage: %s follow|md module [module...]\n", argv[0]);
@@ -101,7 +115,10 @@ int main(int argc, char** argv) {
   // the MD code: its GPU (the last one, so that it is not the default OpenACC device) and a buffer on it
   const int callerGpu=ngpus-1;
   const int expectedGpu = mode=="md" ? 0 : callerGpu;
-  cudaSetDevice(callerGpu);
+  if(cudaSetDevice(callerGpu)!=cudaSuccess) {
+    std::fprintf(stderr, "Cannot select the caller's GPU\n");
+    return 2;
+  }
   const std::size_t bytes=1<<20;
   void* buffer=nullptr;
   check(cudaMalloc(&buffer, bytes)==cudaSuccess, "caller allocates on GPU " + std::to_string(callerGpu));
@@ -145,6 +162,10 @@ int main(int argc, char** argv) {
         check(false, "known module " + module);
       }
     }
+    if(extension) {
+      check(mapped(kernel), "kernel is mapped during the calculation");
+      check(mapped(extension), "extension is mapped during the calculation");
+    }
     checkCaller(callerGpu, buffer, bytes, "after the input");
 
     std::vector<double> pos= {0,0,0, 0.3,0,0, 0,0.4,0, 0.2,0.2,0.3};
@@ -171,6 +192,10 @@ int main(int argc, char** argv) {
       check(finite && nonzero, "forces finite and non zero at step " + std::to_string(step));
     }
   }
+  if(extension) {
+    check(!mapped(kernel), "kernel unloaded after PLUMED teardown");
+    check(!mapped(extension), "extension unloaded after PLUMED teardown");
+  }
   checkCaller(callerGpu, buffer, bytes, "after PLUMED is destroyed");
 
   std::ifstream log(logfile);
@@ -181,7 +206,24 @@ int main(int argc, char** argv) {
     check(text.str().find(expected)!=std::string::npos, "log says \"" + expected + "\"");
   }
 
-  cudaFree(buffer);
+  check(cudaFree(buffer)==cudaSuccess, "caller frees its buffer after PLUMED teardown");
   std::printf("%s: %d failure(s)\n", mode.c_str(), failures);
   return failures==0 ? 0 : 1;
+}
+
+int main(int argc, char** argv) {
+  const char* extension=std::getenv("PLUMED_GPU_CHECK_UNLOAD");
+  const char* kernel=std::getenv("PLUMED_KERNEL");
+  if(extension && !kernel) {
+    std::fprintf(stderr, "PLUMED_KERNEL is required for the unload check\n");
+    return 2;
+  }
+  const int cycles=extension ? 2 : 1;
+  for(int cycle=1; cycle<=cycles; ++cycle) {
+    std::printf("PLUMED lifetime %d\n", cycle);
+    if(const int status=run(argc,argv,kernel,extension)) {
+      return status;
+    }
+  }
+  return 0;
 }

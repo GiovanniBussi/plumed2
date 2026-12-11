@@ -123,8 +123,8 @@ Each package owns its library in the selected library directory and a small
 `.plumed` registration under `PROGRAM/plugins` in that directory. The file
 declares `module`, exact `build`,
 `library` (relative to the registration directory), optional `variant`, and
-`requires` (direct hard module dependencies). Linux LibTorch registrations
-also include `preload`, a private shared library in the module's library
+`requires` (direct hard module dependencies). Linux LibTorch, pycv, and shared
+CUDA or HIP registrations also include `preload`, a private shared library in the module's library
 directory. It loads the external runtimes before opening the extension,
 avoiding relocations back into the extension. Compatibility of the complete
 selected dependency closure is checked before loading it. Each generated
@@ -141,8 +141,9 @@ Use the package manager to remove packaged extensions. For an extension
 installed from source, remove its `libPROGRAM-ext-NAME.so` (or `.dylib` on
 macOS), its `NAME.plumed` and `NAME.json` files in `PROGRAM/plugins` under the
 library directory, and its `PROGRAM/NAME` header directory under the include
-directory, if present. For `pycv`, also remove `libPROGRAM-ext-pycv-python.dylib`
-if present. For Linux LibTorch modules, also remove `libPROGRAM-ext-NAME.runtime.so`.
+directory, if present. For `pycv`, also remove `libPROGRAM-ext-pycv.bindings.so`
+(or `.dylib`) and `libPROGRAM-ext-pycv.python.dylib` if present. Remove
+`libPROGRAM-ext-NAME.runtime.so` for extensions that install it as their `preload` library.
 Keep any hard dependencies still used by other extensions. The base
 `make uninstall` preserves separately installed extensions.
 
@@ -334,15 +335,16 @@ extension route (`PYTHON_BIN=$PYTHON`, registration variant `python<version>`).
 Every variant links to and pins the same main `plumed` package, without bundling
 another kernel. Python and NumPy are runtime requirements; pybind11 is needed only
 to build. The module `plumedCommunications`, imported by the user's Python code,
-is part of the library and is registered in `sys.modules` when pycv starts the
-interpreter or runs inside a Python process.
+is registered in `sys.modules` when pycv starts the interpreter or runs inside
+a Python process. Its Python types live in the private pycv bindings library
+so an existing interpreter can retain them after the extension and kernel unload.
 
 Requesting a pycv action loads the installed extension in `AUTO` mode.
 `LOAD MODULE=pycv` and `plumed --load-module=pycv ...` also work.
 `plumed --load-module=pycv modules --has pycv` checks runtime availability.
 
 On macOS the module is linked with `-undefined dynamic_lookup`, and the build
-installs a private `libplumed-ext-pycv-python.dylib` dependency that links
+installs a private `libplumed-ext-pycv.python.dylib` dependency that links
 libpython (`extensions/python_runtime.cpp`), so Python-hosted and standalone runs
 share the right interpreter symbols. It is not registered as a module:
 `plumed modules --list` shows only `pycv`. No extra kernel or compiler is
@@ -358,7 +360,10 @@ by nvcc (`NVCC`, or `CUDACXX`, default `nvcc`), or by hipcc with `--enable-hip`
 `src/maketools/cuda-flags`, the same script used by the native configure.
 `NVCCFLAGS` adds flags (e.g. `-gencode` options). The library is linked by the C++
 compiler with the shared CUDA runtime (`--with-cudart=static` for the static one)
-or the HIP runtime, and with `-z nodelete`. The registration declares the variant
+or the HIP runtime. On Linux, shared CUDA and HIP runtimes are preloaded
+through a private library linked with `-z nodelete`. The extension itself
+can unload. With static CUDA, the extension carries `-z nodelete`.
+The registration declares the variant
 `cuda<version of nvcc>` (or `rocm<version>`), and the library exports the feature
 `cuda` (or `hip`). Such modules are built only when named: `--enable-extension-modules=all`
 skips them.

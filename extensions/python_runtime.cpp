@@ -15,17 +15,27 @@ You should have received a copy of the GNU Lesser General Public License
 along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 
-// macOS only: the private library linking libpython for a module with
-// "toolchain: python" (see python_runtime() in extensions/build.py).
+// macOS only. Supply libpython for embedded Python and expose its API to
+// the two pycv libraries linked with -undefined dynamic_lookup.
 
-#include "tools/DLLoader.h"
 #include <Python.h>
+#include <dlfcn.h>
 
-namespace PLMD {}
-
-// Promote the embedding library without initializing another interpreter.
-// A Python host already exports its interpreter symbols; dynamic lookup in
-// the action library selects those ahead of the embedding library.
 namespace {
-auto runtime = PLMD::DLLoader::EnsureGlobalDLOpen(&Py_Initialize);
+class PythonLibrary {
+  void* handle=nullptr;
+public:
+  PythonLibrary() {
+    Dl_info info{};
+    if(dladdr(reinterpret_cast<const void*>(&Py_Initialize),&info) && info.dli_fname) {
+      handle=dlopen(info.dli_fname,RTLD_NOW|RTLD_GLOBAL);
+    }
+  }
+  ~PythonLibrary() {
+    if(handle) {
+      dlclose(handle);
+    }
+  }
+};
+PythonLibrary python;
 }

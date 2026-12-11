@@ -113,7 +113,11 @@ jobs:
             library="$HOME/ext-$v/lib/libplumed-ext-$module.so"
             readelf -d "$library" | grep -E 'NEEDED|FLAGS'
             readelf -d "$library" | grep -q 'NEEDED.*libcudart\.so'
-            readelf -d "$library" | grep -q 'NODELETE'
+            runtime="$HOME/ext-$v/lib/libplumed-ext-$module.runtime.so"
+            if readelf -d "$library" | grep -q 'NODELETE' ; then exit 1 ; fi
+            readelf -d "$runtime" | grep -q 'NODELETE'
+            readelf -d "$runtime" | grep -q 'NEEDED.*libcudart\.so'
+            if readelf -d "$runtime" | grep -q 'libplumedKernel' ; then exit 1 ; fi
             grep -qx "variant cuda$v" "$HOME/ext-$v/lib/plumed/plugins/$module.plumed"
           done
           # gpu_voronoi uses only the headers of gpu_cuda_hip: it neither links nor requires it
@@ -123,6 +127,7 @@ jobs:
           if plumed modules -q --has gpu_cuda_hip || plumed modules -q --has gpu_voronoi; then exit 1; fi
           plumed --load-module=gpu_cuda_hip modules --module gpu_cuda_hip --has-feature cuda -q
           plumed --load-module=gpu_voronoi modules --module gpu_voronoi --has-feature cuda -q
+          python3 extensions/tests/lifetime.py --base "$HOME/opt"
           for module in gpu_cuda_hip gpu_voronoi ; do
             make -C regtest/$module clean
             make -C regtest/$module

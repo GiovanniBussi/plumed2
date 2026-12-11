@@ -21,7 +21,6 @@ along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 #include "core/PlumedMain.h" // cite
 
 #include <pybind11/embed.h> // everything needed for embedding
-#include <pybind11/numpy.h>
 
 #include <string>
 #include <cmath>
@@ -120,9 +119,10 @@ PythonFunction::PythonFunction(const ActionOptions&ao):
   Action(ao),
   Function(ao),
   ActionWithPython(ao) {
-  ReleaseOnFailure release({&pyModule,&pyCalculate});
+  ReleaseOnFailure release(*this, {&pyModule,&pyCalculate});
   try {
     py::gil_scoped_acquire gil;
+    setPythonBinding(bindPythonAction(this));
     //Loading the python module
     std::string import;
     parse("IMPORT",import);
@@ -147,7 +147,7 @@ PythonFunction::PythonFunction(const ActionOptions&ao):
       if (py::isinstance<py::dict>(initFcn)) {
         initDict = initFcn;
       } else {
-        initDict = initFcn(this);
+        initDict = initFcn(pythonBinding);
       }
     } else if(initFunName!=PYCV_DEFAULTINIT) {
       //If the default INIT is not preset, is not a problem
@@ -214,7 +214,7 @@ void PythonFunction::calculate() {
   try {
     py::gil_scoped_acquire gil;
     // Call the function
-    py::object r = pyCalculate(this);
+    py::object r = pyCalculate(pythonBinding);
     if(getNumberOfComponents()>1) {		// MULTIPLE NAMED COMPONENTS
       calculateMultiComponent(r);
     } else { // SINGLE COMPONENT
@@ -239,7 +239,7 @@ void PythonFunction::readReturn(const py::object &r, Value* valPtr) {
         error(valPtr->getName()+" was declared without derivatives, but python returned with derivatives");
       }
       // 2nd return value: gradient: numpy array
-      py::array_t<pycvComm_t> grad(rl[1]);
+      PythonDoubleArray grad(rl[1]);
       if(grad.ndim() != 1 || grad.shape(0) != nargs) {
         log.printf("Error: wrong shape for the gradient return argument: should be (nargs=%lu), received %ld \n",
                    (unsigned long) nargs, grad.shape(0));
