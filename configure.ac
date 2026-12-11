@@ -1628,15 +1628,25 @@ if test $libitensor = true && test "$__PLUMED_HAS_LIBHDF5" = yes ; then
 
   save_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -fconcepts $OPENMP_CXXFLAGS"
-  PLUMED_CHECK_CXX_PACKAGE([libitensor],[
-    #include <itensor/all.h>
-    int main() {
-      auto i = itensor::Index(2,"i");
-      auto j = itensor::Index(2,"j");
-      auto T = itensor::ITensor(i,j);
-      return 0;
-    }
-  ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas ], [true], [quiet])
+  # A static ITensor built with HDF5 can also need its high-level library.
+  case " $HDF5_LIBS " in
+    (*" -lhdf5_serial "*) itensor_hdf5_hl=hdf5_serial_hl ;;
+    (*) itensor_hdf5_hl=hdf5_hl ;;
+  esac
+  for itensor_extra_libs in "" "$itensor_hdf5_hl"; do
+    PLUMED_CHECK_CXX_PACKAGE([libitensor],[
+      #include <itensor/all.h>
+      int main() {
+        auto i = itensor::Index(2,"i");
+        auto j = itensor::Index(2,"j");
+        auto T = itensor::ITensor(i,j);
+        return 0;
+      }
+    ], [__PLUMED_HAS_LIBITENSOR], [ itensor openblas $itensor_extra_libs ], [true], [quiet])
+    if test "$__PLUMED_HAS_LIBITENSOR" = yes || test "$libsearch" != true ; then
+      break
+    fi
+  done
   CXXFLAGS="$save_CXXFLAGS"
 fi
 
