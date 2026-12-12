@@ -22,8 +22,6 @@
 #include "TypesafePtr.h"
 #include "core/PlumedMainInitializer.h"
 
-#include <iostream>
-
 namespace PLMD {
 
 TypesafePtr TypesafePtr::fromSafePtr(void* safe) {
@@ -31,13 +29,81 @@ TypesafePtr TypesafePtr::fromSafePtr(void* safe) {
   return TypesafePtr(const_cast<void*>(s->ptr), s->nelem, s->shape, s->flags);
 }
 
+void TypesafePtr::checkPointerKind(PointerKind expected, bool expectsVoid) const {
+  const auto passed=pointerKind();
+  if(expected<pointerToPointer) {
+    if(expectsVoid && passed==value) {
+      throw ExceptionTypeError() << "This command expects a void pointer. It received a value instead"<<extra_msg();
+    }
+    if(!expectsVoid && passed>=pointerToPointer) {
+      throw ExceptionTypeError() << "This command expects a pointer or a value. It received a pointer-to-pointer instead"<<extra_msg();
+    }
+    if(expected==pointer) {
+      if(passed==constPointer) {
+        throw ExceptionTypeError() << "This command expects a modifiable pointer (T*). It received a non modifiable pointer instead (const T*)"<<extra_msg();
+      }
+      if(passed==value) {
+        throw ExceptionTypeError() << "This command expects a modifiable pointer (T*). It received a value instead (T)"<<extra_msg();
+      }
+    }
+    return;
+  }
+
+  const bool writable=expected==pointerToPointer || expected==pointerToConstPointer;
+  if(passed<pointerToPointer) {
+    if(!writable) {
+      throw ExceptionTypeError() << "This command expects a pointer-to-pointer. It received a value or pointer instead"<<extra_msg();
+    }
+    if(passed==value) {
+      throw ExceptionTypeError() << "This command expects a pointer-to-pointer. It received a value instead"<<extra_msg();
+    }
+    throw ExceptionTypeError() << "This command expects a pointer-to-pointer. It received a pointer instead"<<extra_msg();
+  }
+  if(expected==pointerToPointer && passed!=pointerToPointer) {
+    throw ExceptionTypeError() << "This command expects a modifiable pointer-to-pointer (T**)"<<extra_msg();
+  }
+  if(expected==pointerToConstPointer && passed!=pointerToConstPointer) {
+    throw ExceptionTypeError() << "This command expects a modifiable pointer to unmodifiable pointer (const T**)"<<extra_msg();
+  }
+  if(expected==constPointerToPointer && passed!=pointerToPointer && passed!=constPointerToPointer) {
+    throw ExceptionTypeError() << "This command expects T*const* pointer, and can only receive T**  or T*const* pointers"<<extra_msg();
+  }
+}
+
+void TypesafePtr::checkShape(std::size_t nelem, const std::size_t* shape) const {
+  if(shape && shape[0] && myshape[0]) {
+    for(std::size_t axis=0; axis<myshape.size(); ++axis) {
+      if(shape[axis]==0 && myshape[axis]!=0) {
+        throw ExceptionTypeError() << "Incorrect number of axis (passed greater than requested)"<<extra_msg();
+      }
+      if(shape[axis]!=0 && myshape[axis]==0) {
+        throw ExceptionTypeError() << "Incorrect number of axis (requested greater than passed)"<<extra_msg();
+      }
+      if(shape[axis]==0) {
+        break;
+      }
+      // A caller can use fewer rows, but inner extents describe the stride.
+      if(shape[axis]>myshape[axis] || (axis>0 && shape[axis]!=myshape[axis])) {
+        throw ExceptionTypeError() << "This command wants " << shape[axis] << " elements on axis " << axis << " of this pointer, but " << myshape[axis] << " have been passed"<<extra_msg();
+      }
+    }
+  }
+  if(nelem==0 && shape && shape[0]) {
+    nelem=1;
+    for(std::size_t axis=0; axis<myshape.size() && shape[axis]; ++axis) {
+      nelem=shape_product(nelem,shape[axis]);
+    }
+  }
+  if(mynelem>0 && nelem>mynelem) {
+    throw ExceptionTypeError() << "This command wants to access " << nelem << " from this pointer, but only " << mynelem << " have been passed"<<extra_msg();
+  }
+}
+
 TypesafePtr TypesafePtr::copy() const {
-  auto passbyvalue=((myflags>>25)&0x7)==1;
-  if(passbyvalue) {
+  if(pointerKind()==value) {
     throw ExceptionTypeError()<<"PLUMED is trying to copy the pointer of an object passed by value";
   }
-  auto forbidstore=myflags&0x10000000;
-  if(forbidstore) {
+  if(myflags & noCopyFlag) {
     throw ExceptionTypeError()<<"PLUMED is trying to copy the pointer of an object for which this was forbidden";
   }
   TypesafePtr ret;

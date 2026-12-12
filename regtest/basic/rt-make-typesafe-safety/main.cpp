@@ -95,6 +95,21 @@ int main() {
   const auto copied=opaque.get<StoredObject>();
   require(copied.value==object.value && copied.value.data()!=object.value.data());
   require(PLMD::TypesafePtr(17).get<const int>()==17);
+  // Sign is sent on the wire, but ignored when checking integer arguments.
+  PLMD::TypesafePtr unsignedValue(17u);
+  require(unsignedValue.get<int>()==17);
+  require(unsignedValue.getFlags()==(PLMD::TypesafePtr(17).getFlags() | 0x1000000u));
+  require(PLMD::TypesafePtr(&value).get<unsigned int>()==17u);
+  require(PLMD::TypesafePtr(true).get<int>()==1);
+  struct PointerConversion {
+    const int* ptr;
+    operator const int*() const {
+      return ptr;
+    }
+  };
+  PLMD::TypesafePtr converted(PointerConversion{&value});
+  require(converted.get<const int*>()==&value);
+  require(converted.getFlags()==PLMD::TypesafePtr(static_cast<const int*>(&value)).getFlags());
   scalar<char>(static_cast<char>(17));
   scalar<signed char>(static_cast<signed char>(17));
   scalar<unsigned char>(static_cast<unsigned char>(17));

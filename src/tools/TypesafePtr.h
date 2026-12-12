@@ -33,10 +33,11 @@
 #include <utility>
 #include <mutex>
 #include <cstdio>
+#include <cstdlib>
 #include <array>
 #include <cstring>
 #include <type_traits>
-#include <climits>
+#include <new>
 #include <limits>
 #include <initializer_list>
 #include <algorithm>
@@ -52,28 +53,13 @@ static inline bool typesafePtrSkipCheck() {
 }
 
 template<class T>
-std::size_t typesafePtrSizeof() {
-  return sizeof(T);
-}
-
-template<>
-inline
-std::size_t typesafePtrSizeof<void>() {
-  return 0;
-}
-
-template<>
-inline
-std::size_t typesafePtrSizeof<const void>() {
-  return 0;
-}
-
-// Provider descriptors are opaque here; their own ABI validates the layout.
-template<> inline std::size_t typesafePtrSizeof<mpiwrap::plumed_mpi_provider>() {
-  return 0;
-}
-template<> inline std::size_t typesafePtrSizeof<const mpiwrap::plumed_mpi_provider>() {
-  return 0;
+constexpr std::size_t typesafePtrSizeof() {
+  if constexpr(std::is_same_v<T,void> || std::is_same_v<T,const void>
+               || std::is_same_v<std::remove_const_t<T>,mpiwrap::plumed_mpi_provider>) {
+    return 0;
+  } else {
+    return sizeof(T);
+  }
 }
 
 /**
@@ -103,7 +89,6 @@ class TypesafePtr {
   }
 
   inline void init_shape(const std::size_t* shape) {
-    myshape[0]=0;
     if(shape && *shape>0) {
       std::size_t nelem_=1;
       unsigned i=0;
@@ -125,20 +110,86 @@ class TypesafePtr {
 
   static std::string extra_msg();
 
-  template<typename T>
-  static std::size_t mpiCommExclusionFlag(T) {
+  // These values are part of the plumed_safeptr flags exchanged with wrappers.
+  static constexpr std::size_t typeShift=16;
+  static constexpr std::size_t pointerShift=25;
+  static constexpr std::size_t unsignedFlag=0x1000000u;
+  static constexpr std::size_t noCopyFlag=0x10000000u;
+  static constexpr std::size_t notMpiCommFlag=0x20000000u;
+  static constexpr std::size_t providerType=6;
+
+  enum PointerKind {
+    value=1,
+    pointer=2,
+    constPointer=3,
+    pointerToPointer=4,
+    constPointerToPointer=5,
+    pointerToConstPointer=6,
+    constPointerToConstPointer=7
+  };
+
+  std::size_t argumentType() const {
+    return (myflags >> typeShift) & 0xffu;
+  }
+
+  std::size_t pointerKind() const {
+    return (myflags >> pointerShift) & 0x7u;
+  }
+
+  template<class T>
+  static constexpr std::size_t mpiCommExclusionFlag() {
 #if defined(__PLUMED_HAS_MPI) || defined(__PLUMED_MPIWRAP)
-    return std::is_convertible<T,const MPI_Comm*>::value ? 0 : 0x20000000u;
-#else
-    return 0;
+    if constexpr(!(std::is_same_v<T,void*> || std::is_same_v<T,const void*>
+                   || std::is_convertible_v<T,const MPI_Comm*>)) {
+      return notMpiCommFlag;
+    }
 #endif
-  }
-  static std::size_t mpiCommExclusionFlag(void*) {
     return 0;
   }
-  static std::size_t mpiCommExclusionFlag(const void*) {
-    return 0;
+
+  template<class T>
+  static constexpr std::size_t typeFlags() {
+    if constexpr(std::is_integral_v<T>) {
+      // Preserve the wire flag even though kernel checks ignore integer sign.
+      return sizeof(T) | (is_integral << typeShift) | (std::is_unsigned_v<T> ? unsignedFlag : 0);
+    } else if constexpr(std::is_floating_point_v<T>) {
+      return sizeof(T) | (is_floating_point << typeShift);
+    } else if constexpr(std::is_same_v<T,FILE>) {
+      return is_file << typeShift;
+    } else if constexpr(std::is_same_v<T,mpiwrap::plumed_mpi_provider>) {
+      return providerType << typeShift;
+    } else {
+      return 1u << typeShift;
+    }
   }
+
+  template<class T>
+  static constexpr PointerKind qualifiedPointerKind() {
+    using Pointee=std::remove_const_t<T>;
+    if constexpr(std::is_pointer_v<Pointee>) {
+      if constexpr(std::is_const_v<std::remove_pointer_t<Pointee>>) {
+        return std::is_const_v<T> ? constPointerToConstPointer : pointerToConstPointer;
+      } else {
+        return std::is_const_v<T> ? constPointerToPointer : pointerToPointer;
+      }
+    } else {
+      return std::is_const_v<T> ? constPointer : pointer;
+    }
+  }
+
+  template<class T>
+  static constexpr std::size_t taggedPointerFlags() {
+    using Base=std::remove_const_t<std::remove_pointer_t<std::remove_const_t<T>>>;
+    return typeFlags<Base>() | (qualifiedPointerKind<T>() << pointerShift) | mpiCommExclusionFlag<T*>();
+  }
+
+  template<class T>
+  static void* erase(T* ptr) {
+    return const_cast<void*>(static_cast<const void*>(ptr));
+  }
+
+  void checkPointerKind(PointerKind expected, bool expectsVoid) const;
+  void checkShape(std::size_t nelem, const std::size_t* shape) const;
 
 public:
 
@@ -146,7 +197,6 @@ public:
     myptr(ptr),
     mynelem(nelem),
     myflags(flags) {
-    buffer.bytes[0]='\0';
     init_shape(shape);
   }
 
@@ -162,85 +212,81 @@ public:
   static constexpr unsigned short is_floating_point=4;
   static constexpr unsigned short is_file=5;
 
-  TypesafePtr() {
-    myshape[0]=0;
-    buffer.bytes[0]='\0';
-  }
+  TypesafePtr(): TypesafePtr(nullptr,0,nullptr,0) {}
 
-  TypesafePtr(std::nullptr_t) {
-    myshape[0]=0;
-    buffer.bytes[0]='\0';
-  }
+  TypesafePtr(std::nullptr_t): TypesafePtr() {}
 
-/// Macro that generate a constructor with given type and flags
-#define __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type,type_,flags_) \
-  TypesafePtr(type_*ptr, std::size_t nelem=0, const std::size_t* shape=nullptr) : \
-    myptr(const_cast<type*>(ptr)), \
-    mynelem(nelem), \
-    myflags((flags_) | mpiCommExclusionFlag(ptr)) \
-  { \
-    init_shape(shape); \
-    buffer.bytes[0]='\0'; \
-  }
-
-/// Macro that uses __PLUMED_WRAPPER_TYPESAFEPTR_INNER to generate constructors with
-/// all possible pointer-const combinations
-#define __PLUMED_WRAPPER_TYPESAFEPTR(type, code,size) \
-  __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type, type,             size | (0x10000*(code)) | (0x2000000*2)) \
-  __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type, type const,       size | (0x10000*(code)) | (0x2000000*3)) \
-  __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type*,type*,            size | (0x10000*(code)) | (0x2000000*4)) \
-  __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type*,type*const,       size | (0x10000*(code)) | (0x2000000*5)) \
-  __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type*,type const*,      size | (0x10000*(code)) | (0x2000000*6)) \
-  __PLUMED_WRAPPER_TYPESAFEPTR_INNER(type*,type const*const, size | (0x10000*(code)) | (0x2000000*7))
-
-/// Macro that generates the constructors from empy types (those of which sizeof cannot be computed)
-#define __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(type,code) __PLUMED_WRAPPER_TYPESAFEPTR(type,code,0)
-
-/// Macro that generates the constructors from sized types (those of which sizeof can be computed).
-/// In addition to generating constructors with all pointer types, it generates a constructor to
-/// allow pass-by-value
-#define __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(type,code,member_) \
-  __PLUMED_WRAPPER_TYPESAFEPTR(type,code,sizeof(type)) \
-  TypesafePtr(type val, std::size_t /*nelem*/=0, const std::size_t* shape=nullptr): \
-      mynelem(1), \
-      myflags(sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val)) \
-    { \
-    plumed_assert(sizeof(type)<=32); \
-    buffer.member_=val; \
-    myptr=&buffer.member_; \
-    myflags=sizeof(type) | (0x10000*(code)) | (0x2000000*1) | mpiCommExclusionFlag(val); \
-    init_shape(shape); \
-  }
-
-/// Here we create all the required instances
-/// 1: void
-/// 3: integral
-/// 4: floating
-/// 5: FILE
-/// 0x100: unsigned
-  __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(void,1)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(char,(CHAR_MIN==0)*0x100+3,c)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(signed char,3,sc)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned char,0x100+3,uc)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(short,3,s)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned short,0x100+3,us)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(int,3,i)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned int,0x100+3,ui)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long,3,l)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long,0x100+3,ul)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long long,3,ll)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(unsigned long long,0x100+3,ull)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(float,4,f)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(double,4,d)
-  __PLUMED_WRAPPER_TYPESAFEPTR_SIZED(long double,4,ld)
-  __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(FILE,5)
-  __PLUMED_WRAPPER_TYPESAFEPTR_EMPTY(mpiwrap::plumed_mpi_provider,6)
-
-  template<typename T>
+  template<class T>
   TypesafePtr(T* ptr, std::size_t nelem=0, const std::size_t* shape=nullptr):
-    TypesafePtr(static_cast<const void*>(ptr),nelem,shape) {
-    myflags=0x10000u | (0x2000000u*(std::is_const<T>::value ? 3 : 2)) | mpiCommExclusionFlag(ptr);
-  }
+    // Opaque pointers carry only the outer constness and the void type tag.
+    TypesafePtr(erase(ptr),nelem,shape,
+                typeFlags<void>() | ((std::is_const_v<T> ? constPointer : pointer) << pointerShift)
+                | mpiCommExclusionFlag<T*>()) {}
+
+  // Non-template overloads also accept arguments implicitly convertible to
+  // these pointer types. The template handles all encoding and storage.
+#define PLMD_TYPESAFEPTR_POINTER(type) \
+  TypesafePtr(type* p, std::size_t n=0, const std::size_t* s=nullptr): \
+    TypesafePtr(erase(p),n,s,taggedPointerFlags<type>()) {}
+#define PLMD_TYPESAFEPTR_POINTERS(type) \
+  PLMD_TYPESAFEPTR_POINTER(type) \
+  PLMD_TYPESAFEPTR_POINTER(const type) \
+  PLMD_TYPESAFEPTR_POINTER(type*) \
+  PLMD_TYPESAFEPTR_POINTER(type* const) \
+  PLMD_TYPESAFEPTR_POINTER(const type*) \
+  PLMD_TYPESAFEPTR_POINTER(const type* const)
+
+  PLMD_TYPESAFEPTR_POINTERS(void)
+  PLMD_TYPESAFEPTR_POINTERS(char)
+  PLMD_TYPESAFEPTR_POINTERS(signed char)
+  PLMD_TYPESAFEPTR_POINTERS(unsigned char)
+  PLMD_TYPESAFEPTR_POINTERS(short)
+  PLMD_TYPESAFEPTR_POINTERS(unsigned short)
+  PLMD_TYPESAFEPTR_POINTERS(int)
+  PLMD_TYPESAFEPTR_POINTERS(unsigned int)
+  PLMD_TYPESAFEPTR_POINTERS(long)
+  PLMD_TYPESAFEPTR_POINTERS(unsigned long)
+  PLMD_TYPESAFEPTR_POINTERS(long long)
+  PLMD_TYPESAFEPTR_POINTERS(unsigned long long)
+  PLMD_TYPESAFEPTR_POINTERS(float)
+  PLMD_TYPESAFEPTR_POINTERS(double)
+  PLMD_TYPESAFEPTR_POINTERS(long double)
+  PLMD_TYPESAFEPTR_POINTERS(FILE)
+  PLMD_TYPESAFEPTR_POINTERS(mpiwrap::plumed_mpi_provider)
+
+#undef PLMD_TYPESAFEPTR_POINTERS
+#undef PLMD_TYPESAFEPTR_POINTER
+
+  // Keep the scalar overloads so promotions and implicit conversions select
+  // the same stored type as before (for example bool is stored as int).
+  TypesafePtr(char v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::c,shape) {}
+  TypesafePtr(signed char v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::sc,shape) {}
+  TypesafePtr(unsigned char v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::uc,shape) {}
+  TypesafePtr(short v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::s,shape) {}
+  TypesafePtr(unsigned short v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::us,shape) {}
+  TypesafePtr(int v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::i,shape) {}
+  TypesafePtr(unsigned int v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::ui,shape) {}
+  TypesafePtr(long v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::l,shape) {}
+  TypesafePtr(unsigned long v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::ul,shape) {}
+  TypesafePtr(long long v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::ll,shape) {}
+  TypesafePtr(unsigned long long v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::ull,shape) {}
+  TypesafePtr(float v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::f,shape) {}
+  TypesafePtr(double v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::d,shape) {}
+  TypesafePtr(long double v, std::size_t=0, const std::size_t* shape=nullptr):
+    TypesafePtr(v,&ScalarStorage::ld,shape) {}
 
   ~TypesafePtr() {
   }
@@ -272,29 +318,23 @@ public:
   }
 
   std::string type_str() const {
-    auto type=(myflags>>16)&0xff;
-    if(type==0) {
+    switch(argumentType()) {
+    case 0:
       return "wildcard";
-    }
-    if(type==1) {
+    case 1:
       return "void";
-    }
-    if(type==2) {
+    case 2:
+    case is_integral:
       return "integral";
-    }
-    if(type==3) {
-      return "integral";
-    }
-    if(type==4) {
+    case is_floating_point:
       return "floating point";
-    }
-    if(type==5) {
+    case is_file:
       return "FILE";
-    }
-    if(type==6) {
+    case providerType:
       return "MPI provider descriptor";
+    default:
+      return "unknown";
     }
-    return "unknown";
   }
 
 private:
@@ -305,44 +345,40 @@ private:
     if(typesafePtrSkipCheck()) {
       return static_cast<T*>(myptr);
     }
-    typedef typename std::remove_pointer<T>::type T_noptr;
+    using T_noptr=std::remove_pointer_t<T>;
 #if defined(__PLUMED_HAS_MPI) || defined(__PLUMED_MPIWRAP)
     // A native MPI_Comm can point to an incomplete implementation type.
     // Check the handle size, without dereferencing that opaque type.
-    typedef typename std::conditional<
-    std::is_same<typename std::remove_cv<T>::type,MPI_Comm>::value,
-        T,T_noptr>::type T_size;
+    using T_size=std::conditional_t<std::is_same_v<std::remove_cv_t<T>,MPI_Comm>,T,T_noptr>;
 #else
-    typedef T_noptr T_size;
+    using T_size=T_noptr;
 #endif
     if(myflags==0) {
       return static_cast<T*>(myptr);  // no check
     }
     auto size=myflags&0xffff;
-    auto type=(myflags>>16)&0xff;
-    // auto unsi=(flags>>24)&0x1; // ignored
-    auto cons=(myflags>>25)&0x7;
+    const auto type=argumentType();
 
     // A communicator request consumes negative information supplied by the
     // caller, whose native MPI_Comm may differ from this kernel's wrapper.
     bool communicator=false;
 #if defined(__PLUMED_HAS_MPI) || defined(__PLUMED_MPIWRAP)
-    communicator=!byvalue && std::is_same<typename std::remove_cv<T>::type,MPI_Comm>::value;
+    communicator=!byvalue && std::is_same_v<std::remove_cv_t<T>,MPI_Comm>;
 #endif
 #if !defined(__PLUMED_HAS_MPI)
-    if(communicator && ((myflags & 0x20000000u) || type==6)) {
+    if(communicator && ((myflags & notMpiCommFlag) || type==providerType)) {
       throw ExceptionTypeError()<<"This command expects a pointer to MPI_Comm"<<extra_msg();
     }
 #endif
-    const bool provider=std::is_same<typename std::remove_cv<T>::type,mpiwrap::plumed_mpi_provider>::value;
+    constexpr bool provider=std::is_same_v<std::remove_cv_t<T>,mpiwrap::plumed_mpi_provider>;
     // This new API requires its dedicated type tag. Calls without any type
     // metadata (the untyped C interface) already returned above.
-    if(provider && type!=6) {
+    if(provider && type!=providerType) {
       throw ExceptionTypeError()<<"This command expects an MPI provider descriptor pointer. Received a "<<type_str()<<" instead"<<extra_msg();
     }
     const bool untypedCommunicator=communicator && (type==0 || type==1);
     // type=0: ignore check; type>6: reserved for future extensions.
-    if(type!=0 && type<=6 && !untypedCommunicator) {
+    if(type!=0 && type<=providerType && !untypedCommunicator) {
       if(std::is_integral<T_noptr>::value && (type!=is_integral)) {
         throw ExceptionTypeError() <<"This command expects an integer type. Received a " << type_str() << " instead"<<extra_msg();
       }
@@ -358,97 +394,20 @@ private:
 #if defined(__PLUMED_MPIWRAP) && !defined(__PLUMED_HAS_MPI)
     nativeSize=!communicator; // native bytes, not sizeof(the wrapper class)
 #endif
-    if(nativeSize && size>0 && typesafePtrSizeof<T_size>() >0 && typesafePtrSizeof<T_size>()!=size) {
-      throw ExceptionTypeError() << "This command expects a type with size " << typesafePtrSizeof<T_size>() << ". Received type has size " << size << " instead"<<extra_msg();
+    constexpr auto expectedSize=typesafePtrSizeof<T_size>();
+    if(nativeSize && size>0 && expectedSize>0 && expectedSize!=size) {
+      throw ExceptionTypeError() << "This command expects a type with size " << expectedSize << ". Received type has size " << size << " instead"<<extra_msg();
     }
 
-    if(!byvalue)
-      if(cons==1) {
-        throw ExceptionTypeError() << "This command is trying to take the address of an argument that was passed by value"<<extra_msg();
-      }
-
-    // cons==1 (by value) is here treated as cons==3 (const type*)
-    if(cons>0 && !untypedCommunicator) {
-      if(!std::is_pointer<T>::value) {
-        if(std::is_void<T>::value) {
-          if(cons==1) {
-            throw ExceptionTypeError() << "This command expects a void pointer. It received a value instead"<<extra_msg();
-          }
-        } else {
-          if(cons!=1 && cons!=2 && cons!=3) {
-            throw ExceptionTypeError() << "This command expects a pointer or a value. It received a pointer-to-pointer instead"<<extra_msg();
-          }
-        }
-        if(!std::is_const<T>::value) {
-          if(cons==3) {
-            throw ExceptionTypeError() << "This command expects a modifiable pointer (T*). It received a non modifiable pointer instead (const T*)"<<extra_msg();
-          } else if(cons==1) {
-            throw ExceptionTypeError() << "This command expects a modifiable pointer (T*). It received a value instead (T)"<<extra_msg();
-          }
-        }
-      } else {
-        if(!std::is_const<T>::value) {
-          if(cons==1) {
-            throw ExceptionTypeError() << "This command expects a pointer-to-pointer. It received a value instead"<<extra_msg();
-          }
-          if(cons==2 || cons==3) {
-            throw ExceptionTypeError() << "This command expects a pointer-to-pointer. It received a pointer instead"<<extra_msg();
-          }
-          if(!std::is_const<T_noptr>::value) {
-            if(cons!=4) {
-              throw ExceptionTypeError() << "This command expects a modifiable pointer-to-pointer (T**)"<<extra_msg();
-            }
-          } else {
-            if(cons!=6) {
-              throw ExceptionTypeError() << "This command expects a modifiable pointer to unmodifiable pointer (const T**)"<<extra_msg();
-            }
-          }
-        } else {
-          if(cons<4) {
-            throw ExceptionTypeError() << "This command expects a pointer-to-pointer. It received a value or pointer instead"<<extra_msg();
-          }
-          if(!std::is_const<T_noptr>::value) {
-            if(cons!=4 && cons!=5) {
-              throw ExceptionTypeError() << "This command expects T*const* pointer, and can only receive T**  or T*const* pointers"<<extra_msg();
-            }
-          }
-        }
-      }
+    if(!byvalue && pointerKind()==value) {
+      throw ExceptionTypeError() << "This command is trying to take the address of an argument that was passed by value"<<extra_msg();
     }
-    // check full shape, if possible
-    if(shape && shape[0] && myshape[0]) {
-      for(unsigned i=0; i<myshape.size(); i++) {
-        if(shape[i]==0 && myshape[i]!=0) {
-          throw ExceptionTypeError() << "Incorrect number of axis (passed greater than requested)"<<extra_msg();
-        }
-        if(shape[i]!=0 && myshape[i]==0) {
-          throw ExceptionTypeError() << "Incorrect number of axis (requested greater than passed)"<<extra_msg();
-        }
-        if(shape[i]==0) {
-          break;
-        }
-        if((shape[i]>myshape[i])) {
-          throw ExceptionTypeError() << "This command wants " << shape[i] << " elements on axis " << i <<" of this pointer, but " << myshape[i] << " have been passed"<<extra_msg();
-        }
-        if(i>0 && (shape[i]<myshape[i])) {
-          throw ExceptionTypeError() << "This command wants " << shape[i] << " elements on axis " << i <<" of this pointer, but " << myshape[i] << " have been passed"<<extra_msg();
-        }
-      }
+    if(pointerKind()!=0 && !untypedCommunicator) {
+      checkPointerKind(qualifiedPointerKind<T>(),std::is_void_v<T>);
     }
-    if(nelem==0 && shape && shape[0]>0) {
-      nelem=1;
-      for(unsigned i=0; i<myshape.size(); i++) {
-        if(shape[i]==0) {
-          break;
-        }
-        nelem=shape_product(nelem,shape[i]);
-      }
+    if(shape || nelem) {
+      checkShape(nelem,shape);
     }
-    // check number of elements
-    if(nelem>0 && mynelem>0)
-      if(!(nelem<=mynelem)) {
-        throw ExceptionTypeError() << "This command wants to access " << nelem << " from this pointer, but only " << mynelem << " have been passed"<<extra_msg();
-      }
     return static_cast<T*>(myptr);
   }
 
@@ -459,7 +418,7 @@ public:
 #if defined(__PLUMED_HAS_MPI)
     // A native MPI_Comm can alias int or void*. Only an explicit communicator
     // request may consume this flag; ordinary get<int*>() must ignore it.
-    if(!typesafePtrSkipCheck() && ((myflags & 0x20000000u) || ((myflags>>16)&0xffu)==6)) {
+    if(!typesafePtrSkipCheck() && ((myflags & notMpiCommFlag) || argumentType()==providerType)) {
       throw ExceptionTypeError()<<"This command expects a pointer to MPI_Comm"<<extra_msg();
     }
 #endif
@@ -472,24 +431,20 @@ public:
     *get_priv<T>(0,nullptr,false)=val;
   }
 
-  template<typename T>
-  typename std::enable_if<std::is_pointer<T>::value,T>::type get() const {
-    typedef typename std::remove_pointer<T>::type T_noptr;
-    return get_priv<T_noptr>(0,nullptr,false);
-  }
-
-  template<typename T>
-  typename std::enable_if<!std::is_pointer<T>::value,T>::type get() const {
-    const auto ptr=get_priv<const T>(1,nullptr,true);
-    if constexpr(std::is_arithmetic<T>::value || std::is_enum<T>::value) {
-      // Scalars may live in byte storage, including in older wrappers.
-      // Copy into a live, aligned object instead of dereferencing that storage.
-      typename std::remove_cv<T>::type value;
-      std::memcpy(&value,static_cast<const void*>(ptr),sizeof(T));
-      return value;
+  template<class T>
+  T get() const {
+    if constexpr(std::is_pointer_v<T>) {
+      return get_priv<std::remove_pointer_t<T>>(0,nullptr,false);
     } else {
-      // Preserve normal copy semantics for opaque, potentially nontrivial types.
-      return *ptr;
+      const auto ptr=get_priv<const T>(1,nullptr,true);
+      if constexpr(std::is_arithmetic_v<T> || std::is_enum_v<T>) {
+        // Older wrappers may pass unaligned byte storage for scalar values.
+        std::remove_cv_t<T> result;
+        std::memcpy(&result,static_cast<const void*>(ptr),sizeof(T));
+        return result;
+      } else {
+        return *ptr;
+      }
     }
   }
 
@@ -512,7 +467,7 @@ public:
   template<typename T,typename I>
   typename std::enable_if<std::is_integral<I>::value, T>::type get(I nelem) const {
     static_assert(std::is_pointer<T>::value,"only pointer types allowed here");
-    typedef typename std::remove_pointer<T>::type T_noptr;
+    using T_noptr=std::remove_pointer_t<T>;
     return get_priv<T_noptr>(std::size_t(nelem),nullptr,false);
   }
 
@@ -521,7 +476,7 @@ public:
     static_assert(std::is_pointer<T>::value,"only pointer types allowed here");
     plumed_assert(shape.size()<=maxrank);
     std::array<std::size_t,maxrank+1> shape_;
-    typedef typename std::remove_pointer<T>::type T_noptr;
+    using T_noptr=std::remove_pointer_t<T>;
     unsigned j=0;
     for(auto i : shape) {
       shape_[j]=i.size;
@@ -578,10 +533,20 @@ private:
                 "scalar storage must preserve union copy semantics");
   static_assert(std::is_trivially_copy_assignable<ScalarStorage>::value,
                 "scalar storage must preserve union assignment semantics");
+  template<class T>
+  TypesafePtr(T val, T ScalarStorage::* member, const std::size_t* shape):
+    mynelem(1),
+    myflags(typeFlags<T>() | (value << pointerShift) | mpiCommExclusionFlag<T>()) {
+    static_assert(sizeof(T)<=sizeof(ScalarStorage::bytes),"scalar exceeds inline storage");
+    // Start the typed member's lifetime before handing its address to callers.
+    myptr=::new (static_cast<void*>(&(buffer.*member))) T(val);
+    init_shape(shape);
+  }
+
   ScalarStorage buffer;
   void* myptr=nullptr;
   std::size_t mynelem=0;
-  std::array<std::size_t,maxrank+1> myshape; // make sure to initialize this!
+  std::array<std::size_t,maxrank+1> myshape{};
   std::size_t myflags=0;
 };
 
