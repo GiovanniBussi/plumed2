@@ -22,7 +22,7 @@
 #ifndef __PLUMED_core_WithCmd_h
 #define __PLUMED_core_WithCmd_h
 
-#include "tools/TypesafePtr.h"
+#include "tools/CmdArgument.h"
 #include <string>
 #include <string_view>
 
@@ -44,7 +44,49 @@ class WithCmd {
     SizeLike(long int dim): size(std::size_t(dim)) {}
     SizeLike(long long int dim): size(std::size_t(dim)) {}
   };
+  static auto shapeArray(std::initializer_list<SizeLike> shape) {
+    std::array<std::size_t,TypesafePtr::maxrank+1> dims{};
+    std::size_t axis=0;
+    for(auto dim: shape) {
+      dims[axis++]=dim.size;
+    }
+    return dims;
+  }
 public:
+  /// Infer shape and temporary lifetime for array and container arguments.
+  template<class Key, class T,
+           std::enable_if_t<std::is_convertible_v<Key,std::string_view> &&
+                            cmd_detail::inferShape<T>(),int> = 0>
+  void cmd(Key&& key,T&& val) {
+    const auto arg=cmd_detail::argument(std::forward<T>(val));
+    cmd(std::forward<Key>(key),arg);
+  }
+
+  /// Explicit extents describe the outer array of fixed-size objects.
+  template<class T, std::enable_if_t<CmdArray<std::remove_cv_t<T>>::value,int> = 0>
+  void cmd(std::string_view key,T* val,const std::size_t* shape) {
+    cmd_detail::Shape dims;
+    for(; shape && *shape; ++shape) {
+      dims.append(*shape);
+    }
+    cmd(key,cmd_detail::pointer(val,dims));
+  }
+
+  template<class T, std::enable_if_t<CmdArray<std::remove_cv_t<T>>::value,int> = 0>
+  void cmd(std::string_view key,T* val,std::initializer_list<SizeLike> shape) {
+    if(shape.size()>TypesafePtr::maxrank) {
+      throw ExceptionTypeError()<<"Maximum shape size is "<<TypesafePtr::maxrank;
+    }
+    cmd(key,val,shapeArray(shape).data());
+  }
+
+  template<class T, class I, std::enable_if_t<CmdArray<std::remove_cv_t<T>>::value &&
+           std::is_integral_v<I>,int> = 0>
+  void cmd(std::string_view key,T* val,I nelem) {
+    const std::size_t shape[] {val ? std::size_t(nelem) : 0,0};
+    cmd(key,val,shape);
+  }
+
   /// This is the preferred method as it avoid allocations of temporaries.
   /// If this is not overridded, it will call the legacy method.
   virtual void cmd(std::string_view key,const TypesafePtr & val=nullptr) {
@@ -59,17 +101,10 @@ public:
     cmd(key,TypesafePtr::setNelemAndShape(val,0,shape));
   }
   void cmd(std::string_view key,const TypesafePtr & val,std::initializer_list<SizeLike> shape) {
-    if(shape.size()>4) {
-      plumed_error() << "Maximum shape size is 4";
+    if(shape.size()>TypesafePtr::maxrank) {
+      plumed_error() << "Maximum shape size is " << TypesafePtr::maxrank;
     }
-    std::array<std::size_t,5> shape_;
-    unsigned j=0;
-    for(auto i : shape) {
-      shape_[j]=i.size;
-      j++;
-    }
-    shape_[j]=0;
-    cmd(key,val,shape_.data());
+    cmd(key,val,shapeArray(shape).data());
   }
   template<typename I, typename std::enable_if<std::is_integral<I>::value, int>::type = 0>
   void cmd(std::string_view key,const TypesafePtr & val,I nelem, const std::size_t* shape=nullptr) {
