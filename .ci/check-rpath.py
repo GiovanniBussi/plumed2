@@ -182,17 +182,43 @@ with tempfile.TemporaryDirectory(prefix="plumed-rpath-") as temporary:
     ):
         check_tags(prefix / relative, f"{prefix}/lib")
     check_tags(prefix / "lib/libplumed.so", "$ORIGIN")
+    assert "libplumedKernel" not in run(
+        "readelf", "-d", str(prefix / "lib/libplumed.so")
+    )
     relocated = scratch / "relocated"
     relocated.mkdir()
     for library in ("libplumed.so", "libplumedKernel.so"):
         shutil.copy2(prefix / "lib" / library, relocated)
+    probe_wrapper = """
+import ctypes
+import sys
+
+wrapper = ctypes.CDLL(sys.argv[1], mode=ctypes.RTLD_GLOBAL)
+assert wrapper.plumed_installed() == int(sys.argv[2])
+assert hasattr(ctypes.CDLL(None), "plumed_symbol_table") == bool(int(sys.argv[3]))
+"""
+    wrapper = relocated / "libplumed.so"
+    for mode, visible in (("LOCAL", "0"), ("GLOBAL", "1")):
+        run(
+            sys.executable,
+            "-c",
+            probe_wrapper,
+            wrapper,
+            "1",
+            visible,
+            cwd=scratch,
+            env=dict(env, PLUMED_AUTOLOAD="0", PLUMED_LOAD_NAMESPACE=mode),
+        )
+    (relocated / "libplumedKernel.so").unlink()
     run(
         sys.executable,
         "-c",
-        "import ctypes, sys; assert ctypes.CDLL(sys.argv[1]).plumed_installed() == 1",
-        str(relocated / "libplumed.so"),
+        probe_wrapper,
+        wrapper,
+        "0",
+        "0",
         cwd=scratch,
-        env=dict(env, PLUMED_AUTOLOAD="0"),
+        env=dict(env, PLUMED_AUTOLOAD="0", PLUMED_LOAD_NAMESPACE="LOCAL"),
     )
     for executable in ("bin/plumed", "lib/plumed/plumed-runtime"):
         version = run(str(prefix / executable), "info", "--version", env=env)

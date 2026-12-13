@@ -1116,7 +1116,10 @@ if test $dlopen = true ; then
   PLUMED_CHECK_PACKAGE([dlfcn.h],[dlopen],[__PLUMED_HAS_DLOPEN], [], [quiet])
 fi
 PLUMED_REQUIRE_FEATURE([dlopen], [test "$__PLUMED_HAS_DLOPEN" = yes], [requires a usable dlopen function])
+AC_SUBST([SHARED_WRAPPER_DLOPEN], ["$__PLUMED_HAS_DLOPEN"])
 
+PTHREAD_STARTUP_LIBS=
+AC_SUBST(PTHREAD_STARTUP_LIBS)
 if test "$libsearch" = true && test "$shared" = true && test "$__PLUMED_HAS_DLOPEN" = yes; then
   # On older glibc, libstdc++ can resolve weak pthread references before the
   # launcher or host engine loads the kernel. Retain libpthread at startup.
@@ -1131,7 +1134,9 @@ if test "$libsearch" = true && test "$shared" = true && test "$__PLUMED_HAS_DLOP
 #elif __GLIBC_PREREQ(2, 34)
 #error No separate pthread implementation
 #endif
-  ]])], [STATIC_LIBS="$plumed_pthread_flag $STATIC_LIBS"; AC_MSG_RESULT([yes])],
+  ]])], [PTHREAD_STARTUP_LIBS="$plumed_pthread_flag"
+        STATIC_LIBS="$PTHREAD_STARTUP_LIBS $STATIC_LIBS"
+        AC_MSG_RESULT([yes])],
         [AC_MSG_RESULT([no])])
   LIBS="$plumed_save_LIBS"
 fi
