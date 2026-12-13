@@ -660,6 +660,7 @@ KENREF_LIBS
 HAVE_KENREF
 KENREF_PLUMED_INCLUDE
 PYTHON_BUILD_FOUND
+SHARED_WRAPPER_DLOPEN
 OPENMP_CXXFLAGS
 EGREP
 GREP
@@ -8403,6 +8404,8 @@ fi
 if test "$enable_dlopen" = yes && ! { test "$__PLUMED_HAS_DLOPEN" = yes; }; then
   as_fn_error $? "--enable-dlopen=yes requires a usable dlopen function. See config.log for probe details." "$LINENO" 5
 fi
+
+SHARED_WRAPPER_DLOPEN="$__PLUMED_HAS_DLOPEN"
 
 
 if test $rtld_default = true ; then
