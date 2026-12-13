@@ -156,7 +156,11 @@ Cases that require the new shape detection are possibly skipped with an #ifdef
     P_CMD("setVirial",virial);
   FINAL(virial,9)
 
+#ifdef P_FLAT_ARRAYS_UNSHAPED
+  INIT_CORRECT(8)
+#else
   INIT_FAIL(8)
+#endif
     double virial[9];
   MID(virial,9)
      P_CMD("setVirial",virial);

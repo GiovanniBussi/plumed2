@@ -51,6 +51,7 @@ using namespace PLMD;
 void wrapperMatrix() {
   std::ostringstream output;
 #define P_CREATE PlumedMain p
+#define P_FLAT_ARRAYS_UNSHAPED
 #include "../../rt-make-10/main.inc"
   std::istringstream lines(output.str());
   std::ofstream normalized("matrix");

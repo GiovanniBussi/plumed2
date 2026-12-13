@@ -174,6 +174,13 @@ int main() {
     check(p.getNelem()==0);
   };
   s.cmd("check",&a[0][0]);
+  double flat[6] {};
+  s.test=[&](const TypesafePtr& p) {
+    check(p.getNelem()==0);
+    check(p.getShape()[0]==0);
+    check(p.get<double*>({2,3})==flat);
+  };
+  s.cmd("check",flat);
   s.test=[](const TypesafePtr& p) {
     check(p.getNelem()==6);
     check(p.getShape()[0]==0);
@@ -181,13 +188,19 @@ int main() {
   s.cmd("check",&a[0][0],6);
   shape(s, {2,3});
   s.cmd("check",&a[0][0], {2,3});
+  s.cmd("check",flat, {2,3});
+  s.test=[](const TypesafePtr& p) {
+    check(p.getCString()==std::string("hello"));
+    check(p.getNelem()==0);
+    fails([&] {p.get<char*>();});
+  };
+  s.cmd("check","hello");
+  const std::string str="hello";
   s.test=[](const TypesafePtr& p) {
     check(p.getCString()==std::string("hello"));
     check(p.getNelem()==6);
     fails([&] {p.get<char*>();});
   };
-  s.cmd("check","hello");
-  const std::string str="hello";
   s.cmd("check",str);
   s.test=[](const TypesafePtr& p) {
     check(p.getCString()==std::string("hello"));

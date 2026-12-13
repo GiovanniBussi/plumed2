@@ -130,7 +130,11 @@ public:
 template<class T>
 constexpr bool inferShape() {
   using U=std::remove_reference_t<T>;
-  if constexpr(CmdArray<std::remove_cv_t<std::remove_pointer_t<U>>>::value) {
+  if constexpr(std::is_array_v<U>) {
+    // Keep flat C arrays on the pointer overload. Callers also use them as
+    // backing storage for matrices, such as a flat buffer for a 3x3 box.
+    return CmdArray<std::remove_cv_t<std::remove_extent_t<U>>>::value;
+  } else if constexpr(CmdArray<std::remove_cv_t<std::remove_pointer_t<U>>>::value) {
     return true;
   } else if constexpr(HasSizeData<U>::value) {
     return !std::is_constructible_v<TypesafePtr,T>;

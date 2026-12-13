@@ -1,7 +1,8 @@
 This exercises internal WithCmd shape deduction rather than the standalone wrapper.
 `matrix.cpp` reuses rt-make-10/main.inc and compares its numerical output and
-success/failure decisions with that wrapper fixture. The comparison normalizes trailing spaces and exception prose, which includes
-source locations in internal exceptions.
+success/failure decisions with that wrapper fixture. Case 8 accepts a flat C
+array in the kernel because the legacy pointer overload leaves its shape
+unspecified. The comparison normalizes trailing spaces and exception prose.
 
 `main.cpp` checks scalar types, constness, ranks, extents, element counts,
 copy/temporary flags, old/new virtual overrides, all key types, explicit
@@ -22,7 +23,8 @@ checks catch some mistakes; the specialization author remains responsible for
 the actual layout contract. Constness is propagated by the helper. Native
 VectorTyped/TensorTyped use their actual data() accessors.
 
-Raw scalar pointers keep unknown size for compatibility. A pointer to fixed
-arrays has an unknown outer extent (SIZE_MAX), followed by fixed extents. No
-strict mode is introduced. Zero terminates shape metadata. Empty containers
-and fixed arrays produce a typed null pointer with no dimensions.
+Raw scalar pointers and flat C arrays keep unknown size when passed without
+explicit metadata. Flat C arrays can back matrices and other layouts. A pointer
+to fixed arrays has an unknown outer extent (SIZE_MAX), followed by fixed
+extents. Zero terminates shape metadata. Empty containers and fixed arrays
+produce a typed null pointer with no dimensions.
