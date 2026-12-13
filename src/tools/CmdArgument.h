@@ -109,10 +109,12 @@ class Shape {
   std::size_t rank=0;
   bool empty=false;
 
+  [[noreturn]] static void throwRankExceeded();
+
 public:
   void append(std::size_t extent) {
     if(rank==TypesafePtr::maxrank) {
-      throw ExceptionTypeError()<<"Maximum shape size is "<<TypesafePtr::maxrank;
+      throwRankExceeded();
     }
     empty=empty || extent==0;
     dims[rank++]=extent;

@@ -21,4 +21,10 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "WithCmd.h"
 
+namespace PLMD::cmd_detail {
 
+void Shape::throwRankExceeded() {
+  throw ExceptionTypeError()<<"Maximum shape size is "<<TypesafePtr::maxrank;
+}
+
+}
