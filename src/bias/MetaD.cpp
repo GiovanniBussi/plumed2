@@ -1929,21 +1929,27 @@ double MetaD::getBiasAndDerivatives(const std::vector<double>& cv, std::vector<d
     } else {
       ThreadWorkArrays<double> derwork(nt,ncv);
       ThreadWorkArrays<double> dpwork(nt,ncv);
-      OpenMPLock derivativeLock;
+      unsigned teamSize=1;
       #pragma omp parallel num_threads(nt)
       {
-        double* omp_deriv=derwork.get(OpenMP::getThreadNum());
+        const unsigned thread=OpenMP::getThreadNum();
+        if(thread==0) {
+          teamSize=OpenMP::getTeamSize();
+        }
+        double* omp_deriv=derwork.get(thread);
         // for performance reasons and thread safety
-        double* dp=dpwork.get(OpenMP::getThreadNum());
+        double* dp=dpwork.get(thread);
         #pragma omp for reduction(+:bias) nowait
         for(unsigned i=rank; i<nhills; i+=stride) {
           bias+=evaluateHillWithDerivatives(cv,nlist_.enabled ? nlist_.index[i] : i,omp_deriv,dp);
         }
-        {
-          std::lock_guard<OpenMPLock> lock(derivativeLock);
-          for(unsigned i=0; i<ncv; i++) {
-            der[i]+=omp_deriv[i];
-          }
+      }
+      // The team has finished writing the work arrays. Fold the short
+      // derivative vectors in thread order, keeping the caller's initial values.
+      for(unsigned thread=0; thread<teamSize; ++thread) {
+        const double* omp_deriv=derwork.get(thread);
+        for(unsigned i=0; i<ncv; ++i) {
+          der[i]+=omp_deriv[i];
         }
       }
     }
