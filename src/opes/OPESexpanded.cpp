@@ -172,6 +172,7 @@ private:
   void dumpStateToFile();
   void updateDeltaF(double);
   double getExpansion(const unsigned) const;
+  double updateDifferences();
 
 public:
   explicit OPESexpanded(const ActionOptions&);
@@ -550,31 +551,35 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
   log.printf("\n");
 }
 
+double OPESexpanded::updateDifferences() {
+  const auto updateDifference = [&](unsigned i) {
+    diff_[i]=-getExpansion(i)+deltaF_[i]/kbt_;
+    return diff_[i];
+  };
+  double diffMax=-std::numeric_limits<double>::max();
+  if(NumOMP_==1) {
+    for(unsigned i=0; i<deltaF_.size(); i++) {
+      diffMax=std::max(diffMax,updateDifference(i));
+    }
+  } else {
+    #pragma omp parallel for num_threads(NumOMP_) reduction(max:diffMax)
+    for(unsigned i=0; i<deltaF_.size(); i++) {
+      diffMax=std::max(diffMax,updateDifference(i));
+    }
+  }
+  if(NumParallel_>1) {
+    comm.Max(diffMax);
+  }
+  return diffMax;
+}
+
 void OPESexpanded::calculate() {
   if(deltaF_size_==0) { //no bias before initialization
     return;
   }
 
 //get diffMax, to avoid over/underflow
-  double diffMax=-std::numeric_limits<double>::max();
-  OpenMPLock maxDiffLock;
-  OpenMP::parallel(NumOMP_,[&]() {
-    double omp_diffMax=-std::numeric_limits<double>::max();
-    #pragma omp for
-    for(unsigned i=0; i<deltaF_.size(); i++) {
-      diff_[i]=(-getExpansion(i)+deltaF_[i]/kbt_);
-      if(diff_[i]>omp_diffMax) {
-        omp_diffMax=diff_[i];
-      }
-    }
-    {
-      std::lock_guard<OpenMPLock> lock(maxDiffLock);
-      diffMax=std::max(diffMax,omp_diffMax);
-    }
-  });
-  if(NumParallel_>1) {
-    comm.Max(diffMax);
-  }
+  const double diffMax=updateDifferences();
 
 //calculate the bias and the forces
   double sum=0;
@@ -691,25 +696,7 @@ void OPESexpanded::update() {
     if(calc_work_) {
       //some copy and paste from calculate()
       //get diffMax, to avoid over/underflow
-      double diffMax=-std::numeric_limits<double>::max();
-      OpenMPLock maxDiffLock;
-      OpenMP::parallel(NumOMP_,[&]() {
-        double omp_diffMax=-std::numeric_limits<double>::max();
-        #pragma omp for
-        for(unsigned i=0; i<deltaF_.size(); i++) {
-          diff_[i]=(-getExpansion(i)+deltaF_[i]/kbt_);
-          if(diff_[i]>omp_diffMax) {
-            omp_diffMax=diff_[i];
-          }
-        }
-        {
-          std::lock_guard<OpenMPLock> lock(maxDiffLock);
-          diffMax=std::max(diffMax,omp_diffMax);
-        }
-      });
-      if(NumParallel_>1) {
-        comm.Max(diffMax);
-      }
+      const double diffMax=updateDifferences();
       //calculate the bias
       double sum=0;
       OpenMP::parallel(NumOMP_,[&]() {

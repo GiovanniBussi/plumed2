@@ -1553,21 +1553,21 @@ void LCPO::updateList(const std::vector<Vector> &pos) {
     // for the rounding of the candidate test)
     const double maxd = 0.45*lcpo_skin/10.;
     const unsigned nlcpo = atoms_.size();
+    const unsigned nt = OpenMP::getNumThreads();
+    const auto atomMoved = [&](unsigned a) {
+      return modulo2(delta(ref_pos_[a], pos[atoms_[a]])) >= maxd*maxd;
+    };
     bool moved = false;
-    OpenMPLock movedLock;
-    OpenMP::parallel(OpenMP::getNumThreads(),[&]() {
-      bool omp_moved=false;
-      #pragma omp for
+    if(nt==1) {
+      for(unsigned a=0; a<nlcpo && !moved; ++a) {
+        moved = atomMoved(a);
+      }
+    } else {
+      #pragma omp parallel for num_threads(nt) reduction(||:moved)
       for(unsigned a=0; a<nlcpo; ++a) {
-        if(modulo2(delta(ref_pos_[a], pos[atoms_[a]])) >= maxd*maxd) {
-          omp_moved = true;
-        }
+        moved = moved || atomMoved(a);
       }
-      {
-        std::lock_guard<OpenMPLock> lock(movedLock);
-        moved=moved || omp_moved;
-      }
-    });
+    }
     if(moved) {
       buildCandidates(pos);
     }
