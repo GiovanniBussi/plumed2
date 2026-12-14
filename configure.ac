@@ -1030,14 +1030,37 @@ PLUMED_REQUIRE_FEATURE([mpi], [test "$mpi_found" = ok], [requires usable native 
 
 # An explicit thread-MPI request has already turned off the native MPI probe.
 thread_mpi_found=no
+THREAD_MPI_RUNTIME_LIBS=
 if test "$mpi_found" != ok && test "$enable_thread_mpi" != no; then
   # OpenMP may be disabled, and older libc implementations require a separate
   # pthread library for the embedded runtime even when C++ links successfully.
   PLUMED_SEARCH_LIBS([pthread_create],[pthread],[thread_mpi_found=yes])
   if test "$thread_mpi_found" = yes; then
     AC_DEFINE([__PLUMED_HAS_THREAD_MPI])
+    if test "$libsearch" = true; then
+      # On older glibc, libstdc++ can resolve weak pthread references before
+      # the runtime launcher opens the kernel. Keep libpthread at startup
+      # even though only the kernel calls pthread_create.
+      AC_MSG_CHECKING([whether to retain a separate libpthread in plumed-runtime])
+      plumed_save_LIBS="$LIBS"
+      LIBS="-Wl,--push-state,--no-as-needed -lpthread -Wl,--pop-state"
+      AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <pthread.h>
+#if !defined(__GLIBC__)
+#error Not glibc
+#elif __GLIBC_PREREQ(2, 34)
+#error No separate pthread implementation
+#endif
+      ]])], [THREAD_MPI_RUNTIME_LIBS="$LIBS"])
+      LIBS="$plumed_save_LIBS"
+      if test -n "$THREAD_MPI_RUNTIME_LIBS"; then
+        AC_MSG_RESULT([yes])
+      else
+        AC_MSG_RESULT([no])
+      fi
+    fi
   fi
 fi
+AC_SUBST([THREAD_MPI_RUNTIME_LIBS])
 PLUMED_REQUIRE_FEATURE([thread-mpi], [test "$thread_mpi_found" = yes], [requires POSIX threads])
 # The provider frontend also supplies runtime-selected serial fallbacks.
 # Compiling it does not select or initialize an MPI implementation.

@@ -660,6 +660,7 @@ HAVE_KENREF
 KENREF_PLUMED_INCLUDE
 PYTHON_BUILD_FOUND
 OPENMP_CXXFLAGS
+THREAD_MPI_RUNTIME_LIBS
 EGREP
 GREP
 CXXCPP
@@ -7586,6 +7587,7 @@ fi
 
 # An explicit thread-MPI request has already turned off the native MPI probe.
 thread_mpi_found=no
+THREAD_MPI_RUNTIME_LIBS=
 if test "$mpi_found" != ok && test "$enable_thread_mpi" != no; then
   # OpenMP may be disabled, and older libc implementations require a separate
   # pthread library for the embedded runtime even when C++ links successfully.
@@ -7709,8 +7711,48 @@ fi
   if test "$thread_mpi_found" = yes; then
     $as_echo "#define __PLUMED_HAS_THREAD_MPI 1" >>confdefs.h
 
+    if test "$libsearch" = true; then
+      # On older glibc, libstdc++ can resolve weak pthread references before
+      # the runtime launcher opens the kernel. Keep libpthread at startup
+      # even though only the kernel calls pthread_create.
+      { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether to retain a separate libpthread in plumed-runtime" >&5
+$as_echo_n "checking whether to retain a separate libpthread in plumed-runtime... " >&6; }
+      plumed_save_LIBS="$LIBS"
+      LIBS="-Wl,--push-state,--no-as-needed -lpthread -Wl,--pop-state"
+      cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+#include <pthread.h>
+#if !defined(__GLIBC__)
+#error Not glibc
+#elif __GLIBC_PREREQ(2, 34)
+#error No separate pthread implementation
+#endif
+
+int
+main ()
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+  THREAD_MPI_RUNTIME_LIBS="$LIBS"
+fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+      LIBS="$plumed_save_LIBS"
+      if test -n "$THREAD_MPI_RUNTIME_LIBS"; then
+        { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+      else
+        { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
+      fi
+    fi
   fi
 fi
+
 
 if test "$enable_thread_mpi" = yes && ! { test "$thread_mpi_found" = yes; }; then
   as_fn_error $? "--enable-thread-mpi=yes requires POSIX threads. See config.log for probe details." "$LINENO" 5
