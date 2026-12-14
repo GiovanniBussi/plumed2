@@ -99,6 +99,15 @@ unsigned getNumThreads();
 /// Returns a unique thread identification number within the current team
 unsigned getThreadNum();
 
+/// Return the actual size of the current team, or one outside a parallel region.
+inline unsigned getTeamSize() {
+#ifdef _OPENMP
+  return omp_get_num_threads();
+#else
+  return 1;
+#endif
+}
+
 /// Whether the caller is inside an active parallel region (false without OpenMP)
 bool inParallel();
 

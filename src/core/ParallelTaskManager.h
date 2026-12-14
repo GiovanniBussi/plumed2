@@ -400,8 +400,8 @@ protected:
   unsigned long actiondata_generation=0;
 //// This is used internally to get the number of elements in the value stash
   std::size_t getValueStashSize() const ;
-/// This is used internally to gather the forces on the threads
-  void gatherThreads( ForceOutput forces );
+/// Add the per-thread forces to the slice owned by one team member
+  void gatherThreads( View<precision> forces, unsigned thread );
 public:
   static void registerKeywords( Keywords& keys );
   ParallelTaskManager(ActionWithVector* av);
@@ -751,7 +751,6 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
     const auto start=OpenMP::TimedLoop::now();
     // the per-thread buffers are sized at setup, and the number of threads cannot grow after init
     plumed_massert( nt<=omp_forces.size(), "more OpenMP threads than when " + action->getLabel() + " was set up" );
-    OpenMPLock forceLock;
     OpenMP::parallel(nt,[&]() {
       const unsigned t=OpenMP::getThreadNum();
       omp_forces[t].assign( omp_forces[t].size(), 0.0 );
@@ -839,10 +838,7 @@ void ParallelTaskManager<T>::applyForces( std::vector<double>& forcesForApply, b
         }
       }
 
-      {
-        std::lock_guard<OpenMPLock> lock(forceLock);
-        gatherThreads( ForceOutput::create(omp_forces[t], forcesForApply ) );
-      }
+      gatherThreads( View<precision>(forces.ffa.data(),forces.ffa.size()), t );
     });
     forcesLoop.record(start,nlocal,nt);
     forces.update();
@@ -905,12 +901,21 @@ void ParallelTaskManager<T>::gatherSharedIndexForces( const ParallelActionsInput
 }
 
 template <class T>
-void ParallelTaskManager<T>::gatherThreads( ForceOutput forces ) {
-  //Forceoutput is basically two spans, so it is ok to pass it by value
-  unsigned k=0;
-  for(unsigned n=forces.total.size()-forces.per_thread.size(); n<forces.total.size(); ++n) {
-    forces.total[n] += forces.per_thread[k];
-    ++k;
+void ParallelTaskManager<T>::gatherThreads( View<precision> forces, unsigned thread ) {
+  // Only the actual team initialized its buffers. The task loop's barrier
+  // completes both those buffers and the direct writes into forces.
+  const unsigned teamSize = OpenMP::getTeamSize();
+  const std::size_t count = omp_forces[thread].size();
+  const std::size_t offset = forces.size()-count;
+  const std::size_t begin = count*thread/teamSize;
+  const std::size_t end = count*(thread+1)/teamSize;
+  // Use contiguous slices so the loop over force elements can vectorize.
+  // Each slice takes contributions in increasing thread index order.
+  for(unsigned worker=0; worker<teamSize; ++worker) {
+    const auto& threadForces = omp_forces[worker];
+    for(std::size_t i=begin; i<end; ++i) {
+      forces[offset+i] += threadForces[i];
+    }
   }
 }
 
