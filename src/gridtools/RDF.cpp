@@ -124,8 +124,12 @@ RDF::RDF(const ActionOptions&ao):
     Tools::interpretRanges( bwords );
     Tools::convert( bwords.size()+1, str_norm_atoms );
   }
-  // Retrieve the number of atoms
-  readInputLine( getShortcutLabel() + "_mat: DISTANCE_MATRIX CUTOFF=" + cutoff + " " + atom_str);
+  // Keep the original weight gate, including at the support boundary.
+  // Leave room for rounding in the squared-distance test.
+  double radius;
+  const bool prune = Tools::convertNoexcept( cutoff, radius ) && radius>0 && std::isfinite(radius);
+  const std::string cutoff_options = prune ? "(" + cutoff + ")*(1+1e-12) STRICT_CUTOFF" : cutoff;
+  readInputLine( getShortcutLabel() + "_mat: DISTANCE_MATRIX CUTOFF=" + cutoff_options + " " + atom_str);
 
   // Calculate weights of distances
   readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");

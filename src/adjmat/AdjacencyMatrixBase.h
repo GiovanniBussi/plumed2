@@ -36,6 +36,7 @@ private:
   LinkCells linkcells, threecells;
   std::vector<unsigned> ablocks, threeblocks;
   double nl_cut, nl_cut2;
+  double strict_cutoff2 = 0.0;
   unsigned maxcol;
   unsigned nl_stride;
   unsigned natoms_per_list;
@@ -45,7 +46,7 @@ protected:
   Vector getPosition( const unsigned& indno, MultiValue& myvals ) const ;
   void addAtomDerivatives( const unsigned& indno, const Vector& der, MultiValue& myvals ) const ;
   void addThirdAtomDerivatives( const unsigned& indno, const Vector& der, MultiValue& myvals ) const ;
-  void setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut=-1.0 );
+  void setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut=-1.0, bool strict=false );
   void addBoxDerivatives( const Tensor& vir, MultiValue& myvals ) const ;
 public:
   static void registerKeywords( Keywords& keys );

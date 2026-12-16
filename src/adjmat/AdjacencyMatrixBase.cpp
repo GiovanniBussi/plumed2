@@ -193,12 +193,18 @@ void AdjacencyMatrixBase::setupThirdAtomBlock( const std::vector<AtomNumber>& tc
   log.printf("\n");
 }
 
-void AdjacencyMatrixBase::setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut ) {
+void AdjacencyMatrixBase::setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut, bool strict ) {
   if( read_one_group && symmetric ) {
     getPntrToComponent(0)->setSymmetric( true );
   }
   if( nl_cut>0 && lcut>nl_cut ) {
     error("D_MAX for switching functions should be shorter than neighbor list cutoff");
+  }
+  if( strict ) {
+    if( nl_cut>0 || nl_stride!=1 ) {
+      error("STRICT_CUTOFF cannot be combined with a separate neighbor list cutoff or stride");
+    }
+    strict_cutoff2=lcut*lcut;
   }
 
   if( tcut<0 ) {
@@ -278,7 +284,7 @@ void AdjacencyMatrixBase::updateNeighbourList() {
         unsigned natoms=1;
         indices[0]=pTaskList[i];
         linkcells.retrieveAtomsInCells( ncells_required, cells_required, natoms, indices );
-        if( nl_stride==1 ) {
+        if( nl_stride==1 && strict_cutoff2==0 ) {
           if( nt>1 ) {
             omp_nlist[indices[0]]=0;
           } else {
@@ -309,11 +315,12 @@ void AdjacencyMatrixBase::updateNeighbourList() {
             nlist[indices[0]] = 0;
           }
           unsigned lstart = getConstPntrToComponent(0)->getShape()[0] + indices[0]*(1+natoms_per_list);
+          const double cutoff2 = strict_cutoff2>0 ? strict_cutoff2 : nl_cut2;
           for(unsigned j=0; j<natoms; ++j) {
             double d2;
-            if ( (d2=t_atoms[j][0]*t_atoms[j][0])<nl_cut2 &&
-                 (d2+=t_atoms[j][1]*t_atoms[j][1])<nl_cut2 &&
-                 (d2+=t_atoms[j][2]*t_atoms[j][2])<nl_cut2 ) {
+            if ( (d2=t_atoms[j][0]*t_atoms[j][0])<cutoff2 &&
+                 (d2+=t_atoms[j][1]*t_atoms[j][1])<cutoff2 &&
+                 (d2+=t_atoms[j][2]*t_atoms[j][2])<cutoff2 ) {
               if( nt>1 ) {
                 omp_nlist[ lstart + omp_nlist[indices[0]] ] = indices[j];
                 omp_nlist[indices[0]]++;

@@ -54,6 +54,8 @@ PLUMED_REGISTER_ACTION(DistanceMatrix,"DISTANCE_MATRIX")
 void DistanceMatrix::registerKeywords( Keywords& keys ) {
   AdjacencyMatrixBase::registerKeywords( keys );
   keys.add("compulsory","CUTOFF","-1","use a link cells algorithm with this cutoff to optimise the calculation - distances (but not derivatives) for atoms that are further apart than this cutoff and that in the same link cells will still be computed");
+  keys.addFlag("STRICT_CUTOFF",false,"store only distances within the positive CUTOFF, using a neighbor list rebuilt every step");
+  keys.reset_style("STRICT_CUTOFF","hidden");
 }
 
 DistanceMatrix::DistanceMatrix( const ActionOptions& ao ):
@@ -62,12 +64,19 @@ DistanceMatrix::DistanceMatrix( const ActionOptions& ao ):
   // And set the link cell cutoff
   log.printf("  weight is distance between atoms \n");
   parse("CUTOFF",cutoff);
+  bool strict;
+  parseFlag("STRICT_CUTOFF",strict);
+  if( strict && !(cutoff>0 && std::isfinite(cutoff)) ) {
+    error("STRICT_CUTOFF requires a finite positive CUTOFF");
+  }
   if( cutoff<0 ) {
     setLinkCellCutoff( true, std::numeric_limits<double>::max() );
   } else {
     log.printf("  using link cells with cutoff %f to optimise calculation \n", cutoff);
-    warning("some distances that are greater than the cutoff will still be evaluated. If you want to ignore them you will need to use a further CUSTOM action in your PLUMED input as detailed in the manual for version 2.11 or higher");
-    setLinkCellCutoff( true, cutoff );
+    if( !strict ) {
+      warning("some distances that are greater than the cutoff will still be evaluated. If you want to ignore them you will need to use a further CUSTOM action in your PLUMED input as detailed in the manual for version 2.11 or higher");
+    }
+    setLinkCellCutoff( true, cutoff, -1.0, strict );
   }
 }
 
