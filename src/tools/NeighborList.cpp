@@ -287,7 +287,7 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
     const std::size_t maxcandidates=useShifts ? candidates.getMaximimumCombination(nsearched) : 0;
     OpenMP::parallel(nt,[&]() {
       auto & private_flat_nl=thread_flat_nl[OpenMP::getThreadNum()];
-      std::vector<unsigned> cells_required(cells.getNumberOfCells());
+      std::array<unsigned,LinkCells::maxRequiredCells> cells_required;
       // one more element: a candidate is written before it is known if it is kept
       std::vector<unsigned> kept(maxcandidates+1);
       #pragma omp for schedule(static) nowait
@@ -312,7 +312,7 @@ void NeighborList::update(const std::vector<Vector>& positions, const Pbc& pbc) 
         }
         auto cell = cells.findMyCell(c);
         unsigned ncells_required=0;
-        cells.addRequiredCells(cell,ncells_required, cells_required,do_pbc_);
+        cells.addRequiredCells(cell,ncells_required,make_view(cells_required),do_pbc_);
         for (auto A : atomsInC) {
           for (unsigned cb=0; cb <ncells_required ; ++cb) {
             for (auto B : candidates.getCellIndexes(cells_required[cb])) {

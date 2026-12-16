@@ -65,6 +65,8 @@ public:
   };
 /// The largest value accepted by setSubdivision
   static constexpr unsigned maxSubdivision=LinkCellsView::maxSubdivision;
+/// Maximum number of cells added by a single addRequiredCells call
+  static constexpr unsigned maxRequiredCells=(2*maxSubdivision+1)*(2*maxSubdivision+1)*(2*maxSubdivision+1);
 /// Minimum number of atoms per thread when searching the neighbors of the atoms
 /// (createNeighborList, NeighborList::update): a search costs about a microsecond
   static constexpr unsigned minAtomsPerThreadNeighborList=16;
@@ -208,9 +210,15 @@ public:
   std::array<unsigned,3> findMyCell( Vector pos ) const ;
 /// Returns the "coordinate" of the cell index, assumes that cellIndex < getNumberOfCells()
   std::array<unsigned,3> findMyCell( unsigned cellIndex ) const ;
-/// Get the list of cells we need to surround the a particular cell
+/// Append the cells surrounding celn, skipping cells already in the prefix.
 ///
-/// usePbc toggles the use of pbcs for the input cell (celln)
+/// The first ncells_required entries must be initialized and the buffer must
+/// have room for the cells to be appended (at most maxRequiredCells per call).
+/// usePbc toggles periodic wrapping of cell indices.
+  void addRequiredCells( const std::array<unsigned,3>& celn,
+                         unsigned& ncells_required,
+                         View<unsigned> cells_required,
+                         bool usePbc=true) const ;
   void addRequiredCells( const std::array<unsigned,3>& celn,
                          unsigned& ncells_required,
                          std::vector<unsigned>& cells_required,

@@ -362,11 +362,19 @@ void LinkCells::addRequiredCells( const std::array<unsigned,3>& celn,
                                   unsigned& ncells_required,
                                   std::vector<unsigned>& cells_required,
                                   const bool usePbc) const {
+  addRequiredCells(celn,ncells_required,make_view(cells_required),usePbc);
+}
+
+void LinkCells::addRequiredCells( const std::array<unsigned,3>& celn,
+                                  unsigned& ncells_required,
+                                  View<unsigned> cells_required,
+                                  const bool usePbc) const {
 #define LINKC_MIN(n) LinkCellsView::firstCell(celn[n],ncells[n],usePbc,nsub)
 #define LINKC_MAX(n) LinkCellsView::endCell(celn[n],ncells[n],usePbc,nsub)
 #define LINKC_PBC(n,num) ((n<0)? n+num : n%num )
   unsigned nnew_cells=0;
   plumed_dbg_assert((celn[0] < ncells[0]) && (celn[1] < ncells[1]) && (celn[2] < ncells[2]));
+  plumed_dbg_assert(ncells_required<=cells_required.size());
 
   const int minX=LINKC_MIN(0);
   const int maxX=LINKC_MAX(0);
@@ -392,6 +400,7 @@ void LinkCells::addRequiredCells( const std::array<unsigned,3>& celn,
           }
         }
         if( !added ) {
+          plumed_dbg_assert(ncells_required+nnew_cells<cells_required.size());
           cells_required[ncells_required+nnew_cells]=mybox;
           nnew_cells++;
         }
@@ -598,7 +607,7 @@ void LinkCells::createNeighborList( unsigned nat,
     std::vector<unsigned> found;
     // one more element: a candidate is written before it is known if it is kept
     std::vector<unsigned> indices( 2+maxcandidates );
-    std::vector<unsigned> cells_required( getNumberOfCells() );
+    std::array<unsigned,maxRequiredCells> cells_required;
     unsigned mymax=1;
     #pragma omp for schedule(static) nowait
     for(unsigned i=0; i<pos.size(); ++i) {
@@ -610,7 +619,7 @@ void LinkCells::createNeighborList( unsigned nat,
         natoms = keep.n;
       } else {
         unsigned ncells_required=0;
-        addRequiredCells( findMyCell( pos[i] ), ncells_required, cells_required );
+        addRequiredCells( findMyCell( pos[i] ), ncells_required, make_view(cells_required) );
         retrieveAtomsInCells( ncells_required,
                               make_const_view(cells_required),
                               natoms,
