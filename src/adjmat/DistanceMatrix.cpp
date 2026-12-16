@@ -181,7 +181,9 @@ void DistanceMatrix::parseInput( AdjacencyMatrixBase<DistanceMatrix>* action ) {
     if( !strict ) {
       action->warning("some distances that are greater than the cutoff will still be evaluated. If you want to ignore them you will need to use a further CUSTOM action in your PLUMED input as detailed in the manual");
     }
-    action->setLinkCellCutoff( true, cutoff, -1.0, strict );
+    // Test the cutoff on the same displacement used to calculate the distance.
+    // Wrapping the positions separately loses precision for unwrapped trajectories.
+    action->setLinkCellCutoff( true, cutoff, -1.0, strict, false, false );
   }
 }
 

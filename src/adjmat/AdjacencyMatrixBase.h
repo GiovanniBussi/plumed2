@@ -116,6 +116,7 @@ private:
 /// True if the matrix elements are exactly zero beyond the link cell cutoff: the
 /// neighbour lists then hold only the atoms within the cutoff
   bool exact_cutoff{false};
+  bool use_cell_images_for_cutoff{true};
 /// The same for the third atoms (GROUPC, HYDROGENS, ...): only those within the cutoff of the
 /// central atom are in the lists
   bool exact_three_cutoff{false};
@@ -157,7 +158,7 @@ public:
 /// tcut is the cutoff for the third atoms (lcut if negative); with exactThree=true
 /// a third atom further than tcut from the central atom contributes exactly zero,
 /// so the lists of the third atoms hold only the atoms within tcut
-  void setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut=-1.0, const bool exact=false, const bool exactThree=false );
+  void setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut=-1.0, const bool exact=false, const bool exactThree=false, const bool useCellImages=true );
   static void performTask( std::size_t task_index,
                            const AdjacencyMatrixData<CV>& actiondata,
                            ParallelActionsInput& input,
@@ -370,11 +371,13 @@ void AdjacencyMatrixBase<CV, myPTM>::setLinkCellCutoff( const bool& symmetric,
     const double& lcut,
     double tcut,
     const bool exact,
-    const bool exactThree ) {
+    const bool exactThree,
+    const bool useCellImages ) {
   if( read_one_group && symmetric ) {
     getPntrToComponent(0)->setSymmetric( true );
   }
   exact_cutoff = exact;
+  use_cell_images_for_cutoff = useCellImages;
   if( nl_cut>0 && lcut>nl_cut ) {
     error("D_MAX for switching functions should be shorter than neighbor list cutoff");
   }
@@ -479,7 +482,8 @@ void AdjacencyMatrixBase<CV, myPTM>::calculate() {
                                   getPbc(),
                                   natoms_per_list,
                                   nlist_v,
-                                  exact_cutoff );
+                                  exact_cutoff,
+                                  use_cell_images_for_cutoff );
     if( threeblocks.size()>0 ) {
       std::vector<Vector> ltmp_pos3( threeblocks.size() );
       for(unsigned i=0; i<threeblocks.size(); ++i) {
