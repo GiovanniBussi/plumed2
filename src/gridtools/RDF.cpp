@@ -188,8 +188,13 @@ RDF::RDF(const ActionOptions&ao):
     atom_str="GROUPA=" + groupa_str + " GROUPB=" + groupb_str;
   }
 
-  // Calculate all the distances
-  readInputLine( getShortcutLabel() + "_mat: DISTANCE_MATRIX LINKCELL_CUTOFF=" + cutoff + " " + atom_str);
+  // Keep the original weight gate, including at the support boundary.
+  // Leave room for rounding in the squared-distance test.
+  // The per-center KDE also uses an atom-index matrix with a different layout.
+  double radius;
+  const bool prune = !noaverage && Tools::convertNoexcept( cutoff, radius ) && radius>0 && std::isfinite(radius);
+  const std::string cutoff_options = prune ? "(" + cutoff + ")*(1+1e-12) STRICT_CUTOFF" : cutoff;
+  readInputLine( getShortcutLabel() + "_mat: DISTANCE_MATRIX LINKCELL_CUTOFF=" + cutoff_options + " " + atom_str);
   // Get the shape of the matrix
   std::vector<std::string> shape_str(2);
   getDistanceMatrixShape( getShortcutLabel() + "_mat", this, shape_str );
@@ -227,7 +232,8 @@ RDF::RDF(const ActionOptions&ao):
     readInputLine( getShortcutLabel() + "_vol: VOLUME" );
   }
   // Calculate weights of distances
-  readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat FUNC=step(" + cutoff + "-x) PERIODIC=NO");
+  const std::string weight_mask = prune ? " MASK=" + getShortcutLabel() + "_mat" : "";
+  readInputLine( getShortcutLabel() + "_wmat: CUSTOM ARG=" + getShortcutLabel() + "_mat" + weight_mask + " FUNC=step(" + cutoff + "-x) PERIODIC=NO");
   // Now create a histogram from the contact matrix
   unsigned clear, stride;
   parse("CLEAR",clear);

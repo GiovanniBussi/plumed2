@@ -1,0 +1,14 @@
+#! FIELDS rdf_mat rdf drdf_rdf_mat
+#! SET min_rdf_mat 0
+#! SET max_rdf_mat 1
+#! SET nbins_rdf_mat  8
+#! SET periodic_rdf_mat false
+   0.0000      inf      nan
+   0.1250   0.0000   0.0000
+   0.2500   0.0000   0.0000
+   0.3750   0.3234  -1.7246
+   0.5000   0.0000   0.0000
+   0.6250   0.0000   0.0000
+   0.7500   0.0000   0.0000
+   0.8750   0.0000   0.0000
+   1.0000   0.0455  -0.0909
