@@ -1,3 +1,4 @@
+# Translate the same geometry to large unwrapped coordinates in the second frame.
 # Includes a distance at MAXR, one just outside the support, and a short pair.
 rdf: RDF GROUP=1-7 MAXR=1 GRID_BIN=8 KERNEL=DISCRETE DENSITY=1 CLEAR=0
 DUMPGRID ARG=rdf FILE=rdf.dat STRIDE=1 FMT=%8.4f

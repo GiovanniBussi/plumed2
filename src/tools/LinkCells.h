@@ -260,6 +260,8 @@ public:
 ///        the atoms of the 27 cells around the central atom, up to ~2-3 cutoffs away: with
 ///        a short cutoff in a dense system most of them are beyond it. Use it only when
 ///        the quantity computed from the list is exactly zero beyond the cutoff.
+/// @param useCellImages if false, test the cutoff with the original positions and a
+///        minimum-image displacement, even when the cells determine the image.
   void createNeighborList( unsigned nat,
                            View<const Vector> pos,
                            View<const unsigned> ind,
@@ -269,7 +271,8 @@ public:
                            const Pbc& pbc,
                            unsigned& natoms_per_list,
                            std::vector<std::size_t>& nlist,
-                           const bool applyCutoff=false ) ;
+                           const bool applyCutoff=false,
+                           const bool useCellImages=true ) ;
 };
 
 inline

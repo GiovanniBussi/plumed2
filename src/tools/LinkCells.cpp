@@ -549,7 +549,8 @@ void LinkCells::createNeighborList( unsigned nat,
                                     const Pbc& pbc,
                                     unsigned& natoms_per_list,
                                     std::vector<std::size_t>& nlist,
-                                    const bool applyCutoff ) {
+                                    const bool applyCutoff,
+                                    const bool useCellImages ) {
   const bool useCutoff = applyCutoff && link_cutoff<std::sqrt(std::numeric_limits<double>::max());
   // with the distance test smaller cells give fewer candidates beyond the cutoff
   requestedSubdivision = useCutoff ? maxSubdivision : 1;
@@ -557,7 +558,7 @@ void LinkCells::createNeighborList( unsigned nat,
   const bool limitWasSet = limitCellsByAtoms;
   limitCellsByAtoms = true;
   // with the distance test the wrapped positions are stored with the cells (see getView)
-  buildCellLists( neigh_pos, neigh_ind, pbc, useCutoff );
+  buildCellLists( neigh_pos, neigh_ind, pbc, useCutoff && useCellImages );
   limitCellsByAtoms = limitWasSet;
   // the largest number of atoms in the cells searched for one atom
   unsigned maxcandidates=innerCollection.getMaximimumCombination((2*nsub+1)*(2*nsub+1)*(2*nsub+1));
@@ -568,7 +569,7 @@ void LinkCells::createNeighborList( unsigned nat,
   // When the cell of a candidate fixes its periodic image, the minimum image distance
   // is not needed for each candidate (they are many more than the atoms within the cutoff):
   // see getView
-  const bool useShifts = useCutoff && cellsFixImages();
+  const bool useShifts = useCutoff && useCellImages && cellsFixImages();
   const LinkCellsView view = useShifts ? getView() : LinkCellsView{};
   // otherwise the distance test needs the position of a candidate from its index: the
   // cell lists hold the indices of neigh_ind, the positions are in neigh_pos
