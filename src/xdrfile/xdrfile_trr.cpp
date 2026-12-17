@@ -453,7 +453,8 @@ static int do_htrn(XDRFILE *xd,mybool bRead,t_trnheader *sh,
 }
 
 static int do_trn(XDRFILE *xd,mybool bRead,int *step,float *t,float *lambda,
-				  matrix box,int *natoms,rvec *x,rvec *v,rvec *f)
+				  matrix box,int *natoms,rvec *x,rvec *v,rvec *f,
+                  bool *has_positions=nullptr)
 {
     t_trnheader *sh;
     int result;
@@ -476,6 +477,11 @@ static int do_trn(XDRFILE *xd,mybool bRead,int *step,float *t,float *lambda,
     if ((result = do_trnheader(xd,bRead,sh)) != exdrOK)
         return result;
     if (bRead) {
+        /* The coordinate reader reuses a buffer sized for *natoms atoms. */
+        if (has_positions && sh->natoms != *natoms) {
+            free(sh);
+            return exdrHEADER;
+        }
         *natoms = sh->natoms;
         *step   = sh->step;
         *t      = sh->td;
@@ -484,6 +490,8 @@ static int do_trn(XDRFILE *xd,mybool bRead,int *step,float *t,float *lambda,
     if ((result = do_htrn(xd,bRead,sh,box,x,v,f)) != exdrOK)
         return result;
 
+    if (has_positions)
+        *has_positions = sh->x_size != 0;
     free(sh);
   
     return exdrOK;
@@ -522,6 +530,22 @@ int read_trr(XDRFILE *xd,int natoms,int *step,float *t,float *lambda,
 			 matrix box,rvec *x,rvec *v,rvec *f)
 {
 	return do_trn(xd,1,step,t,lambda,box,&natoms,x,v,f);
+}
+
+int read_trr_with_positions(XDRFILE *xd,int natoms,int *step,float *t,
+                            matrix box,rvec *x,unsigned *skipped)
+{
+    for (;;) {
+        float lambda;
+        bool has_positions;
+        if (box)
+            memset(box,0,sizeof(matrix));
+        int frame_natoms = natoms;
+        int result = do_trn(xd,1,step,t,&lambda,box,&frame_natoms,x,nullptr,nullptr,&has_positions);
+        if (result != exdrOK || has_positions)
+            return result;
+        ++*skipped;
+    }
 }
 
 }

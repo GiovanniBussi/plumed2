@@ -1,0 +1,24 @@
+type=driver
+arg="--plumed plumed.dat --itrr mixed.trr --timestep 1 --trajectory-stride 0"
+
+function plumed_regtest_after(){
+  # mixed.trr has a velocity-only frame before and after the coordinate frames,
+  # and a force-only frame between them. positionless.trr has only velocities.
+  sed 's/FILE=colvar/FILE=colvar.positionless/' plumed.dat > plumed_positionless.dat
+  $plumed driver --plumed plumed_positionless.dat --itrr positionless.trr > positionless.out 2>&1
+  local status=$?
+  if test "$status" -eq 0 || test "$status" -ge 128 ||
+     ! grep -q 'could not read any frame with positions' positionless.out ; then
+    echo "positionless: expected a missing positions error" > checks
+  else
+    echo "positionless: rejected" > checks
+  fi
+  if $plumed config -q has molfile_plugins &&
+     ! $plumed config -q has external_molfile_plugins ; then
+    sed 's/FILE=colvar/FILE=colvar.molfile/' plumed.dat > plumed_molfile.dat
+    if ! $plumed driver --plumed plumed_molfile.dat --mf_trr mixed.trr > molfile.out 2>&1 ||
+       ! awk 'NF==2 { if ($2!=++n) exit 1 } END { if (n!=2) exit 1 }' colvar.molfile ; then
+      echo "molfile: expected only two coordinate frames" >> checks
+    fi
+  fi
+}

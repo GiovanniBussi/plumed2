@@ -173,6 +173,9 @@ detect it and enable it.
 Notice that the xdrfile implementation of xtc and trr
 is more robust than the molfile one, since it provides support for generic cell shapes.
 In addition, it allows \ref DUMPATOMS to write compressed xtc files.
+The `--itrr` reader and the bundled `--mf_trr` plugin skip TRR frames without
+positions. Use `--trajectory-stride 0` with `--itrr` to use the steps stored in
+the remaining frames.
 
 \par Multiple replicas
 
@@ -780,6 +783,7 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
 
   }
   bool lstep=true;
+  unsigned skippedTrrFrames=0;
   while(true) {
     if(!noatoms&&!parseOnly) {
       if(use_molfile==true) {
@@ -791,6 +795,12 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
         int rc;
         rc = api->read_next_timestep(h_in, natoms, &ts_in);
         if(rc==MOLFILE_EOF) {
+#ifndef __PLUMED_HAS_EXTERNAL_MOLFILE_PLUGINS
+          if(trajectory_fmt=="trr" && checknatoms<0) {
+            std::fprintf(stderr,"ERROR: could not read any frame with positions from the trr file %s\n",trajectoryFile.c_str());
+            return 1;
+          }
+#endif
           break;
         }
 #endif
@@ -1182,22 +1192,23 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
 // here we cannot use a std::vector<rvec> since it does not compile.
 // we thus use a std::unique_ptr<rvec[]>
         auto pos=Tools::make_unique<xdrfile::rvec[]>(natoms);
-        float prec,lambda;
+        float prec;
         int ret=xdrfile::exdrOK;
         if(trajectory_fmt=="xdr-xtc") {
           ret=xdrfile::read_xtc(xd,natoms,&localstep,&time,box,pos.get(),&prec);
         }
         if(trajectory_fmt=="xdr-trr") {
-          ret=xdrfile::read_trr(xd,natoms,&localstep,&time,&lambda,box,pos.get(),NULL,NULL);
-        }
-        if(stride==0) {
-          step=localstep;
-        }
-        if(ret==xdrfile::exdrENDOFFILE) {
-          break;
+          ret=xdrfile::read_trr_with_positions(xd,natoms,&localstep,&time,box,pos.get(),&skippedTrrFrames);
+          if(ret!=xdrfile::exdrOK && first_step && skippedTrrFrames>0) {
+            std::fprintf(stderr,"ERROR: could not read any frame with positions from the trr file %s\n",trajectoryFile.c_str());
+            return 1;
+          }
         }
         if(ret!=xdrfile::exdrOK) {
           break;
+        }
+        if(stride==0) {
+          step=localstep;
         }
         for(unsigned i=0; i<3; i++)
           for(unsigned j=0; j<3; j++) {
@@ -1502,6 +1513,9 @@ int Driver<real>::main(FILE* in,FILE*out,Communicator& pc) {
     }
 
     step+=stride;
+  }
+  if(skippedTrrFrames>0 && intracomm.Get_rank()==0) {
+    std::fprintf(stderr,"WARNING: skipped %u trr frames without positions\n",skippedTrrFrames);
   }
   if(!parseOnly) {
     p.cmd("runFinalJobs");
