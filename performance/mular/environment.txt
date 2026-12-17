@@ -1,0 +1,11 @@
+Wed Dec 16 19:37:34 UTC 2026
+Linux [host] 4.18.0-553.150.1.el8_10.x86_64 #1 SMP Fri Jul 31 22:32:27 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+c++ (GCC) 12.2.0
+Copyright (C) 2022 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+PLUMED threads=1
+timed steps=24
+repetitions=3
+ 13th Gen Intel(R) Core(TM) i5-13500

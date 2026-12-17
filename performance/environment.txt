@@ -1,0 +1,9 @@
+Wed Dec 16 15:06:19 UTC 2026
+Darwin [host] 24.6.0 Darwin Kernel Version 24.6.0: Sun Oct 11 23:44:08 PDT 2026; root:xnu-11417.140.69.713.47~2/RELEASE_ARM64_T8112 arm64
+Apple clang version 17.0.0 (clang-1700.6.3.2)
+Target: arm64-apple-darwin24.6.0
+Thread model: posix
+InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+PLUMED threads=1
+timed steps=24
+repetitions=3

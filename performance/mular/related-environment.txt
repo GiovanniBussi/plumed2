@@ -1,0 +1,5 @@
+Linux-4.18.0-553.150.1.el8_10.x86_64-x86_64-with-glibc2.28
+c++ (GCC) 12.2.0
+Copyright (C) 2022 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.

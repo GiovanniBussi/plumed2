@@ -1,0 +1,60 @@
+bcc-0.01 0 old 6.58899 ms/step
+bcc-0.01 0 patched 6.28822 ms/step
+bcc-0.01 0 masked 5.63442 ms/step
+patched CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+masked CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.01 1 old 6.8458 ms/step
+bcc-0.01 1 patched 6.23464 ms/step
+bcc-0.01 1 masked 5.79375 ms/step
+patched CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+masked CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.01 2 old 6.51812 ms/step
+bcc-0.01 2 patched 6.28616 ms/step
+bcc-0.01 2 masked 5.64123 ms/step
+patched CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+masked CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.06 0 old 10.6529 ms/step
+bcc-0.06 0 patched 10.1482 ms/step
+bcc-0.06 0 masked 9.25887 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+masked CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.06 1 old 10.5513 ms/step
+bcc-0.06 1 patched 10.0311 ms/step
+bcc-0.06 1 masked 9.26178 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+masked CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.06 2 old 10.8748 ms/step
+bcc-0.06 2 patched 9.99392 ms/step
+bcc-0.06 2 masked 9.25011 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+masked CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.12 0 old 27.0143 ms/step
+bcc-0.12 0 patched 26.1382 ms/step
+bcc-0.12 0 masked 26.5577 ms/step
+patched CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+masked CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+bcc-0.12 1 old 26.9678 ms/step
+bcc-0.12 1 patched 26.4538 ms/step
+bcc-0.12 1 masked 26.415 ms/step
+patched CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+masked CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+bcc-0.12 2 old 26.7375 ms/step
+bcc-0.12 2 patched 26.4142 ms/step
+bcc-0.12 2 masked 26.3022 ms/step
+patched CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+masked CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+ice-864 0 old 3.33256 ms/step
+ice-864 0 patched 3.52198 ms/step
+ice-864 0 masked 3.23192 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+masked CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+ice-864 1 old 3.39572 ms/step
+ice-864 1 patched 3.72164 ms/step
+ice-864 1 masked 3.39582 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+masked CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+ice-864 2 old 3.46936 ms/step
+ice-864 2 patched 3.639 ms/step
+ice-864 2 masked 3.3899 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+masked CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17

@@ -1,0 +1,120 @@
+bcc-0.01 value replicate 0
+v2.10-before CV 1.11e-16, bias 0, virial 0, forces 0
+v2.10-after CV 1.11e-16, bias 0, virial 0, forces 0
+v2.11-before CV 1.11e-16, bias 0, virial 0, forces 0
+v2.11-after CV 1.11e-16, bias 0, virial 0, forces 0
+bcc-0.01 value replicate 1
+v2.10-before CV 1.11e-16, bias 0, virial 0, forces 0
+v2.10-after CV 1.11e-16, bias 0, virial 0, forces 0
+v2.11-before CV 1.11e-16, bias 0, virial 0, forces 0
+v2.11-after CV 1.11e-16, bias 0, virial 0, forces 0
+bcc-0.01 value replicate 2
+v2.10-before CV 1.11e-16, bias 0, virial 0, forces 0
+v2.10-after CV 1.11e-16, bias 0, virial 0, forces 0
+v2.11-before CV 1.11e-16, bias 0, virial 0, forces 0
+v2.11-after CV 1.11e-16, bias 0, virial 0, forces 0
+bcc-0.01 force replicate 0
+v2.10-before CV 1.11e-16, bias 1.39e-17, virial 4.16e-17, forces 1.39e-17
+v2.10-after CV 1.11e-16, bias 1.39e-17, virial 4.16e-17, forces 1.39e-17
+v2.11-before CV 1.11e-16, bias 1.39e-17, virial 4.58e-16, forces 1.39e-17
+v2.11-after CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.01 force replicate 1
+v2.10-before CV 1.11e-16, bias 1.39e-17, virial 4.16e-17, forces 1.39e-17
+v2.10-after CV 1.11e-16, bias 1.39e-17, virial 4.16e-17, forces 1.39e-17
+v2.11-before CV 1.11e-16, bias 1.39e-17, virial 4.58e-16, forces 1.39e-17
+v2.11-after CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.01 force replicate 2
+v2.10-before CV 1.11e-16, bias 1.39e-17, virial 4.16e-17, forces 1.39e-17
+v2.10-after CV 1.11e-16, bias 1.39e-17, virial 4.16e-17, forces 1.39e-17
+v2.11-before CV 1.11e-16, bias 1.39e-17, virial 4.58e-16, forces 1.39e-17
+v2.11-after CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.06 value replicate 0
+v2.10-before CV 3.33e-16, bias 0, virial 0, forces 0
+v2.10-after CV 3.33e-16, bias 0, virial 0, forces 0
+v2.11-before CV 3.33e-16, bias 0, virial 0, forces 0
+v2.11-after CV 3.33e-16, bias 0, virial 0, forces 0
+bcc-0.06 value replicate 1
+v2.10-before CV 3.33e-16, bias 0, virial 0, forces 0
+v2.10-after CV 3.33e-16, bias 0, virial 0, forces 0
+v2.11-before CV 3.33e-16, bias 0, virial 0, forces 0
+v2.11-after CV 3.33e-16, bias 0, virial 0, forces 0
+bcc-0.06 value replicate 2
+v2.10-before CV 3.33e-16, bias 0, virial 0, forces 0
+v2.10-after CV 3.33e-16, bias 0, virial 0, forces 0
+v2.11-before CV 3.33e-16, bias 0, virial 0, forces 0
+v2.11-after CV 3.33e-16, bias 0, virial 0, forces 0
+bcc-0.06 force replicate 0
+v2.10-before CV 3.33e-16, bias 3.33e-16, virial 3.47e-17, forces 8.67e-18
+v2.10-after CV 3.33e-16, bias 3.33e-16, virial 3.47e-17, forces 8.67e-18
+v2.11-before CV 3.33e-16, bias 3.33e-16, virial 9.85e-16, forces 1.04e-17
+v2.11-after CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.06 force replicate 1
+v2.10-before CV 3.33e-16, bias 3.33e-16, virial 3.47e-17, forces 8.67e-18
+v2.10-after CV 3.33e-16, bias 3.33e-16, virial 3.47e-17, forces 8.67e-18
+v2.11-before CV 3.33e-16, bias 3.33e-16, virial 9.85e-16, forces 1.04e-17
+v2.11-after CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.06 force replicate 2
+v2.10-before CV 3.33e-16, bias 3.33e-16, virial 3.47e-17, forces 8.67e-18
+v2.10-after CV 3.33e-16, bias 3.33e-16, virial 3.47e-17, forces 8.67e-18
+v2.11-before CV 3.33e-16, bias 3.33e-16, virial 9.85e-16, forces 1.04e-17
+v2.11-after CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.12 value replicate 0
+v2.10-before CV 1.11e-15, bias 0, virial 0, forces 0
+v2.10-after CV 1.11e-15, bias 0, virial 0, forces 0
+v2.11-before CV 1.11e-15, bias 0, virial 0, forces 0
+v2.11-after CV 1.11e-15, bias 0, virial 0, forces 0
+bcc-0.12 value replicate 1
+v2.10-before CV 1.11e-15, bias 0, virial 0, forces 0
+v2.10-after CV 1.11e-15, bias 0, virial 0, forces 0
+v2.11-before CV 1.11e-15, bias 0, virial 0, forces 0
+v2.11-after CV 1.11e-15, bias 0, virial 0, forces 0
+bcc-0.12 value replicate 2
+v2.10-before CV 1.11e-15, bias 0, virial 0, forces 0
+v2.10-after CV 1.11e-15, bias 0, virial 0, forces 0
+v2.11-before CV 1.11e-15, bias 0, virial 0, forces 0
+v2.11-after CV 1.11e-15, bias 0, virial 0, forces 0
+bcc-0.12 force replicate 0
+v2.10-before CV 1.11e-15, bias 1.78e-15, virial 2.22e-15, forces 1.8e-17
+v2.10-after CV 1.11e-15, bias 1.78e-15, virial 2.22e-15, forces 1.8e-17
+v2.11-before CV 1.11e-15, bias 1.78e-15, virial 6.04e-14, forces 1.8e-17
+v2.11-after CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+bcc-0.12 force replicate 1
+v2.10-before CV 1.11e-15, bias 1.78e-15, virial 2.22e-15, forces 1.8e-17
+v2.10-after CV 1.11e-15, bias 1.78e-15, virial 2.22e-15, forces 1.8e-17
+v2.11-before CV 1.11e-15, bias 1.78e-15, virial 6.04e-14, forces 1.8e-17
+v2.11-after CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+bcc-0.12 force replicate 2
+v2.10-before CV 1.11e-15, bias 1.78e-15, virial 2.22e-15, forces 1.8e-17
+v2.10-after CV 1.11e-15, bias 1.78e-15, virial 2.22e-15, forces 1.8e-17
+v2.11-before CV 1.11e-15, bias 1.78e-15, virial 6.04e-14, forces 1.8e-17
+v2.11-after CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+ice-864 value replicate 0
+v2.10-before CV 1.44e-15, bias 0, virial 0, forces 0
+v2.10-after CV 1.44e-15, bias 0, virial 0, forces 0
+v2.11-before CV 0, bias 0, virial 0, forces 0
+v2.11-after CV 3.33e-16, bias 0, virial 0, forces 0
+ice-864 value replicate 1
+v2.10-before CV 1.44e-15, bias 0, virial 0, forces 0
+v2.10-after CV 1.44e-15, bias 0, virial 0, forces 0
+v2.11-before CV 0, bias 0, virial 0, forces 0
+v2.11-after CV 3.33e-16, bias 0, virial 0, forces 0
+ice-864 value replicate 2
+v2.10-before CV 1.44e-15, bias 0, virial 0, forces 0
+v2.10-after CV 1.44e-15, bias 0, virial 0, forces 0
+v2.11-before CV 0, bias 0, virial 0, forces 0
+v2.11-after CV 3.33e-16, bias 0, virial 0, forces 0
+ice-864 force replicate 0
+v2.10-before CV 1.44e-15, bias 1.39e-15, virial 4.65e-16, forces 2.08e-17
+v2.10-after CV 1.44e-15, bias 1.39e-15, virial 4.65e-16, forces 2.08e-17
+v2.11-before CV 0, bias 0, virial 5.97e-16, forces 1.04e-17
+v2.11-after CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+ice-864 force replicate 1
+v2.10-before CV 1.44e-15, bias 1.39e-15, virial 4.65e-16, forces 2.08e-17
+v2.10-after CV 1.44e-15, bias 1.39e-15, virial 4.65e-16, forces 2.08e-17
+v2.11-before CV 0, bias 0, virial 5.97e-16, forces 1.04e-17
+v2.11-after CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+ice-864 force replicate 2
+v2.10-before CV 1.44e-15, bias 1.39e-15, virial 4.65e-16, forces 2.08e-17
+v2.10-after CV 1.44e-15, bias 1.39e-15, virial 4.65e-16, forces 2.08e-17
+v2.11-before CV 0, bias 0, virial 5.97e-16, forces 1.04e-17
+v2.11-after CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17

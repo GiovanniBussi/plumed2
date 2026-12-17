@@ -1,0 +1,60 @@
+bcc-0.01 0 old 6.67518 ms/step
+bcc-0.01 0 patched 6.18905 ms/step
+bcc-0.01 0 weighted 6.26224 ms/step
+patched CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+weighted CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.01 1 old 6.88448 ms/step
+bcc-0.01 1 patched 6.25298 ms/step
+bcc-0.01 1 weighted 6.29066 ms/step
+patched CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+weighted CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.01 2 old 6.78245 ms/step
+bcc-0.01 2 patched 6.12131 ms/step
+bcc-0.01 2 weighted 6.24321 ms/step
+patched CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+weighted CV 1.11e-16, bias 5.2e-18, virial 3.89e-16, forces 1.39e-17
+bcc-0.06 0 old 10.6254 ms/step
+bcc-0.06 0 patched 10.0348 ms/step
+bcc-0.06 0 weighted 10.0413 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+weighted CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.06 1 old 10.8987 ms/step
+bcc-0.06 1 patched 10.0204 ms/step
+bcc-0.06 1 weighted 10.0283 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+weighted CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.06 2 old 10.6785 ms/step
+bcc-0.06 2 patched 10.005 ms/step
+bcc-0.06 2 weighted 10.0507 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+weighted CV 3.33e-16, bias 3.33e-16, virial 9.44e-16, forces 1.04e-17
+bcc-0.12 0 old 27.8465 ms/step
+bcc-0.12 0 patched 26.37 ms/step
+bcc-0.12 0 weighted 26.8147 ms/step
+patched CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+weighted CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+bcc-0.12 1 old 28.476 ms/step
+bcc-0.12 1 patched 27.13 ms/step
+bcc-0.12 1 weighted 26.9728 ms/step
+patched CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+weighted CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+bcc-0.12 2 old 28.2518 ms/step
+bcc-0.12 2 patched 27.272 ms/step
+bcc-0.12 2 weighted 27.3724 ms/step
+patched CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+weighted CV 1.11e-15, bias 1.78e-15, virial 6e-14, forces 1.75e-17
+ice-864 0 old 3.51383 ms/step
+ice-864 0 patched 3.62957 ms/step
+ice-864 0 weighted 3.57266 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+weighted CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+ice-864 1 old 3.51162 ms/step
+ice-864 1 patched 3.63732 ms/step
+ice-864 1 weighted 3.53908 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+weighted CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+ice-864 2 old 3.51907 ms/step
+ice-864 2 patched 3.95196 ms/step
+ice-864 2 weighted 3.60394 ms/step
+patched CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
+weighted CV 3.33e-16, bias 3.33e-16, virial 6e-16, forces 1.21e-17
