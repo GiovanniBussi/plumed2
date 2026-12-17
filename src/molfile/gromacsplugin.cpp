@@ -83,6 +83,7 @@ typedef struct {
   int natoms;
   int step;
   float timeval;
+  unsigned skipped_trr_frames;
   molfile_atom_t *atomlist;
   molfile_metadata_t *meta;
 } gmxdata;
@@ -514,23 +515,30 @@ static void *open_trr_read(const char *filename, const char *filetype,
 static int read_trr_timestep(void *v, int natoms, molfile_timestep_t *ts) {
   gmxdata *gmx = (gmxdata *)v;
   md_ts mdts;
-  memset(&mdts, 0, sizeof(md_ts));
-  mdts.natoms = natoms;
+  for (;;) {
+    memset(&mdts, 0, sizeof(md_ts));
+    mdts.natoms = natoms;
 
-  if (mdio_timestep(gmx->mf, &mdts) < 0) {
-    if (mdio_errno() == MDIO_EOF || mdio_errno() == MDIO_IOERROR) {
-      // XXX Lame, why does mdio treat IOERROR like EOF?
+    if (mdio_timestep(gmx->mf, &mdts) < 0) {
+      if (gmx->skipped_trr_frames)
+        fprintf(stderr, "gromacsplugin) Warning: skipped %u trr frames without positions\n",
+                gmx->skipped_trr_frames);
+      if (mdio_errno() != MDIO_EOF && mdio_errno() != MDIO_IOERROR)
+        fprintf(stderr, "gromacsplugin) Error reading timestep, %s\n",
+                mdio_errmsg(mdio_errno()));
       return MOLFILE_ERROR;
     }
-    fprintf(stderr, "gromacsplugin) Error reading timestep, %s\n",
-            mdio_errmsg(mdio_errno()));
-    return MOLFILE_ERROR;
-  }
-  if (mdts.natoms != gmx->natoms) {
-    fprintf(stderr, "gromacsplugin) Timestep in file contains wrong number of atoms\n");
-    fprintf(stderr, "gromacsplugin) Found %d, expected %d\n", mdts.natoms, gmx->natoms);
+    if (mdts.natoms != gmx->natoms) {
+      fprintf(stderr, "gromacsplugin) Timestep in file contains wrong number of atoms\n");
+      fprintf(stderr, "gromacsplugin) Found %d, expected %d\n", mdts.natoms, gmx->natoms);
+      mdio_tsfree(&mdts);
+      return MOLFILE_ERROR;
+    }
+    if (!ts || mdts.pos || gmx->mf->fmt != MDFMT_TRR)
+      break;
+
     mdio_tsfree(&mdts);
-    return MOLFILE_ERROR;
+    ++gmx->skipped_trr_frames;
   }
 
   if (ts) {

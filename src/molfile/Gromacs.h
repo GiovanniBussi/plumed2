@@ -1473,12 +1473,12 @@ static int trx_timestep(md_file *mf, md_ts *ts) {
     if (trx_rvector(mf, NULL) < 0) return -1;
   }
 
+  ts->natoms = hdr->natoms;
   if (hdr->x_size) {
     ts->pos = (float *) malloc(sizeof(float) * 3 * hdr->natoms);
     if (!ts->pos) 
       return mdio_seterror(MDIO_BADMALLOC);
 
-    ts->natoms = hdr->natoms;
     for (i = 0; i < hdr->natoms; i++) {
       if (trx_rvector(mf, &ts->pos[i * 3]) < 0) {
         mdio_tsfree(ts, 1);
