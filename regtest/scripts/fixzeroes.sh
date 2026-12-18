@@ -1,6 +1,8 @@
 #! /usr/bin/env bash
 
 set -o pipefail
+# Identify binary data by byte, including bytes invalid in a UTF-8 locale.
+export LC_ALL=C
 
 stdout=no
 strip_cr=()
@@ -24,7 +26,7 @@ case $? in
   0)
     if [[ "$stdout" == yes ]]; then
       if [[ ${#strip_cr[@]} -gt 0 ]]; then
-        LC_ALL=C sed "${strip_cr[@]}" -- "$file"
+        sed "${strip_cr[@]}" -- "$file"
       else
         cat -- "$file"
       fi
