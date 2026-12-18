@@ -9,6 +9,7 @@ SUBDIRSTESTCLEAN := $(addsuffix .testclean,$(SUBDIRS))
 all: $(SUBDIRS)
 	scripts/check
 	scripts/what
+	@if [ -e ../.git ]; then python3 scripts/check-file-sizes.py; fi
 
 checkfail:
 	scripts/check --fail
