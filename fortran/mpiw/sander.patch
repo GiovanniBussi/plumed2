@@ -66,8 +66,8 @@
  
      call plumed_f_gcreate()
 +#if defined(MPI) && defined(PLUMED_MPIW_OPENMPI)
-+    if (plumed_mpiw_inject_global() /= 1 .and. master) then
-+      write(6,'(a)') 'WARNING: PLUMED Open MPI injection was unavailable.'
++    if (plumed_mpiw_inject_global() /= 1) then
++      if (master) write(6,'(a)') 'WARNING: PLUMED Open MPI injection was unavailable.'
 +    endif
 +#endif
      call plumed_f_gcmd("setRealPrecision"//char(0), 8)
