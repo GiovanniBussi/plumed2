@@ -74,12 +74,25 @@ passing and explicit `c_loc` calls. The transport check uses the provider's
 
 ## AmberTools 26 rc7 example
 
-Use `sander.patch` in place of the C injection patch in the [MD integration
-test](../../.ci/md-integration/README.md#ambertools-sander). Apply it to an
-unmodified AmberTools 26 rc7 source tree, generate `plumed_openmpi_provider.f90`,
-and copy it and `plumed_mpiw_legacy.f90` into `AmberTools/src/sander/`. Copy the
-PLUMED `Plumed.h` as directed by the integration test. The patch adds the
-Fortran sources to the MPI target and injects just after `plumed_f_gcreate`,
-before the existing `setMPIFComm` call. Amber's CMake configuration still
-needs its usual MPI libraries and can use CMake's explicit include and library
-paths with `MPI_SKIP_COMPILER_WRAPPER=TRUE`.
+Apply `sander.patch` in place of the C injection patch in the [MD integration
+test](../../.ci/md-integration/README.md#ambertools-sander). Generate and vendor
+one Fortran source file containing both the typed `plumed_module` and the
+optional Open MPI provider. Copy the PLUMED `Plumed.h` as directed by the
+integration test.
+
+```sh
+python3 fortran/mpiw/generate_openmpi.py --with-procedural-interface \
+  /path/to/mpi.h /path/to/amber/AmberTools/src/sander/Plumed_f90.F90
+patch -d /path/to/amber -p1 < fortran/mpiw/sander.patch
+```
+
+The patch imports the typed `plumed_f_gcmd` overloads in `runmd.F90`. It passes
+positions and forces with their `3 × N` shape via Fortran sequence association,
+bounded mass and charge sections, and the scalar `ener%pot%tot`. The updated
+wrapper header supplies the safe-pointer entry points used by the typed module.
+The patch uses sander's existing global handle and force calls. Configure Amber with
+`-DPLUMED_MPIW_OPENMPI=ON` to enable provider injection just after
+`plumed_f_gcreate` in MPI builds. That option is off by default. Serial and
+other MPI builds can use the typed interface with their existing PLUMED setup.
+Amber's CMake configuration can use explicit MPI include and library paths
+with `MPI_SKIP_COMPILER_WRAPPER=TRUE`.

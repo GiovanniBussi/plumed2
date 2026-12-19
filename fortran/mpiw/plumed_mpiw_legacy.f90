@@ -9,7 +9,7 @@ module plumed_mpiw_legacy
   interface
     subroutine plumed_f_valid(handle, valid) bind(C)
       import c_char, c_int
-      character(kind=c_char), intent(in) :: handle(*)
+      character(kind=c_char), intent(in) :: handle(32)
       integer(c_int), intent(out) :: valid
     end subroutine
 

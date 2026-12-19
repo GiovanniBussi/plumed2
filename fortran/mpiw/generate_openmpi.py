@@ -226,12 +226,31 @@ def render(header):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--with-procedural-interface",
+        action="store_true",
+        help="bundle the typed PLUMED module and optional MPI injection in a .F90 file",
+    )
+    parser.add_argument(
         "mpi_header", type=Path, help="mpi.h from the selected Open MPI"
     )
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
-        args.output.write_text(render(args.mpi_header.read_text()))
+        source = render(args.mpi_header.read_text())
+        if args.with_procedural_interface:
+            interface = (HERE.parent / "plumed.f90").read_text()
+            helpers = (HERE / "plumed_mpiw_legacy.f90").read_text()
+            source = (
+                f"{interface}\n#if defined(MPI) && defined(PLUMED_MPIW_OPENMPI)\n"
+                f"{source}\n{helpers}"
+                "#else\n"
+                "! CMake scans module declarations in inactive preprocessor branches.\n"
+                "module plumed_mpiw_abi\nend module plumed_mpiw_abi\n"
+                "module plumed_openmpi_provider\nend module plumed_openmpi_provider\n"
+                "module plumed_mpiw_legacy\nend module plumed_mpiw_legacy\n"
+                "#endif\n"
+            )
+        args.output.write_text(source)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 
