@@ -1,24 +1,24 @@
 program object
   use, intrinsic :: iso_c_binding
   use plumed_f08_module
-  use plumed_openmpi_provider, only: plumed_mpiw_provider
+  use plumed_openmpi_provider, only: plumed_f_mpi_implementation
   use test_system
   implicit none
   type(plumed) :: pl
   type(plumed_error) :: error
-  type(c_ptr) :: descriptor
+  type(plumed_mpi_provider_ptr) :: provider
   character(len=100) :: reason
   real(c_double), pointer :: xyz(:,:), force(:,:), lattice(:,:), stress(:,:), mass(:), charge(:)
 
   call start_mpi()
   call plumed_create(pl)
-  descriptor = plumed_mpiw_provider(reason)
-  call require(c_associated(descriptor), 'could not construct provider: '//trim(reason))
-  call pl%cmd_const_ptr('injectMPIImplementation', descriptor, error=error)
+  provider = plumed_f_mpi_implementation(reason)
+  call require(c_associated(provider%ptr), 'could not construct provider: '//trim(reason))
+  call pl%cmd_const_ptr('injectMPIImplementation', provider%ptr, error=error)
   call require(error%code /= 0, 'generic c_ptr should fail the provider type check')
-  call pl%inject_mpi_provider(c_null_ptr, error=error)
+  call pl%cmd('injectMPIImplementation', plumed_mpi_provider_ptr(c_null_ptr), error=error)
   call require(error%code /= 0, 'null provider should return an error')
-  call pl%inject_mpi_provider(descriptor, error=error)
+  call pl%cmd('injectMPIImplementation', plumed_f_mpi_implementation(), error=error)
   if (error%code /= 0 .and. allocated(error%what)) write(*,'(a)') error%what
   call require(error%code == 0, 'object injection failed')
   call pl%cmd_val('setMPIFComm', comm)

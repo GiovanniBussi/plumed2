@@ -1,7 +1,7 @@
 program transport
   use, intrinsic :: iso_c_binding
-  use plumed_mpiw_abi, only: provider_descriptor, function_entry, metadata_entry
-  use plumed_openmpi_provider, only: plumed_mpiw_provider
+  use plumed_mpiw_abi, only: provider_descriptor, function_entry, metadata_entry, plumed_mpi_provider_ptr
+  use plumed_openmpi_provider, only: plumed_f_mpi_implementation
   use test_system
   implicit none
 
@@ -39,12 +39,12 @@ program transport
   integer(c_int64_t), target :: status(16)
   real(c_double), target :: sent, received(2)
   character(len=100) :: reason
-  type(c_ptr) :: address
+  type(plumed_mpi_provider_ptr) :: provider
 
   call start_mpi()
-  address = plumed_mpiw_provider(reason)
-  call require(c_associated(address), 'could not construct provider: '//trim(reason))
-  call c_f_pointer(address, descriptor)
+  provider = plumed_f_mpi_implementation(reason)
+  call require(c_associated(provider%ptr), 'could not construct provider: '//trim(reason))
+  call c_f_pointer(provider%ptr, descriptor)
   call c_f_pointer(descriptor%functions, functions, [int(descriptor%function_count)])
   call c_f_pointer(descriptor%metadata, values, [int(descriptor%metadata_count)])
   call c_f_procpointer(find_function('MPI_Comm_f2c'), comm_f2c)

@@ -4,7 +4,12 @@ module plumed_mpiw_abi
   use, intrinsic :: iso_c_binding
   implicit none
   private
-  public :: function_entry, metadata_entry, provider_descriptor
+  public :: function_entry, metadata_entry, provider_descriptor, plumed_mpi_provider_ptr
+
+  ! Matches the pointer carrier in plumed_module and plumed_f08_module.
+  type, bind(C) :: plumed_mpi_provider_ptr
+    type(c_ptr) :: ptr
+  end type plumed_mpi_provider_ptr
 
   type, bind(C) :: function_entry
     integer(c_int32_t) :: struct_size
@@ -35,10 +40,10 @@ end module plumed_mpiw_abi
 module plumed_openmpi_provider
   use, intrinsic :: iso_c_binding
   use mpi, only: MPI_Get_library_version, MPI_MAX_LIBRARY_VERSION_STRING
-  use plumed_mpiw_abi, only: function_entry, metadata_entry, provider_descriptor
+  use plumed_mpiw_abi, only: function_entry, metadata_entry, provider_descriptor, plumed_mpi_provider_ptr
   implicit none
   private
-  public :: plumed_mpiw_provider
+  public :: plumed_f_mpi_implementation
 
   ! Open MPI 5 ompi_status_public_t, checked by the generator against mpi.h.
   type, bind(C) :: native_status
@@ -99,15 +104,16 @@ contains
 
   ! Call once from the host initialization thread before sharing PLUMED across
   ! threads. The linked Open MPI library and these callbacks stay loaded.
-  function plumed_mpiw_provider(error) result(address)
+  function plumed_f_mpi_implementation(error) result(provider)
     character(len=*), optional, intent(out) :: error
-    type(c_ptr) :: address, library
+    type(plumed_mpi_provider_ptr) :: provider
+    type(c_ptr) :: library
     integer :: length, ierr
     integer(c_int) :: rc
     character(len=MPI_MAX_LIBRARY_VERSION_STRING) :: version
     character(len=100) :: reason
 
-    address = c_null_ptr
+    provider%ptr = c_null_ptr
     if (present(error)) error = ''
     if (.not. ready) then
       call MPI_Get_library_version(version, length, ierr)
@@ -134,7 +140,7 @@ contains
       call initialize_descriptor()
       ready = .true.
     end if
-    address = c_loc(descriptor)
+    provider%ptr = c_loc(descriptor)
   end function
 
   subroutine find_handles(library, error)

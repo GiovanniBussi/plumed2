@@ -3,6 +3,7 @@
 
 
 
+
 module plumed_f08_module
   use iso_c_binding
   implicit none
@@ -15,6 +16,11 @@ module plumed_f08_module
   public :: plumed_create
   public :: plumed_installed
   public :: plumed_error
+
+  ! Matches the interoperable pointer carrier in the MPI provider module.
+  type, bind(C), public :: plumed_mpi_provider_ptr
+    type(c_ptr) :: ptr
+  end type plumed_mpi_provider_ptr
 
   ! this type maps to the struct plumed defined in src/wrapper/Plumed.h
   type, bind(C) :: cplumed
@@ -271,7 +277,8 @@ module plumed_f08_module
     procedure       ::            pl_cmd_ptr_c
     generic, public :: cmd_const_ptr => pl_cmd_const_ptr_c
     procedure       ::                  pl_cmd_const_ptr_c
-    procedure, public :: inject_mpi_provider => pl_inject_mpi_provider
+    generic, public :: cmd => pl_cmd_provider
+    procedure       ::        pl_cmd_provider
 
     procedure, public :: finalize => pl_finalize
     procedure, public :: incref => pl_incref
@@ -909,14 +916,15 @@ module plumed_f08_module
            & error=error)
      end subroutine pl_cmd_const_ptr_c
 
-     subroutine pl_inject_mpi_provider(this,descriptor,error)
-       class(plumed),                    intent(inout) :: this
-       type(c_ptr),                      intent(in)    :: descriptor
-       type(plumed_error), optional,     intent(out)   :: error
+     subroutine pl_cmd_provider(this,key,val,error)
+       class(plumed),                   intent(inout) :: this
+       character(kind=c_char,len=*),    intent(in)    :: key
+       type(plumed_mpi_provider_ptr),   intent(in)    :: val
+       type(plumed_error), optional,    intent(out)   :: error
        if (.not.this%initialized) call plumed_create(this)
-       call plumed_f_cmd_ptr(this%handle,'injectMPIImplementation'//c_null_char,descriptor, &
+       call plumed_f_cmd_ptr(this%handle,key//c_null_char,val%ptr, &
             & const=.true.,nocopy=.false.,error=error,type_flags=flags_mpi_provider)
-     end subroutine pl_inject_mpi_provider
+     end subroutine pl_cmd_provider
 
 
     subroutine pl_cmd_val_integer_0_0(this,key,val,error)

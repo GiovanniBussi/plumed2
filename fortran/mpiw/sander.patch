@@ -17,17 +17,24 @@
  	#tell sander to enable rism interop
 --- a/AmberTools/src/sander/runmd.F90
 +++ b/AmberTools/src/sander/runmd.F90
-@@ -52,6 +52,10 @@
+@@ -52,6 +52,7 @@
  ! modules used:  {{{
  
    use state
 +  use plumed_module, only: plumed_f_gcreate, plumed_f_gcmd, plumed_f_gfinalize
-+#if defined(MPI) && defined(PLUMED_MPIW_OPENMPI)
-+  use plumed_mpiw_legacy, only: plumed_mpiw_inject_global
-+#endif
  
  #if !defined(DISABLE_NFE) && defined(NFE_ENABLE_BBMD)
    use nfe_sander_hooks, only : nfe_on_mdstep => on_mdstep
+@@ -414,6 +415,9 @@
+   ! PLUMED related variables
+   _REAL_ :: plumed_box(3,3), plumed_virial(3,3), plumed_kbt
+   integer :: plumed_version, plumed_stopflag
++#if defined(MPI) && defined(PLUMED_MPIW_OPENMPI)
++  integer :: plumed_injection_status
++#endif
+   _REAL_ :: plumed_energyUnits, plumed_timeUnits, plumed_lengthUnits
+   _REAL_ :: plumed_chargeUnits
+   ! }}}
 @@ -1025,7 +1029,7 @@
      ! PLUMED force is added in this routine.
      plumed_stopflag=0
@@ -61,19 +68,20 @@
  end subroutine runmd
 --- a/AmberTools/src/sander/Plumed_init.inc
 +++ b/AmberTools/src/sander/Plumed_init.inc
-@@ -1,6 +1,11 @@
+@@ -1,6 +1,12 @@
  !  to be included in runmd.F90
  
      call plumed_f_gcreate()
 +#if defined(MPI) && defined(PLUMED_MPIW_OPENMPI)
-+    if (plumed_mpiw_inject_global() /= 1) then
-+      if (master) write(6,'(a)') 'WARNING: PLUMED Open MPI injection was unavailable.'
++    call plumed_f_ginject_mpi_provider(plumed_injection_status)
++    if (plumed_injection_status /= 1 .and. master) then
++      write(6,'(a)') 'WARNING: PLUMED Open MPI injection was unavailable.'
 +    endif
 +#endif
      call plumed_f_gcmd("setRealPrecision"//char(0), 8)
      call plumed_f_gcmd("getApiVersion"//char(0), plumed_version)
      if (plumed_version>1) then
-@@ -20,7 +25,7 @@
+@@ -20,7 +26,7 @@
      call plumed_f_gcmd("setPlumedDat"//char(0), &
                         trim(adjustl(plumedfile))//char(0))
      call plumed_f_gcmd("setNatoms"//char(0), nr)

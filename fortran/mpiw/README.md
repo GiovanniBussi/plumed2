@@ -36,23 +36,30 @@ installation may have incompatible constants or representations.
 
 ## Legacy and object callers
 
-For `plumed_f_create` and `plumed_f_cmd`, import `plumed_mpiw_inject` from
-`plumed_mpiw_legacy` and call `status = plumed_mpiw_inject(handle)` just after
-creation. For `plumed_f_gcreate` and `plumed_f_gcmd`, use
-`status = plumed_mpiw_inject_global()`. Status 1 means the command succeeded.
-Statuses -1, -2, and -3 indicate an older kernel API, an invalid PLUMED object,
-and a provider initialization failure, respectively. An optional character
-argument receives the provider initialization error. Continue with the host's
-existing `setMPIFComm` and PLUMED initialization calls.
+For the legacy external interface, call `plumed_f_inject_mpi_provider(handle, status)`
+after `plumed_f_create` or `plumed_f_ginject_mpi_provider(status)` after
+`plumed_f_gcreate`. These are external subroutines with an integer output
+argument. Status 1 means the command succeeded. Statuses -1, -2, and -3 indicate
+an older kernel API, an invalid PLUMED object, and a provider initialization
+failure, respectively. Continue with the existing `setMPIFComm` and PLUMED
+initialization calls.
 
-For `plumed_f08_module`, use `plumed_mpiw_provider` from
-`plumed_openmpi_provider` to obtain the descriptor as a `c_ptr`. Check it with
-`c_associated` and call `pl%inject_mpi_provider(descriptor, error)` after
-creating the object and before communicator setup. `error` is an optional
-`plumed_error`. The F08 method adds the provider type tag and calls the existing
-kernel command. The rest of the object's command interface is available as
-usual. The [Fortran interface reference](../README.md) covers object lifetime
-and retained arguments.
+Module callers can use the same command spelling as C. Import
+`plumed_f_mpi_implementation` from `plumed_openmpi_provider`, check that the
+kernel supports API 13, and use the command overload for a provider pointer.
+For example, after creating the global handle or the F08 object respectively:
+
+```fortran
+call plumed_f_gcmd('injectMPIImplementation'//c_null_char, plumed_f_mpi_implementation())
+call pl%cmd('injectMPIImplementation', plumed_f_mpi_implementation())
+```
+
+`plumed_f_cmd` provides the equivalent overload for a procedural handle.
+The F08 `cmd` accepts an optional `plumed_error`. To diagnose provider
+construction errors before calling PLUMED, pass a character argument to
+`plumed_f_mpi_implementation` and use `c_associated(provider%ptr)` on its result.
+The [Fortran interface reference](../README.md) covers object lifetime and
+retained arguments.
 
 ## Run the checks
 
@@ -69,8 +76,8 @@ The checks compile and link the provider and all hosts with `mpifort`, disable
 runtime provider discovery, and run on one and four ranks. The four-rank inputs
 split the world into two communicators with different coordinates and verify
 the resulting bias and forces. The legacy checks exercise both direct array
-passing and explicit `c_loc` calls. The transport check uses the provider's
-`MPI_Sendrecv` and `MPI_Get_count` callbacks.
+passing, explicit `c_loc` calls, and module overloads. The transport check uses
+the provider's `MPI_Sendrecv` and `MPI_Get_count` callbacks.
 
 ## AmberTools 26 rc7 example
 

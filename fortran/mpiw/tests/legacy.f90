@@ -1,10 +1,10 @@
 program legacy
   use, intrinsic :: iso_c_binding
-  use plumed_mpiw_legacy
+  use plumed_module, only: typed_cmd => plumed_f_cmd, typed_gcmd => plumed_f_gcmd
+  use plumed_openmpi_provider, only: plumed_f_mpi_implementation
   use test_system
   implicit none
   character(kind=c_char, len=32) :: handle = ''
-  character(len=100) :: reason
   character(len=12) :: mode
   character(kind=c_char, len=32), target :: distance = 'd: DISTANCE ATOMS=1,2 NOPBC'//c_null_char
   character(kind=c_char, len=32), target :: restraint = 'RESTRAINT ARG=d AT=1 KAPPA=1'//c_null_char
@@ -30,12 +30,22 @@ program legacy
   call get_command_argument(1, mode)
   if (index(mode, 'global') == 1) then
     call plumed_f_gcreate()
-    status = plumed_mpiw_inject_global(reason)
   else
     call plumed_f_create(handle)
-    status = plumed_mpiw_inject(handle, reason)
   end if
-  call require(status == 1, 'legacy injection failed: '//trim(reason))
+  select case (mode)
+  case ('typed')
+    call typed_cmd(handle, 'injectMPIImplementation'//c_null_char, plumed_f_mpi_implementation())
+  case ('globaltyped')
+    call typed_gcmd('injectMPIImplementation'//c_null_char, plumed_f_mpi_implementation())
+  case default
+    if (index(mode, 'global') == 1) then
+      call plumed_f_ginject_mpi_provider(status)
+    else
+      call plumed_f_inject_mpi_provider(handle, status)
+    end if
+    call require(status == 1, 'legacy injection failed')
+  end select
   call cmd('setMPIFComm', c_loc(comm))
   n = natoms
   call cmd('setNatoms', c_loc(n))
