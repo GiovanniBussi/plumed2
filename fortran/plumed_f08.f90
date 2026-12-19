@@ -50,6 +50,7 @@ module plumed_f08_module
   integer(kind=c_size_t), parameter :: flags_ptr = 67108864 ! 0x2000000*2
   integer(kind=c_size_t), parameter :: flags_const_ptr = 100663296 ! 0x2000000*3
   integer(kind=c_size_t), parameter :: flags_nocopy = 268435456 ! 0x10000000
+  integer(kind=c_size_t), parameter :: flags_mpi_provider = 393216 ! type code 6
 
   ! this type is used to manipulate a plumed instance
   ! since it has a destructor, if contains a logical label to check if it has been initialized
@@ -270,6 +271,7 @@ module plumed_f08_module
     procedure       ::            pl_cmd_ptr_c
     generic, public :: cmd_const_ptr => pl_cmd_const_ptr_c
     procedure       ::                  pl_cmd_const_ptr_c
+    procedure, public :: inject_mpi_provider => pl_inject_mpi_provider
 
     procedure, public :: finalize => pl_finalize
     procedure, public :: incref => pl_incref
@@ -505,16 +507,18 @@ module plumed_f08_module
 
      ! we then define all the functions needed for overloading
 
-     subroutine plumed_f_cmd_ptr(p,key,val,const,nocopy,error)
+     subroutine plumed_f_cmd_ptr(p,key,val,const,nocopy,error,type_flags)
        type(cplumed),                 intent(in)    :: p
        character(kind=c_char,len=*),  intent(in)    :: key
        type(c_ptr),                   intent(in)    :: val
        logical,                       intent(in)    :: const
        logical,                       intent(in)    :: nocopy
        type(plumed_error), optional,  target, intent(out)   :: error
+       integer(kind=c_size_t), optional,      intent(in)    :: type_flags
        integer(kind=c_size_t) :: pass_shape(1)
        integer(kind=c_size_t) :: flags
        type(cplumed_nothrow_handler) :: nothrow
+       type(cplumed_safeptr) :: safe
        integer(kind=c_size_t) :: nelem
        pass_shape=[0]
        nelem=0
@@ -528,8 +532,9 @@ module plumed_f08_module
          nothrow%ptr = c_null_ptr
          nothrow%handler=c_null_funptr
        endif
-       call plumed_cmd_safe_nothrow(p,key, &
-         plumed_f_safeptr_ptr(val,nelem,pass_shape,flags,c_null_ptr),nothrow)
+       safe=plumed_f_safeptr_ptr(val,nelem,pass_shape,flags,c_null_ptr)
+       if (present(type_flags)) safe%flags=safe%flags+type_flags
+       call plumed_cmd_safe_nothrow(p,key,safe,nothrow)
      end subroutine plumed_f_cmd_ptr
 
      subroutine plumed_f_cmd_char(p,key, val, const, nocopy, error)
@@ -903,6 +908,15 @@ module plumed_f08_module
        call plumed_f_cmd_ptr(this%handle,key // c_null_char,val, const=.true., nocopy=.false.,&
            & error=error)
      end subroutine pl_cmd_const_ptr_c
+
+     subroutine pl_inject_mpi_provider(this,descriptor,error)
+       class(plumed),                    intent(inout) :: this
+       type(c_ptr),                      intent(in)    :: descriptor
+       type(plumed_error), optional,     intent(out)   :: error
+       if (.not.this%initialized) call plumed_create(this)
+       call plumed_f_cmd_ptr(this%handle,'injectMPIImplementation'//c_null_char,descriptor, &
+            & const=.true.,nocopy=.false.,error=error,type_flags=flags_mpi_provider)
+     end subroutine pl_inject_mpi_provider
 
 
     subroutine pl_cmd_val_integer_0_0(this,key,val,error)

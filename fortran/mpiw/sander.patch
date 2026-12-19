@@ -1,0 +1,42 @@
+--- a/AmberTools/src/sander/CMakeLists.txt
++++ b/AmberTools/src/sander/CMakeLists.txt
+@@ -702,5 +702,9 @@
+ endif()
+-
++
++if(TARGET sander_base_obj_mpi)
++    target_sources(sander_base_obj_mpi PRIVATE plumed_openmpi_provider.f90 plumed_mpiw_legacy.f90)
++endif()
++
+ install(TARGETS ${EXECUTABLES} DESTINATION ${BINDIR})
+ install(TARGETS ${MPI_EXECUTABLES} DESTINATION ${BINDIR} COMPONENT MPI)
+ install(TARGETS ${CUDA_EXECUTABLES} ${CUDA_MPI_EXECUTABLES} DESTINATION ${BINDIR} COMPONENT CUDA)
+--- a/AmberTools/src/sander/runmd.F90
++++ b/AmberTools/src/sander/runmd.F90
+@@ -54,4 +54,7 @@
+   use state
+-
++#ifdef MPI
++  use plumed_mpiw_legacy, only: plumed_mpiw_inject_global
++#endif
++
+ #if !defined(DISABLE_NFE) && defined(NFE_ENABLE_BBMD)
+   use nfe_sander_hooks, only : nfe_on_mdstep => on_mdstep
+--- a/AmberTools/src/sander/Plumed_init.inc
++++ b/AmberTools/src/sander/Plumed_init.inc
+@@ -3,4 +3,15 @@
+     call plumed_f_gcreate()
++#ifdef MPI
++    select case (plumed_mpiw_inject_global())
++    case (-1)
++      if (master) write(6,'(a)') 'WARNING: The loaded PLUMED kernel does not support MPI injection.'
++    case (-2)
++      if (master) write(6,'(a)') 'WARNING: The global PLUMED object is invalid.'
++    case (-3)
++      if (master) write(6,'(a)') 'WARNING: Could not construct the Fortran Open MPI provider.'
++    end select
++#endif
++
+     call plumed_f_gcmd("setRealPrecision"//char(0), 8)
+     call plumed_f_gcmd("getApiVersion"//char(0), plumed_version)
+     if (plumed_version>1) then
