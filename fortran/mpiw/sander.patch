@@ -8,9 +8,9 @@
 +# PLUMED wrapper and typed Fortran interface
  set(PLUMED_SOURCE Plumed.c)
 +list(APPEND SANDER_COMMON_SOURCE Plumed_f90.F90)
-+option(PLUMED_MPIW_OPENMPI "Inject Open MPI into PLUMED" OFF)
-+if(PLUMED_MPIW_OPENMPI)
-+    add_compile_definitions(PLUMED_MPIW_OPENMPI)
++option(PLUMED_MPIW_FORTRAN "Inject MPI into PLUMED" OFF)
++if(PLUMED_MPIW_FORTRAN)
++    add_compile_definitions(PLUMED_MPIW_FORTRAN)
 +endif()
  
  if(USE_FFT)
@@ -29,7 +29,7 @@
    ! PLUMED related variables
    _REAL_ :: plumed_box(3,3), plumed_virial(3,3), plumed_kbt
    integer :: plumed_version, plumed_stopflag
-+#if defined(MPI) && defined(PLUMED_MPIW_OPENMPI)
++#if defined(MPI) && defined(PLUMED_MPIW_FORTRAN)
 +  integer :: plumed_injection_status
 +#endif
    _REAL_ :: plumed_energyUnits, plumed_timeUnits, plumed_lengthUnits
@@ -72,10 +72,10 @@
  !  to be included in runmd.F90
  
      call plumed_f_gcreate()
-+#if defined(MPI) && defined(PLUMED_MPIW_OPENMPI)
++#if defined(MPI) && defined(PLUMED_MPIW_FORTRAN)
 +    call plumed_f_ginject_mpi_provider(plumed_injection_status)
 +    if (plumed_injection_status /= 1 .and. master) then
-+      write(6,'(a)') 'WARNING: PLUMED Open MPI injection was unavailable.'
++      write(6,'(a)') 'WARNING: PLUMED MPI injection was unavailable.'
 +    endif
 +#endif
      call plumed_f_gcmd("setRealPrecision"//char(0), 8)

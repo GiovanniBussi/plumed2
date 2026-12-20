@@ -1,7 +1,8 @@
 program transport
   use, intrinsic :: iso_c_binding
+  use mpi_f08, only: MPI_Comm, MPI_Datatype, MPI_Status
   use plumed_mpiw_abi, only: provider_descriptor, function_entry, metadata_entry, plumed_mpi_provider_ptr
-  use plumed_openmpi_provider, only: plumed_f_mpi_implementation
+  use plumed_mpiw_provider, only: plumed_f_mpi_implementation
   use test_system
   implicit none
 
@@ -30,13 +31,14 @@ program transport
   type(provider_descriptor), pointer :: descriptor
   type(function_entry), pointer :: functions(:)
   type(metadata_entry), pointer :: values(:)
-  type(c_ptr), target :: native_comm, native_double
+  type(MPI_Comm), target :: native_comm
+  type(MPI_Datatype), target :: native_double
   procedure(convert), pointer :: comm_f2c
   procedure(exchange), pointer :: sendrecv
   procedure(get_count), pointer :: count_status
   procedure(access_value), pointer :: get_double
   integer(c_int), target :: rc, peer, tag = 42, send_count = 1, recv_count = 2, actual_count
-  integer(c_int64_t), target :: status(16)
+  type(MPI_Status), target :: status
   real(c_double), target :: sent, received(2)
   character(len=100) :: reason
   type(plumed_mpi_provider_ptr) :: provider
@@ -54,16 +56,16 @@ program transport
   call comm_f2c(c_loc(comm), c_loc(native_comm))
   call get_double(c_loc(native_double))
 
-  call require(descriptor%status_size <= 128, 'status storage is too small')
+  call require(descriptor%status_size == c_sizeof(status), 'wrong status size')
   peer = ranks - 1 - rank
   sent = rank + 0.25_c_double
   received = -1
   call sendrecv(c_loc(sent), c_loc(send_count), c_loc(native_double), c_loc(peer), c_loc(tag), &
                 c_loc(received(1)), c_loc(recv_count), c_loc(native_double), c_loc(peer), c_loc(tag), &
-                c_loc(native_comm), c_loc(status(1)), c_loc(rc))
+                c_loc(native_comm), c_loc(status), c_loc(rc))
   call require(rc == 0, 'MPI_Sendrecv failed')
   call require(abs(received(1) - (peer + 0.25_c_double)) < 1.e-12_c_double, 'wrong message')
-  call count_status(c_loc(status(1)), c_loc(native_double), c_loc(actual_count), c_loc(rc))
+  call count_status(c_loc(status), c_loc(native_double), c_loc(actual_count), c_loc(rc))
   call require(rc == 0 .and. actual_count == 1, 'wrong status count')
   call finish_mpi()
 

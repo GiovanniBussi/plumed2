@@ -39,7 +39,7 @@ subroutine plumed_f_inject_mpi_provider(handle, status)
   use, intrinsic :: iso_c_binding
   use plumed_mpiw_legacy, only: plumed_f_cmd, plumed_f_valid
   use plumed_mpiw_abi, only: plumed_mpi_provider_ptr
-  use plumed_openmpi_provider, only: plumed_f_mpi_implementation
+  use plumed_mpiw_provider, only: plumed_f_mpi_implementation
   implicit none
   character(kind=c_char, len=32), intent(in) :: handle
   integer, intent(out) :: status
@@ -64,7 +64,7 @@ subroutine plumed_f_ginject_mpi_provider(status)
   use, intrinsic :: iso_c_binding
   use plumed_mpiw_legacy, only: plumed_f_gcmd, plumed_f_gvalid
   use plumed_mpiw_abi, only: plumed_mpi_provider_ptr
-  use plumed_openmpi_provider, only: plumed_f_mpi_implementation
+  use plumed_mpiw_provider, only: plumed_f_mpi_implementation
   implicit none
   integer, intent(out) :: status
   integer(c_int), target :: api

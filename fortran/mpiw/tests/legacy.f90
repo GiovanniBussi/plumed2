@@ -1,7 +1,7 @@
 program legacy
   use, intrinsic :: iso_c_binding
   use plumed_module, only: typed_cmd => plumed_f_cmd, typed_gcmd => plumed_f_gcmd
-  use plumed_openmpi_provider, only: plumed_f_mpi_implementation
+  use plumed_mpiw_provider, only: plumed_f_mpi_implementation
   use test_system
   implicit none
   character(kind=c_char, len=32) :: handle = ''

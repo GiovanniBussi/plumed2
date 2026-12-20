@@ -1,6 +1,6 @@
 # Fortran interfaces
 
-The [Fortran Open MPI provider example](mpiw/README.md) shows how a legacy or
+The [Fortran MPI provider example](mpiw/README.md) shows how a legacy or
 F08 host can inject MPI into an MPI-independent PLUMED build using `mpifort`.
 
 PLUMED provides three Fortran interfaces. The generated sources are

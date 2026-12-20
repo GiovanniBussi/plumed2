@@ -1,7 +1,7 @@
 program object
   use, intrinsic :: iso_c_binding
   use plumed_f08_module
-  use plumed_openmpi_provider, only: plumed_f_mpi_implementation
+  use plumed_mpiw_provider, only: plumed_f_mpi_implementation
   use test_system
   implicit none
   type(plumed) :: pl
