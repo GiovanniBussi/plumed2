@@ -179,6 +179,17 @@ void ActionWithValue::setPeriodic( const std::string& min, const std::string& ma
 
 // -- HERE WE HAVE THE STUFF FOR NAMED VALUES / COMPONENTS -- //
 
+void ActionWithValue::addNamedValue(const std::string& component, const std::string& fullName,
+                                    bool derivatives, const std::vector<std::size_t>& shape) {
+  values.emplace_back(Tools::make_unique<Value>(this,fullName,derivatives,shape));
+  if(component=="bias") {
+    biasOutputIndex=values.size()-1;
+  } else if(component=="work") {
+    workOutputIndex=values.size()-1;
+  }
+  log.printf("  added component to this action: %s \n", fullName.c_str());
+}
+
 void ActionWithValue::addComponent( const std::string& valname, const std::vector<std::size_t>& shape ) {
   if( !keywords.outputComponentExists(valname) ) {
     plumed_merror("a description of component " + valname + " has not been added to the manual. Components should be registered like keywords in "
@@ -193,8 +204,7 @@ void ActionWithValue::addComponent( const std::string& valname, const std::vecto
     plumed_massert(values[i]->name!=thename&&valname!="bias","Since PLUMED 2.3 the component 'bias' is automatically added to all biases by the general constructor!\n"
                    "Remove the line addComponent(\"bias\") from your bias.");
   }
-  values.emplace_back(Tools::make_unique<Value>(this,thename, false, shape ) );
-  log.printf("  added component to this action: %s \n", thename.c_str() );
+  addNamedValue(valname,thename,false,shape);
 }
 
 void ActionWithValue::addComponentWithDerivatives( const std::string& valname, const std::vector<std::size_t>& shape ) {
@@ -211,8 +221,7 @@ void ActionWithValue::addComponentWithDerivatives( const std::string& valname, c
     plumed_massert(values[i]->name!=thename&&valname!="bias","Since PLUMED 2.3 the component 'bias' is automatically added to all biases by the general constructor!\n"
                    "Remove the line addComponentWithDerivatives(\"bias\") from your bias.");
   }
-  values.emplace_back(Tools::make_unique<Value>(this,thename, true, shape ) );
-  log.printf("  added component to this action: %s \n", thename.c_str() );
+  addNamedValue(valname,thename,true,shape);
 }
 
 std::string ActionWithValue::getOutputComponentDescription( const std::string& cname, const Keywords& keys ) const {

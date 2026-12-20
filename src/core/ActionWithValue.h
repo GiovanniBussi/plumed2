@@ -28,6 +28,7 @@
 #include <vector>
 #include <memory>
 #include <cstring>
+#include <limits>
 
 namespace PLMD {
 
@@ -69,10 +70,14 @@ class ActionWithValue :
   friend class ActionWithVector;
   friend class ActionWithArguments;
 private:
+  static constexpr unsigned absentOutput=std::numeric_limits<unsigned>::max();
 /// This finishes setup on first step to check if actions are calculated during update
   bool firststep;
+  unsigned biasOutputIndex=absentOutput;
 /// An array containing the values for this action
   std::vector<std::unique_ptr<Value>> values;
+  void addNamedValue(const std::string& component, const std::string& fullName,
+                     bool derivatives, const std::vector<std::size_t>& shape);
 /// A vector that is used to hold the forces that we will apply on the input quantities
   std::vector<double> forcesForApply;
   std::vector<unsigned> valsToForce;
@@ -80,6 +85,7 @@ private:
   bool noderiv;
 /// Are we using numerical derivatives to differentiate
   bool numericalDerivatives;
+  unsigned workOutputIndex=absentOutput;
 /// Return the index for the component named name
   int getComponent( const std::string& valname ) const;
 public:
@@ -140,6 +146,13 @@ public:
   double getOutputQuantity( const unsigned j ) const ;
 /// Get the value with a specific name (N.B. if there is no such value this returns zero)
   double getOutputQuantity( const std::string& valname ) const ;
+/// Return the named bias or work output, or zero when absent
+  double getBiasOutput() const {
+    return biasOutputIndex==absentOutput ? 0.0 : values[biasOutputIndex]->get();
+  }
+  double getWorkOutput() const {
+    return workOutputIndex==absentOutput ? 0.0 : values[workOutputIndex]->get();
+  }
 
 //  --- Routines for passing stuff to ActionWithArguments -- //
 

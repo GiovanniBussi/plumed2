@@ -1849,8 +1849,8 @@ void PlumedMain::justCalculate(bool calculationOnly, bool forcesRequested) {
 
         // This retrieves components called bias
         if(av) {
-          bias+=av->getOutputQuantity("bias");
-          work+=av->getOutputQuantity("work");
+          bias+=av->getBiasOutput();
+          work+=av->getWorkOutput();
           av->setGradientsIfNeeded();
         }
         // This makes all values that depend on the (fixed) masses and charges constant
