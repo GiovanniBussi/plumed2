@@ -224,33 +224,31 @@ void MultiColvarTemplate<T,myPTM>::addComponentWithDerivatives( const std::strin
 template <class CV, typename myPTM>
 template <typename FP>
 void MultiColvarTemplate<CV,myPTM>::fillAtomicInputData( std::vector<FP>& inputdata ) const {
-  std::size_t ntasks = getConstPntrToComponent(0)->getNumberOfStoredValues();
-  if( inputdata.size()!=5*natoms_per_task*ntasks ) {
-    inputdata.resize( 5*natoms_per_task*ntasks );
+  const std::size_t ntasks=getConstPntrToComponent(0)->getNumberOfStoredValues();
+  const std::size_t taskSize=5*natoms_per_task;
+  if(inputdata.size()!=taskSize*ntasks) {
+    inputdata.resize(taskSize*ntasks);
   }
 
-  std::size_t k=0;
-  for(unsigned i=0; i<ntasks; ++i) {
+  const auto& positions=getPositions();
+  const auto& masses=getMasses();
+  const bool copyCharges=chargesWereSet || needs_charges;
+  const auto& charges=getCharges(!copyCharges);
+  for(std::size_t i=0; i<ntasks; ++i) {
+    const std::size_t first=i*natoms_per_task;
+    FP* const task=inputdata.data()+i*taskSize;
+    FP* const taskMasses=task+3*natoms_per_task;
+    FP* const taskCharges=taskMasses+natoms_per_task;
     for(unsigned j=0; j<natoms_per_task; ++j) {
-      Vector mypos( getPosition( natoms_per_task*i + j ) );
-      inputdata[k] = mypos[0];
-      k++;
-      inputdata[k] = mypos[1];
-      k++;
-      inputdata[k] = mypos[2];
-      k++;
-    }
-    for(unsigned j=0; j<natoms_per_task; ++j) {
-      inputdata[k] = getMass( natoms_per_task*i + j );
-      k++;
-    }
-    if( !chargesWereSet && !needs_charges ) {
-      k += natoms_per_task;
-      continue ;
-    }
-    for(unsigned j=0; j<natoms_per_task; ++j) {
-      inputdata[k] = getCharge( natoms_per_task*i + j );
-      k++;
+      const std::size_t atom=first+j;
+      const Vector& pos=positions[atom];
+      task[3*j]=pos[0];
+      task[3*j+1]=pos[1];
+      task[3*j+2]=pos[2];
+      taskMasses[j]=massesWereSet ? masses[atom] : getMass(atom);
+      if(copyCharges) {
+        taskCharges[j]=charges[atom];
+      }
     }
   }
 }
