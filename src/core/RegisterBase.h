@@ -170,6 +170,10 @@ public:
 /// Verify if a key is present in the register, only considering the default image
   bool check(const std::string & key) const;
 
+/// Find the entry owned by this image. A null image selects built-in entries.
+/// The caller must retain the image while using the returned entry.
+  const Content* findInImage(void* image,const std::string& key) const;
+
 /// Return the content associated to a key in the register, accessing to registered images
   const Content & get(const std::vector<void*> & images,const std::string & key) const;
 
@@ -246,6 +250,14 @@ bool RegisterBase<Content>::check(const std::vector<void*> & images,const std::s
 template<class Content>
 bool RegisterBase<Content>::check(const std::string & key) const {
   return check(std::vector<void*> {},key);
+}
+
+template<class Content>
+const Content* RegisterBase<Content>::findInImage(void* image,const std::string& key) const {
+  const auto qualifiedKey=image ? imageToString(image)+":"+key : key;
+  std::shared_lock<std::shared_mutex> lock(mutex);
+  const auto entry=m.find(qualifiedKey);
+  return entry==m.end() ? nullptr : &entry->second->content;
 }
 
 template<class Content>

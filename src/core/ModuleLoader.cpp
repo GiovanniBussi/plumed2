@@ -494,20 +494,10 @@ bool ModuleLoader::loadCommand(const std::string& command,DLLoader& loader) {
   return loadMapped(command,loader,true);
 }
 
-void* ModuleLoader::loadProvider(const std::string& name,const char* symbol,
-                                 const std::vector<void*>& visible,DLLoader& owner) {
+void* ModuleLoader::loadProvider(const std::string& name,bool alreadyVisible,DLLoader& owner) {
 #ifdef __PLUMED_HAS_DLOPEN
-  if(autoloadMode()==AutoloadMode::disabled) {
-    const auto contains=[symbol](const std::vector<void*>& images) {
-      return std::any_of(images.begin(),images.end(),
-      [symbol](void* image) {
-        return dlsym(image,symbol)!=nullptr;
-      });
-    };
-    const auto* context=currentContext();
-    if(!contains(visible) && !(context && contains(context->images))) {
-      return nullptr;
-    }
+  if(autoloadMode()==AutoloadMode::disabled && !alreadyVisible) {
+    return nullptr;
   }
   auto& shared=state();
   std::lock_guard<std::recursive_mutex> lock(shared.mutex);
@@ -515,14 +505,10 @@ void* ModuleLoader::loadProvider(const std::string& name,const char* symbol,
   if(shared.builtin(name) || !shared.catalog.count(name)) {
     return nullptr;
   }
-  auto* image=shared.activate(name,owner);
-  auto* entry=dlsym(image,symbol);
-  plumed_assert(entry)<<"Module "<<name<<" does not provide "<<symbol;
-  return entry;
+  return shared.activate(name,owner);
 #else
   (void)name;
-  (void)symbol;
-  (void)visible;
+  (void)alreadyVisible;
   (void)owner;
   return nullptr;
 #endif

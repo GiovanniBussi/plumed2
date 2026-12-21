@@ -113,16 +113,29 @@ import plumed
 
 series = tuple(map(int, sys.argv[1].split('.')))
 assert h5py.version.hdf5_version_tuple[:len(series)] == series
+
+def initialize(client, log):
+    client.cmd('setMDEngine', 'python')
+    client.cmd('setNatoms', 2)
+    client.cmd('setLogFile', log)
+    client.cmd('init')
+    client.cmd('readInputLine', 'd: DISTANCE ATOMS=1,2 NOPBC')
+
 for cycle in range(2):
     filename = f'client-{cycle}.hpa'
     with plumed.Plumed() as client:
-        client.cmd('setMDEngine', 'python')
-        client.cmd('setNatoms', 2)
-        client.cmd('setLogFile', f'client-{cycle}.log')
-        client.cmd('init')
+        initialize(client, f'client-{cycle}.log')
         client.cmd('readInputLine', 'LOAD MODULE=hdf5')
-        client.cmd('readInputLine', 'd: DISTANCE ATOMS=1,2 NOPBC')
         client.cmd('readInputLine', f'PRINT ARG=d FILE={filename}')
+        if cycle == 0:
+            with plumed.Plumed() as other:
+                initialize(other, 'without-module.log')
+                try:
+                    other.cmd('readInputLine', 'PRINT ARG=d FILE=without-module.hpa')
+                except plumed.PlumedError as error:
+                    assert 'requires the hdf5 module' in str(error), error
+                else:
+                    raise AssertionError('Explicit HDF5 loading leaked across PLUMED clients')
         box = array.array('d', [10, 0, 0, 0, 10, 0, 0, 0, 10])
         positions = array.array('d', [0, 0, 0, 0, 0, 2])
         forces = array.array('d', [0] * 6)

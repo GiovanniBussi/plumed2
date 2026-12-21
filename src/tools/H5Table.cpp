@@ -27,9 +27,11 @@
 #include "Tools.h"
 #include "core/ModuleLoader.h"
 #include "core/PlumedMain.h"
+#include "core/RegisterBase.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 namespace PLMD {
 namespace h5table {
@@ -171,13 +173,23 @@ bool Value::operator==(const Value& v) const {
 }
 
 namespace {
+constexpr const char* backendName="hdf5";
+
+RegisterBase<BackendFactory>& backendRegister() {
+  static RegisterBase<BackendFactory> instance;
+  return instance;
+}
+
+// Initialize before any thread can load a module with the registration lock held.
+[[maybe_unused]] const auto& initializedBackendRegister=backendRegister();
+
 // An exception can carry code from the extension, even when its type is
 // declared in the kernel. Destroy it before its library can be unloaded.
 template<class Function>
-decltype(auto) invokeBackend(Function&& function) {
-#ifdef __PLUMED_HDF5_TABLE_BACKEND
-  return function();
-#else
+decltype(auto) invokeBackend(bool separatelyLoaded,Function&& function) {
+  if(!separatelyLoaded) {
+    return function();
+  }
   std::string message;
   try {
     return function();
@@ -187,22 +199,42 @@ decltype(auto) invokeBackend(Function&& function) {
     message="Unknown HDF5 backend error";
   }
   throw ExceptionError()<<message;
-#endif
 }
 
 const BackendOperations* resolveBackend(DLLoader& loader,const PlumedMain* plumed) {
-#ifdef __PLUMED_HDF5_TABLE_BACKEND
-  (void)loader;
-  (void)plumed;
-  return hdf5::plumed_h5table_backend();
-#else
-  const std::vector<void*> empty;
-  const auto entry=ModuleLoader::loadProvider("hdf5","plumed_h5table_backend",
-                   plumed ? plumed->getLoadedLibraryHandles() : empty,loader);
-  return entry ? invokeBackend(reinterpret_cast<decltype(&hdf5::plumed_h5table_backend)>(entry)) : nullptr;
-#endif
+  const auto& registry=backendRegister();
+  const auto* factory=registry.findInImage(nullptr,backendName);
+  void* image=nullptr;
+  if(!factory) {
+    const std::vector<void*> empty;
+    const auto& visible=plumed ? plumed->getLoadedLibraryHandles() : empty;
+    // Registry visibility also includes the command context and eager modules.
+    image=ModuleLoader::loadProvider(backendName,registry.check(visible,backendName),loader);
+    if(!image) {
+      return nullptr;
+    }
+    factory=registry.findInImage(image,backendName);
+    plumed_assert(factory)<<"Module "<<backendName<<" did not register its table backend";
+  }
+  return invokeBackend(image!=nullptr,[&] { return (*factory)(image!=nullptr); });
 }
 }
+
+struct BackendRegistration::Impl {
+  RegisterBase<BackendFactory>::ID id;
+
+  Impl(BackendFactory factory,const void* anchor):
+    id(backendRegister().add(backendName,factory,anchor)) {}
+
+  ~Impl() {
+    backendRegister().remove(id);
+  }
+};
+
+BackendRegistration::BackendRegistration(BackendFactory factory):
+  impl(std::make_unique<Impl>(factory,this)) {}
+
+BackendRegistration::~BackendRegistration() = default;
 
 bool available() {
   DLLoader loader;
@@ -220,6 +252,11 @@ struct Backend::Impl {
                     "With PLUMED_AUTOLOAD=0, use LOAD MODULE=hdf5 or --load-module=hdf5.");
     }
   }
+
+  template<class Function>
+  decltype(auto) invoke(Function&& function) const {
+    return invokeBackend(!loader.getHandles().empty(),std::forward<Function>(function));
+  }
 };
 
 Backend::Backend(const std::string& path,const PlumedMain* plumed):
@@ -229,7 +266,7 @@ struct Writer::Impl {
   Backend backend;
   std::unique_ptr<WriterBackend> writer;
   Impl(const Backend& provider,const std::string& path,bool append,std::size_t batch):
-    backend(provider), writer(invokeBackend([&] {
+    backend(provider), writer(backend.impl->invoke([&] {
     return provider.impl->operations->writer(path,append,batch);
   })) {}
 };
@@ -243,18 +280,18 @@ Writer::Writer(const Backend& backend,const std::string& path,bool append,std::s
 Writer::~Writer() = default;
 
 void Writer::addRow(const std::vector<Field>& row,const std::vector<Field>& constants) {
-  invokeBackend([&] { impl->writer->addRow(row,constants); });
+  impl->backend.impl->invoke([&] { impl->writer->addRow(row,constants); });
 }
 
 void Writer::flush() {
-  invokeBackend([&] { impl->writer->flush(); });
+  impl->backend.impl->invoke([&] { impl->writer->flush(); });
 }
 
 struct Reader::Impl {
   Backend backend;
   std::unique_ptr<ReaderBackend> reader;
   Impl(const std::string& path,const PlumedMain* plumed):
-    backend(path,plumed), reader(invokeBackend([&] {
+    backend(path,plumed), reader(backend.impl->invoke([&] {
     return backend.impl->operations->reader(path);
   })) {}
 };
@@ -267,11 +304,11 @@ Reader::Reader(const std::string& path,const PlumedMain* plumed):
 Reader::~Reader() = default;
 
 bool Reader::getline(std::string& line) {
-  return invokeBackend([&] { return impl->reader->getline(line); });
+  return impl->backend.impl->invoke([&] { return impl->reader->getline(line); });
 }
 
 void Backend::copy(const std::string& input,const std::string& output,std::size_t batch) const {
-  invokeBackend([&] { impl->operations->copy(input,output,batch); });
+  impl->invoke([&] { impl->operations->copy(input,output,batch); });
 }
 
 void copy(const std::string& input,const std::string& output,std::size_t batch) {
@@ -280,7 +317,7 @@ void copy(const std::string& input,const std::string& output,std::size_t batch) 
 
 unsigned long long Backend::trimArchive(const std::string& path,double tcut,const std::string& backup,
                                         bool& hasTime,bool& increasing) const {
-  return invokeBackend([&] { return impl->operations->trimArchive(path,tcut,backup,hasTime,increasing); });
+  return impl->invoke([&] { return impl->operations->trimArchive(path,tcut,backup,hasTime,increasing); });
 }
 
 unsigned long long trimArchive(const std::string& path,double tcut,const std::string& backup,

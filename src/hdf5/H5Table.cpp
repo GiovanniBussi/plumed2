@@ -46,7 +46,7 @@
 #endif
 
 #include <hdf5.h>
-#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR) && !defined(__PLUMED_HDF5_TABLE_BACKEND)
+#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR)
 #include <dlfcn.h>
 #endif
 
@@ -1333,23 +1333,23 @@ void copyTable(const std::string& input,const std::string& output,std::size_t ba
   out.flush();
 }
 
-}
-
-extern "C" const BackendOperations* plumed_h5table_backend() {
-#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR) && !defined(__PLUMED_HDF5_TABLE_BACKEND) && defined(RTLD_NODELETE)
+const BackendOperations* tableBackend([[maybe_unused]] bool separatelyLoaded) {
+#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR) && defined(RTLD_NODELETE)
   // Thread-safe HDF5 installs thread-exit callbacks. A worker can destroy
   // its last PLUMED client before those callbacks run. Keep the HDF5
   // runtime mapped without keeping the extension or the kernel loaded.
-  static const bool retained=[] {
-    Dl_info origin;
-    plumed_assert(dladdr(reinterpret_cast<const void*>(&H5get_libversion),&origin)
-                  && origin.dli_fname)<<"Cannot identify the HDF5 runtime";
-    void* runtime=dlopen(origin.dli_fname,RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE);
-    plumed_assert(runtime)<<"Cannot retain the HDF5 runtime: "<<dlerror();
-    dlclose(runtime);
-    return true;
-  }();
-  (void)retained;
+  if(separatelyLoaded) {
+    static const bool retained=[] {
+      Dl_info origin;
+      plumed_assert(dladdr(reinterpret_cast<const void*>(&H5get_libversion),&origin)
+                    && origin.dli_fname)<<"Cannot identify the HDF5 runtime";
+      void* runtime=dlopen(origin.dli_fname,RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE);
+      plumed_assert(runtime)<<"Cannot retain the HDF5 runtime: "<<dlerror();
+      dlclose(runtime);
+      return true;
+    }();
+    (void)retained;
+  }
 #endif
   static const BackendOperations operations {
     [](const std::string& path,bool append,std::size_t batch) -> std::unique_ptr<WriterBackend> {
@@ -1364,5 +1364,8 @@ extern "C" const BackendOperations* plumed_h5table_backend() {
   return &operations;
 }
 
+BackendRegistration registerBackend(tableBackend);
+
+}
 }
 }

@@ -50,10 +50,16 @@ struct BackendOperations {
   unsigned long long (*trimArchive)(const std::string&,double,const std::string&,bool&,bool&);
 };
 
-}
+// The factory is called on first use, after the module loader returns.
+using BackendFactory = const BackendOperations* (*)(bool separatelyLoaded);
 
-namespace hdf5 {
-extern "C" const h5table::BackendOperations* plumed_h5table_backend();
+class BackendRegistration {
+  struct Impl;
+  std::unique_ptr<Impl> impl;
+public:
+  explicit BackendRegistration(BackendFactory factory);
+  ~BackendRegistration();
+};
 }
 
 }
