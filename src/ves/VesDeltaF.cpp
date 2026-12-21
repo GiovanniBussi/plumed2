@@ -300,6 +300,9 @@ VesDeltaF::VesDeltaF(const ActionOptions&ao)
       grid_p_[n]->setValueAndDerivatives(t,val,der);
       sum+=val;
     }
+    if(!(sum>0.0) || !std::isfinite(sum)) {
+      error("a local free energy grid must have a finite positive normalization");
+    }
     log_grid_scale_[n]=-beta_*minimum;
     log_norm_[n]=log_grid_scale_[n]+std::log(sum);
     c_norm[n]=log_norm_[n]/beta_;
