@@ -851,8 +851,9 @@ void EDS::update_statistics() {
   }
   if(b_covar_ || b_lm_) {
     for(unsigned i=0; i<ncvs_; ++i) {
-      for(unsigned j=0; j<ncvs_; ++j) {
+      for(unsigned j=i; j<ncvs_; ++j) {
         covar_(i,j)=(1.0-fraction)*(covar_(i,j)+fraction*deltas[i]*deltas[j]);
+        covar_(j,i)=covar_(i,j);
       }
     }
   }
