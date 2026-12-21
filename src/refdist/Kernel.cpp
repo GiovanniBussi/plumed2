@@ -59,6 +59,8 @@ The `von-misses` options here is used if the input arguments have a periodic dom
 variables is employed in place of the default method. When the widths are given with `SIGMA` (or there is a single argument)
 the covariance matrix is diagonal, with $\sigma_i^2$ on the diagonal, and the kernel is a product of von Mises functions,
 $\exp\left[-\sum_i \left(1-\cos\frac{2\pi(s_i-c_i)}{P_i}\right)/\sigma_i^2\right]$, where $P_i$ is the period of argument $i$.
+For a von Mises kernel, NORMALIZED requires a diagonal covariance matrix. The product of the one-dimensional
+normalization constants does not apply when the arguments are correlated.
 
 ## Examples
 
@@ -351,6 +353,17 @@ Kernel::Kernel(const ActionOptions&ao):
   unsigned nvals = argnames.size();
   bool norm;
   parseFlag("NORMALIZED",norm);
+  if(norm && vonmises) {
+    const auto* covariance=plumed.getActionSet().selectWithLabel<ActionWithValue*>(getShortcutLabel()+"_cov");
+    const Value* matrix=covariance->copyOutput(0);
+    for(unsigned i=0; i<nvals; ++i) {
+      for(unsigned j=0; j<nvals; ++j) {
+        if(i!=j && matrix->get(i*nvals+j)!=0.0) {
+          error("NORMALIZED von Mises kernels require a diagonal covariance matrix");
+        }
+      }
+    }
+  }
   if( !usemahalanobis ) {
     // Invert the variance
     readInputLine( getShortcutLabel() + "_icov: CUSTOM ARG=" + getShortcutLabel() + "_var FUNC=1/x PERIODIC=NO");

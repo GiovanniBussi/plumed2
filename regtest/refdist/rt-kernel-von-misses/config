@@ -22,5 +22,8 @@ function plumed_regtest_after() {
   rm -f errors
   expect_error "KERNEL TYPE=von-misses of a non periodic argument" "d: DISTANCE ATOMS=1,2
 k: KERNEL ARG=d TYPE=von-misses CENTER=1 SIGMA=0.2"
+  expect_error "Normalized correlated von Mises kernel" "psi: TORSION ATOMS=1,2,3,4
+phi: TORSION ATOMS=5,6,7,8
+k: KERNEL ARG=psi,phi TYPE=von-misses CENTER=-1.0,0.5 COVAR=0.5,0.1,0.1,0.3 NORMALIZED"
   rm -f bad.dat bad.out
 }
