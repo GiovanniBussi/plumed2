@@ -1,0 +1,7 @@
+type=plumed
+arg="info --version"
+plumed_modules="gridtools matrixtools opes"
+
+function plumed_regtest_after() {
+  python3 check.py "$plumed_nompi" > checks
+}

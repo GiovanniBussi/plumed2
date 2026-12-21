@@ -1,0 +1,9 @@
+Projection resolves small extensions and rejects coincident endpoints.
+Replica grids retain their coordinates and pointwise functions reject shifted axes.
+Literal and dynamic zero bandwidth give the same finite normalization.
+ENERGY and explicit Lennard-Jones biases give the same effective-energy drift.
+An expanding histogram resumes with an identical grid history.
+Four checkpointed biases reject reordered arguments and accept the original order.
+METAD reports contemporaneous normalization and caps the adaptive pace.
+Appended growing METAD and PBMETAD grid histories restore the last lattice.
+All three OPES readers diagnose appended histories and read a single snapshot.
