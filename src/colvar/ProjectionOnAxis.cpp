@@ -136,6 +136,9 @@ void ProjectionOnAxis::calculate() {
   }
   Vector rij = delta( rik, rjk );
   double dij = rij.modulo();
+  if(!(dij>0.0)) {
+    error("the two atoms defining the projection axis must have distinct positions");
+  }
   Vector nij = (1.0/dij)*rij;
   Tensor dij_a1;
   // Derivative of director connecting atom1 - atom2 wrt the position of atom 1
@@ -160,13 +163,16 @@ void ProjectionOnAxis::calculate() {
   setAtomsDerivatives( pval, 1, dd2 );
   setAtomsDerivatives( pval, 2, dd3 );
   setBoxDerivatives( pval, -Tensor( rik, dd1 ) - Tensor( rjk, dd2 ) );
-  // Calculate derivatives of perpendicular distance from axis
-  double c = std::sqrt( rik.modulo2() - d*d );
-  double invc = (1.0/c);
-  // Calculate derivatives of the other thing
-  Vector der1 = invc*(rik - d*dd1);
-  Vector der2 = invc*(-d*dd2);
-  Vector der3 = invc*(-rik - d*dd3);
+  // The cross product avoids subtracting two nearly equal squared lengths.
+  const Vector perpendicular=crossProduct(nij,rik);
+  const double c=perpendicular.modulo();
+  Vector der1,der2,der3;
+  if(c>0.0) {
+    const Vector direction=crossProduct(perpendicular/c,nij);
+    der2=(d/dij)*direction;
+    der3=-direction;
+    der1=-der2-der3;
+  }
 
   Value* cval=getPntrToComponent("ext");
   cval->set( c );

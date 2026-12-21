@@ -210,6 +210,11 @@ void VolumeCavity::setupRegions( ActionVolume<VolumeCavity>* action, const Pbc& 
   d1 = pbc.distance(origin,positions[1]);
   double d1l=d1.modulo();
   d2 = pbc.distance(origin,positions[2]);
+  cross = crossProduct(d1,d2);
+  double crossmod=cross.modulo();
+  if(!(d1l>0.0 && crossmod>0.0)) {
+    plumed_merror("CAVITY requires the first three defining atoms to form a noncollinear frame");
+  }
 
   // Find the vector connecting the origin to the top corner of
   // the subregion
@@ -218,8 +223,6 @@ void VolumeCavity::setupRegions( ActionVolume<VolumeCavity>* action, const Pbc& 
   // Create a set of unit vectors
   bi = d1 / d1l;
   len_bi=dotProduct( d3, bi );
-  cross = crossProduct( d1, d2 );
-  double crossmod=cross.modulo();
   cross = cross / crossmod;
   len_cross=dotProduct( d3, cross );
   perp = crossProduct( cross, bi );
