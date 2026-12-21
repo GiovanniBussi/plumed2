@@ -140,30 +140,39 @@ GridFileReader::GridFileReader(IFile& file, const std::string& function, const s
   gmax.resize(dim);
   bins.resize(dim);
   pbc.resize(dim);
-  for(unsigned i=0; i<dim; ++i) {
-    std::string pstring;
+  readGeometry();
+}
+
+bool GridFileReader::readGeometry() {
+  bool changed=false;
+  std::string lower,upper,pstring;
+  for(unsigned i=0; i<names.size(); ++i) {
     int nb=0;
-    ifile.scanField( "min_" + names[i], gmin[i] );
-    ifile.scanField( "max_" + names[i], gmax[i] );
+    ifile.scanField( "min_" + names[i], lower );
+    ifile.scanField( "max_" + names[i], upper );
     ifile.scanField( "periodic_" + names[i], pstring );
     ifile.scanField( "nbins_" + names[i], nb );
-    if( pstring=="true" ) {
-      pbc[i]=true;
-    } else if( pstring=="false" ) {
-      pbc[i]=false;
-    } else {
+    const bool periodic=pstring=="true";
+    if(!periodic && pstring!="false") {
       plumed_merror("do not understand periodicity of " + names[i] + " in the grid file " + ifile.getPath() + ": " + pstring);
     }
     // the points style gives the number of points: one more than the bins for a variable that is not periodic
-    const int nbinsfile = (style==GridFileWriter::Style::points && !pbc[i]) ? nb-1 : nb;
+    const int nbinsfile = (style==GridFileWriter::Style::points && !periodic) ? nb-1 : nb;
     if( nbinsfile<1 ) {
       plumed_merror("invalid number of bins of " + names[i] + " in the grid file " + ifile.getPath());
     }
-    bins[i]=nbinsfile;
+    if(gmin[i]!=lower || gmax[i]!=upper || pbc[i]!=periodic || bins[i]!=static_cast<unsigned>(nbinsfile)) {
+      changed=true;
+      gmin[i]=lower;
+      gmax[i]=upper;
+      pbc[i]=periodic;
+      bins[i]=nbinsfile;
+    }
   }
+  return changed;
 }
 
-bool GridFileReader::next(std::vector<double>& x, double& value, std::vector<double>& der) {
+bool GridFileReader::next(std::vector<double>& x, double& value, std::vector<double>& der, bool* geometryChanged) {
   if( !ifile.scanField(funcname,value) ) {
     return false;
   }
@@ -171,10 +180,12 @@ bool GridFileReader::next(std::vector<double>& x, double& value, std::vector<dou
   x.resize(dim);
   for(unsigned i=0; i<dim; ++i) {
     ifile.scanField(names[i],x[i]);
-    ifile.scanField( "min_" + names[i], sdummy );
-    ifile.scanField( "max_" + names[i], sdummy );
-    ifile.scanField( "nbins_" + names[i], idummy );
-    ifile.scanField( "periodic_" + names[i], sdummy );
+  }
+  const bool changed=readGeometry();
+  if(geometryChanged) {
+    *geometryChanged=changed;
+  } else if(changed) {
+    plumed_merror("grid geometry changed while reading "+ifile.getPath());
   }
   if( derivatives ) {
     der.resize(dim);

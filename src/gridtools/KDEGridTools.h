@@ -215,22 +215,17 @@ void KDEGridTools<K,P>::readBandwidth( std::size_t nargs, ActionWithArguments* a
 template <class K, class P>
 void KDEGridTools<K, P>::convertHeightsToVolumes( const std::size_t& nargs, const std::vector<std::string>& bw, const std::string& volstr, ActionWithArguments* action ) {
   if( bw.size()==nargs ) {
-    unsigned nonzeroargs=0;
-    for(unsigned i=0; i<nargs; ++i) {
-      if( bw[i].find("_bwz")==std::string::npos ) {
-        nonzeroargs++;
-      }
-    }
-    std::string str_i, nargs_str;
-    Tools::convert( nonzeroargs, nargs_str );
-    std::string varstr = "VAR=h", funcstr = "FUNC=h/(sqrt((2*pi)^" + nargs_str + ")", argstr = "ARG=" + volstr;
+    std::string str_i;
+    std::string varstr = "VAR=h", funcstr = "FUNC=h/(1", argstr = "ARG=" + volstr;
     for(unsigned i=0; i<nargs; ++i) {
       if( bw[i].find("_bwz")!=std::string::npos ) {
         continue;
       }
       Tools::convert( i+1, str_i );
       varstr += ",b" + str_i;
-      funcstr += "*b" + str_i;
+      const std::string width="b"+str_i;
+      // A zero-width dimension is discrete and contributes no Gaussian normalization.
+      funcstr += "*select(step(abs("+width+")-"+Tools::boundString(epsilon)+"),sqrt(2*pi)*"+width+",1)";
       argstr += "," + bw[i];
     }
     funcstr += ")";

@@ -242,18 +242,7 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
   }
 // And read the stuff from the header (both styles of grid files: GridBase and DUMPGRID, see GridFile.h)
   GridFileReader reader(ifile,funcl,labels);
-  std::vector<unsigned> gbin(reader.getBins());
   for(unsigned i=0; i<args.size(); ++i) {
-    if( args[i]->isPeriodic() ) {
-      plumed_massert( reader.getIsPeriodic()[i], "input value is periodic but grid is not");
-      std::string pmin, pmax;
-      args[i]->getDomain( pmin, pmax );
-      if( pmin!=reader.getMin()[i] || pmax!=reader.getMax()[i] ) {
-        plumed_merror("mismatch between grid boundaries and periods of values");
-      }
-    } else {
-      plumed_massert( !reader.getIsPeriodic()[i], "input value is not periodic but grid is");
-    }
     for(unsigned j=0; j<fieldnames.size(); ++j) {
       for(unsigned k=i+1; k<args.size(); ++k) {
         if( fieldnames[j]==labels[k] ) {
@@ -269,16 +258,36 @@ std::unique_ptr<GridBase> GridBase::create(const std::string& funcl, const std::
     plumed_merror("missing derivatives from grid file");
   }
 
-  if(!dosparse) {
-    grid=Tools::make_unique<Grid>(funcl,args,reader.getMin(),reader.getMax(),gbin,dospline,doder);
-  } else {
-    grid=Tools::make_unique<SparseGrid>(funcl,args,reader.getMin(),reader.getMax(),gbin,dospline,doder);
-  }
+  const auto initializeGrid=[&]() {
+    for(unsigned i=0; i<args.size(); ++i) {
+      if(args[i]->isPeriodic()) {
+        plumed_massert(reader.getIsPeriodic()[i],"input value is periodic but grid is not");
+        std::string pmin,pmax;
+        args[i]->getDomain(pmin,pmax);
+        if(pmin!=reader.getMin()[i] || pmax!=reader.getMax()[i]) {
+          plumed_merror("mismatch between grid boundaries and periods of values");
+        }
+      } else {
+        plumed_massert(!reader.getIsPeriodic()[i],"input value is not periodic but grid is");
+      }
+    }
+    if(dosparse) {
+      grid=Tools::make_unique<SparseGrid>(funcl,args,reader.getMin(),reader.getMax(),reader.getBins(),dospline,doder);
+    } else {
+      grid=Tools::make_unique<Grid>(funcl,args,reader.getMin(),reader.getMax(),reader.getBins(),dospline,doder);
+    }
+  };
+  initializeGrid();
 
   std::vector<double> xx(nvar),dder(nvar);
   std::vector<double> dx=grid->getDx();
   double f;
-  while( reader.next(xx,f,dder) ) {
+  bool geometryChanged=false;
+  while(reader.next(xx,f,dder,&geometryChanged)) {
+    if(geometryChanged) {
+      initializeGrid();
+      dx=grid->getDx();
+    }
     for(unsigned i=0; i<nvar; ++i) {
       xx[i]+=dx[i]/2.0;
     }

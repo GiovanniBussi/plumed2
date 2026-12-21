@@ -78,9 +78,7 @@ class GridFileReader {
   std::vector<bool> pbc;
   GridFileWriter::Style style=GridFileWriter::Style::points;
   bool derivatives=false;
-/// for the fields of the header on every line
-  std::string sdummy;
-  int idummy=0;
+  bool readGeometry();
 public:
 /// Read the header of a grid file with the function funcname. names: the columns of the variables; if empty, the
 /// variables of the header, in its order (one min_x for each variable x).
@@ -109,7 +107,8 @@ public:
     return style;
   }
 /// Read the next point: its coordinates, value and derivatives (unchanged if the file has none). False at the end.
-  bool next(std::vector<double>& x, double& value, std::vector<double>& der);
+/// If geometryChanged is supplied, refresh the lattice when an appended snapshot changes the grid.
+  bool next(std::vector<double>& x, double& value, std::vector<double>& der, bool* geometryChanged=nullptr);
 };
 
 }

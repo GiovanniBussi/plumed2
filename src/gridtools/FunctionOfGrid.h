@@ -191,9 +191,18 @@ void FunctionOfGrid<T>::calculate() {
         continue;
       }
       std::vector<std::size_t> s( getPntrToArgument(i)->getShape() );
+      if(shape!=s) {
+        error("mismatch between sizes of input grids");
+      }
+      const auto* source=ActionWithGrid::getInputActionWithGrid(getPntrToArgument(i)->getPntrToAction());
+      const auto& other=source->getGridCoordinatesObject();
+      if(other.getGridType()!="flat" || mygrid.getMinValues()!=other.getMinValues() ||
+          mygrid.getGridSpacing()!=other.getGridSpacing()) {
+        error("input grids must have identical coordinates");
+      }
       for(unsigned j=0; j<shape.size(); ++j) {
-        if( shape[j]!=s[j] ) {
-          error("mismatch between sizes of input grids");
+        if(mygrid.isPeriodic(j)!=other.isPeriodic(j)) {
+          error("input grids must have identical periodicity");
         }
       }
     }

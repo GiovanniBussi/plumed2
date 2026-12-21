@@ -295,7 +295,10 @@ void Accumulate::readCheckpoint(CheckpointReader& r) {
   std::vector<long long> shape;
   r.read("shape",shape);
   std::vector<std::size_t> ss(shape.begin(),shape.end());
-  if( ss!=getPntrToArgument(0)->getShape() ) {
+  // A dependent grid expression can still have its initial shape here.
+  // The checkpoint contains the lattice on which these sums were accumulated.
+  const auto expectedShape=r.has("grid_set") ? gridcoords.getNbin(true) : getPntrToArgument(0)->getShape();
+  if( ss!=expectedShape ) {
     error("the checkpoint was written with a different shape of the argument");
   }
   if( myout->getShape()!=ss ) {
