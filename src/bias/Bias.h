@@ -47,6 +47,7 @@ class Bias :
   Value *valueBias;
   std::vector<double> accumForces;
   std::vector<double> forces;
+  std::string checkpointArgumentNames() const;
 protected:
 /// set the force from the bias on argument i, this automatically set the partial derivative of the bias with respect to i to -f
   void setOutputForce(int i,double force);
@@ -56,6 +57,8 @@ protected:
 /// set at some steps only (e.g. in update) keep at the restarted step the value they had in the original run
   void writeComponentValues(CheckpointWriter& w) const;
   void readComponentValues(CheckpointReader& r);
+  void writeCheckpointArgumentNames(CheckpointWriter& w) const;
+  void checkCheckpointArgumentNames(CheckpointReader& r) const;
 public:
   static void registerKeywords(Keywords&);
   explicit Bias(const ActionOptions&ao);

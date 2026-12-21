@@ -381,7 +381,8 @@ void readHillsAtStart(Action& action, MetaDWalkers& walkers, const std::vector<M
   }
 }
 
-void readOtherWalkersHills(Action& action, const MetaDWalkers& walkers, const std::vector<MetaDHillsFiles*>& files) {
+bool readOtherWalkersHills(Action& action, const MetaDWalkers& walkers, const std::vector<MetaDHillsFiles*>& files) {
+  bool imported=false;
   for(int j=0; j<walkers.n; ++j) {
     // don't read your own Gaussians
     if(j==walkers.id) {
@@ -396,11 +397,12 @@ void readOtherWalkersHills(Action& action, const MetaDWalkers& walkers, const st
       } else {
         // otherwise read the new Gaussians
         action.log.printf("  Reading hills from %s:",f->getInputName(j).c_str());
-        f->readHills(j);
+        imported=(f->readHills(j)>0) || imported;
         f->reset(j);
       }
     }
   }
+  return imported;
 }
 
 }

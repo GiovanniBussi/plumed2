@@ -121,7 +121,7 @@ void readHillsAtStart(Action& action, MetaDWalkers& walkers, const std::vector<M
 
 /// WALKERS_N: add the hills that the other walkers have written in their files since the last read
 /// (the files that did not exist yet are opened, if they exist now)
-void readOtherWalkersHills(Action& action, const MetaDWalkers& walkers, const std::vector<MetaDHillsFiles*>& files);
+bool readOtherWalkersHills(Action& action, const MetaDWalkers& walkers, const std::vector<MetaDHillsFiles*>& files);
 
 }
 }

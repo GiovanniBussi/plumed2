@@ -28,6 +28,28 @@
 namespace PLMD {
 namespace bias {
 
+std::string Bias::checkpointArgumentNames() const {
+  std::string names;
+  for(const Value* argument : getArguments()) {
+    names+=argument->getName()+"\n";
+  }
+  return names;
+}
+
+void Bias::writeCheckpointArgumentNames(CheckpointWriter& w) const {
+  w.write("argument_names",checkpointArgumentNames());
+}
+
+void Bias::checkCheckpointArgumentNames(CheckpointReader& r) const {
+  if(r.has("argument_names")) {
+    std::string names;
+    r.read("argument_names",names);
+    if(names!=checkpointArgumentNames()) {
+      error("the checkpoint was written with different arguments or a different argument order");
+    }
+  }
+}
+
 void Bias::writeComponentValues(CheckpointWriter& w) const {
   std::vector<double> v;
   for(unsigned i=0; i<getNumberOfComponents(); ++i) {

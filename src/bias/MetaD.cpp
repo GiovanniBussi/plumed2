@@ -785,9 +785,9 @@ private:
   /// write the bias grid to GRID_WFILE
   void writeBiasGrid();
   /// read the new hills deposited by the other walkers (WALKERS_N)
-  void readOtherWalkersHills();
+  bool readOtherWalkersHills();
   /// recompute rct, maxbias and transbias if the bias has changed in this step
-  void updateBiasQuantities(bool nowAddAHill);
+  void updateBiasQuantities(bool bias_has_changed);
   void   updateFrequencyAdaptiveStride();
   void   updateNlist();
   /// the position of the neighbor list: the CVs (with INTERVAL, within the limits, where the hills are evaluated)
@@ -1299,12 +1299,18 @@ void MetaD::parseAcceleration(SetupInput& in) {
   //
   fa_.max_stride=0;
   parse("FA_MAX_PACE",fa_.max_stride);
+  if(fa_.max_stride<0) {
+    error("FA_MAX_PACE must be nonnegative");
+  }
   if(fa_.max_stride!=0 && !fa_.enabled) {
     error("It doesn't make sense to use the FA_MAX_PACE keyword if frequency adaptive METAD hasn't been activated by using the FREQUENCY_ADAPTIVE flag");
   }
   //
   fa_.min_acceleration=1.0;
   parse("FA_MIN_ACCELERATION",fa_.min_acceleration);
+  if(!(fa_.min_acceleration>0.0) || !std::isfinite(fa_.min_acceleration)) {
+    error("FA_MIN_ACCELERATION must be positive and finite");
+  }
   if(fa_.min_acceleration!=1.0 && !fa_.enabled) {
     error("It doesn't make sense to use the FA_MIN_ACCELERATION keyword if frequency adaptive METAD hasn't been activated by using the FREQUENCY_ADAPTIVE flag");
   }
@@ -1539,7 +1545,8 @@ void MetaD::setupComponents(const SetupInput& in) {
         found=true;
       }
       if(fa_.enabled && acc_rpace>current_stride_) {
-        current_stride_=static_cast<int>(std::lround(acc_rpace));
+        const int maximum=fa_.max_stride>0 ? fa_.max_stride : std::numeric_limits<int>::max();
+        current_stride_=static_cast<int>(std::min(std::round(acc_rpace),static_cast<double>(maximum)));
         log.printf("  hill addition pace read from file %s: %d\n",in.acc_rfilename.c_str(),current_stride_);
       }
       acc_restart_step_=std::llround(acc_rtime/getTimeStep());
@@ -2058,6 +2065,7 @@ void MetaD::calculate() {
     getPntrToComponent("work")->set(work_);
   }
   if(calc_rct_) {
+    getPntrToComponent("rct")->set(reweight_factor_);
     getPntrToComponent("rbias")->set(ene - reweight_factor_);
   }
   // calculate the acceleration factor
@@ -2213,12 +2221,10 @@ void MetaD::update() {
   }
 
   // if multiple walkers and time to read Gaussians
-  if(mw_.isReadStep(getStep())) {
-    readOtherWalkersHills();
-  }
+  const bool importedHills=mw_.isReadStep(getStep()) && readOtherWalkersHills();
 
   // Recalculate special bias quantities whenever the bias has been changed by the update.
-  updateBiasQuantities(nowAddAHill);
+  updateBiasQuantities(nowAddAHill || importedHills);
 
   // Frequency adaptive metadynamics - update hill addition frequency
   if(fa_.enabled && getStep()%fa_.update_frequency==0) {
@@ -2303,17 +2309,18 @@ void MetaD::writeBiasGrid() {
   }
 }
 
-void MetaD::readOtherWalkersHills() {
-  bias::readOtherWalkersHills(*this,mw_,std::vector<MetaDHillsFiles*>(1,hillsfiles_.get()));
+bool MetaD::readOtherWalkersHills() {
+  const bool imported=bias::readOtherWalkersHills(*this,mw_,std::vector<MetaDHillsFiles*>(1,hillsfiles_.get()));
   // this is to update the hills neighbor list
-  if(nlist_.enabled) {
+  if(nlist_.enabled && imported) {
     nlist_.update=true;
   }
+  return imported;
 }
 
-void MetaD::updateBiasQuantities(bool nowAddAHill) {
-  bool bias_has_changed = (nowAddAHill || mw_.isReadStep(getStep()));
-  if (calc_rct_ && bias_has_changed && getStep()%(stride_*rct_ustride_)==0) {
+void MetaD::updateBiasQuantities(bool bias_has_changed) {
+  if(calc_rct_ && bias_has_changed &&
+      (rct_ustride_==1 || getStep()%(static_cast<long long>(stride_)*rct_ustride_)==0)) {
     computeReweightingFactor();
   }
   if (calc_max_bias_ && bias_has_changed) {
@@ -2328,7 +2335,7 @@ void MetaD::updateBiasQuantities(bool nowAddAHill) {
 
 void MetaD::computeReweightingFactor() {
   if(biasf_==1.0) { // in this case we have no bias, so reweight factor is 0.0
-    getPntrToComponent("rct")->set(0.0);
+    reweight_factor_=0.0;
     return;
   }
 
@@ -2367,7 +2374,6 @@ void MetaD::computeReweightingFactor() {
   comm.Sum(Z_V);
 
   reweight_factor_=kbt_*std::log(Z_0/Z_V)+max_bias_;
-  getPntrToComponent("rct")->set(reweight_factor_);
 }
 
 double MetaD::getTransitionBarrierBias() {
@@ -2412,15 +2418,12 @@ void MetaD::updateFrequencyAdaptiveStride() {
     return;
   }
   const double mean_acc = acc_/static_cast<double>(getStep());
-  int tmp_stride= stride_*floor((mean_acc/fa_.min_acceleration)+0.5);
+  const int maximum=fa_.max_stride>0 ? fa_.max_stride : std::numeric_limits<int>::max();
   if(mean_acc >= fa_.min_acceleration) {
-    if(tmp_stride > current_stride_) {
-      current_stride_ = tmp_stride;
-    }
+    const double proposed=stride_*std::floor(mean_acc/fa_.min_acceleration+0.5);
+    current_stride_=std::max(current_stride_,static_cast<int>(std::min(proposed,static_cast<double>(maximum))));
   }
-  if(fa_.max_stride!=0 && current_stride_>fa_.max_stride) {
-    current_stride_=fa_.max_stride;
-  }
+  current_stride_=std::min(current_stride_,maximum);
   getPntrToComponent("pace")->set(current_stride_);
 }
 
@@ -2428,6 +2431,7 @@ void MetaD::updateFrequencyAdaptiveStride() {
 // the statistics of the adaptive hills, the accumulators, and the hills already read from the files of the other
 // walkers. The hills file is trimmed at the checkpoint and is not read at the restart.
 void MetaD::writeCheckpoint(CheckpointWriter& w) {
+  writeCheckpointArgumentNames(w);
   w.beginSection("schedule");
   schedule_.writeCheckpoint(w);
   w.endSection();
@@ -2480,6 +2484,7 @@ void MetaD::writeCheckpoint(CheckpointWriter& w) {
 }
 
 void MetaD::readCheckpoint(CheckpointReader& r) {
+  checkCheckpointArgumentNames(r);
   const unsigned ncv=getNumberOfArguments();
   r.beginSection("schedule");
   schedule_.readCheckpoint(r);

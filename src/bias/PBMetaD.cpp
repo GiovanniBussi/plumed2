@@ -1387,6 +1387,7 @@ void PBMetaD::update() {
 // hills are added, the statistics of the adaptive hills, and the hills already read from the files of the other
 // walkers. The hills files are trimmed at the checkpoint and are not read at the restart.
 void PBMetaD::writeCheckpoint(CheckpointWriter& w) {
+  writeCheckpointArgumentNames(w);
   w.beginSection("schedule");
   schedule_.writeCheckpoint(w);
   w.endSection();
@@ -1433,6 +1434,7 @@ void PBMetaD::writeCheckpoint(CheckpointWriter& w) {
 }
 
 void PBMetaD::readCheckpoint(CheckpointReader& r) {
+  checkCheckpointArgumentNames(r);
   r.beginSection("schedule");
   schedule_.readCheckpoint(r);
   r.endSection();

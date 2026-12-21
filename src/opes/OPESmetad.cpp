@@ -96,6 +96,8 @@ See below for an example of how to use this keyword.
 
 Restart can be done from a KERNELS file, but it might be not perfect (due to limited precision when printing kernels to file, or if adaptive SIGMA is used).
 For an exact restart you must use STATE_RFILE to read a checkpoint with all the needed info.
+When using a history written with STORE_STATES, extract the complete block matching the MD restart step
+(starting at its FIELDS header) into a file and supply that file to STATE_RFILE.
 With [CHECKPOINT](CHECKPOINT.md) the restart is exact without STATE_RFILE: the full state is stored in the PLUMED checkpoint,
 the KERNELS file is truncated at the checkpointing step and STATE_RFILE is not read.
 To save such checkpoints, define a STATE_WFILE and choose how often to print them with STATE_WSTRIDE.
@@ -860,7 +862,11 @@ OPESmetad<mode>::OPESmetad(const ActionOptions& ao)
       }
       if(stateRestart) {
         double time;
+        const auto block=ifile.getFieldBlock();
         while(ifile.scanField("time",time)) {
+          if(ifile.getFieldBlock()!=block) {
+            error("STATE_RFILE contains multiple snapshots; extract the complete snapshot for the MD restart step");
+          }
           std::vector<double> center(ncv_);
           std::vector<double> sigma(ncv_);
           double height;
@@ -1934,6 +1940,7 @@ void OPESmetad<mode>::listKernels(const unsigned begin,const unsigned end,std::v
 //the state at the start of a step (see CHECKPOINT)
 template <class mode>
 void OPESmetad<mode>::writeCheckpoint(CheckpointWriter& w) {
+  writeCheckpointArgumentNames(w);
   w.write("isFirstStep",isFirstStep_);
   w.write("counter",counter_);
   if(adaptive_sigma_) {
@@ -1969,6 +1976,7 @@ void OPESmetad<mode>::writeCheckpoint(CheckpointWriter& w) {
 
 template <class mode>
 void OPESmetad<mode>::readCheckpoint(CheckpointReader& r) {
+  checkCheckpointArgumentNames(r);
   r.read("isFirstStep",isFirstStep_);
   r.read("counter",counter_);
   if(adaptive_sigma_) {

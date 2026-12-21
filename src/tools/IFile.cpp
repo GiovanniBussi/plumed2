@@ -51,6 +51,7 @@ IFile& IFile::advanceField() {
     }
     std::vector<std::string> words=Tools::getWords(line);
     if(words.size()>=2 && words[0]=="#!" && words[1]=="FIELDS") {
+      ++fieldBlock;
       fields.clear();
       for(unsigned i=2; i<words.size(); i++) {
         Field field;
@@ -93,6 +94,7 @@ IFile& IFile::advanceField() {
 
 IFile& IFile::open(const std::string&mypath) {
   plumed_massert(!cloned,"file "+mypath+" appears to be cloned");
+  fieldBlock=0;
   eof=false;
   err=false;
   fp=NULL;

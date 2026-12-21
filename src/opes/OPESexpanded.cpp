@@ -56,6 +56,8 @@ Its value is also needed for restarting a simulation.
 
 You can store the instantaneous $\Delta F_n(\lambda)$ estimates also in a more readable format using STATE_WFILE and STATE_WSTRIDE.
 Restart can be done either from a DELTAFS file or from a STATE_RFILE, it is equivalent.
+When using a history written with STORE_STATES, extract the complete block matching the MD restart step
+(starting at its FIELDS header) into a file and supply that file to STATE_RFILE.
 To continue a simulation with a static bias, for example once the $\Delta F(\lambda)$ estimates have converged, restart and add UPDATE_UNTIL=0.
 The $\Delta F(\lambda)$ estimates are then no longer updated, and the bias remains the one read at restart.
 
@@ -334,7 +336,11 @@ OPESexpanded::OPESexpanded(const ActionOptions&ao)
         ifile.scanField("counter",counter_);
         ifile.scanField("rct",rct_);
         std::string tmp_lambda;
+        const auto block=ifile.getFieldBlock();
         while(ifile.scanField(getPntrToArgument(0)->getName(),tmp_lambda)) {
+          if(ifile.getFieldBlock()!=block) {
+            error("STATE_RFILE contains multiple snapshots; extract the complete snapshot for the MD restart step");
+          }
           std::string subs="DeltaF_"+tmp_lambda;
           for(unsigned jj=1; jj<ncv_; jj++) {
             tmp_lambda.clear();
