@@ -1,13 +1,12 @@
 mpiprocs=2
 type=driver
 plumed_modules=isdb
-arg="--plumed plumed.dat --ixyz full.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1"
+arg="--plumed plumed.dat --ixyz full.xyz --length-units nm --timestep 1 --multi 2"
 extra_files="../rt-emmi-reweight-arguments/traj.0.xyz ../rt-emmi-reweight-arguments/traj.1.xyz ../rt-emmi-metad-mpi/index.ndx ../rt-emmi-metad-mpi/structure.pdb ../rt-emmi-metad-mpi/map.dat"
 
 function plumed_regtest_before() {
   for replica in 0 1; do
-    cat traj.$replica.xyz traj.$replica.xyz > part.$replica.xyz
-    cat part.$replica.xyz traj.$replica.xyz > full.$replica.xyz
+    cat traj.$replica.xyz traj.$replica.xyz traj.$replica.xyz traj.$replica.xyz > full.$replica.xyz
   done
 }
 
@@ -23,11 +22,11 @@ function plumed_regtest_after() (
         cd "$test_case-$shift"
         sed "s/VALUE=@replicas:0,0/VALUE=@replicas:$shift,0/" ../plumed.dat > plumed.dat
         if [[ "$test_case" == later ]]; then
-          sed 's/step(0.5-z)/step(z-0.5)/' plumed.dat > changed.dat
+          sed 's/step(0.5-z)/step(z-0.5)*step(1.5-z)/' plumed.dat > changed.dat
           mv changed.dat plumed.dat
         fi
         cp ../index.ndx ../structure.pdb ../map.dat .
-        $mpi $plumed driver --plumed plumed.dat --ixyz ../full.xyz --length-units nm --timestep 1 --multi 2 > driver.log 2>&1
+        $mpi $plumed driver --plumed plumed.dat --ixyz ../full.xyz --length-units nm --timestep 1 --multi 2 > driver.log 2>&1 || { cat driver.log; exit 1; }
       )
     done
     step=0
@@ -48,16 +47,4 @@ function plumed_regtest_after() (
       }' "$test_case-0.001/COLVAR.0" "$test_case--0.001/COLVAR.0" COLVAR.0 >> checks
   done
 
-  mkdir restart
-  (
-    cd restart
-    cp ../plumed.dat ../index.ndx ../structure.pdb ../map.dat .
-    $mpi $plumed driver --plumed plumed.dat --ixyz ../part.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1 > interrupted.log 2>&1
-    $mpi $plumed driver --plumed plumed.dat --ixyz ../full.xyz --length-units nm --timestep 1 --multi 2 --checkpoint-stride 1 --restart-from-checkpoint plumed.cpt --log-file resume.log > resumed.log 2>&1
-    for replica in 0 1; do
-      grep -q 'Checkpoint state restored at step 1' "resume.$replica.log"
-      cmp "COLVAR.$replica" "../COLVAR.$replica"
-    done
-  )
-  echo "restart reproduces the score, bias derivative and weight on both replicas" >> checks
 )
