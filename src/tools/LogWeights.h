@@ -29,13 +29,7 @@
 namespace PLMD {
 
 /// Logarithm of a sum of two nonnegative terms supplied as logarithms.
-inline double logAddExp(double first, double second) {
-  if(first==second) {
-    return first+std::log(2.0);
-  }
-  const double maximum=std::max(first,second);
-  return maximum+std::log1p(std::exp(-std::abs(first-second)));
-}
+double logAddExp(double first, double second);
 
 inline double logZeroWeight() {
   return -std::numeric_limits<double>::infinity();
