@@ -54,6 +54,8 @@ private:
   enum {d,eng} funit;
 /// This holds the pointer that we getting data from
   std::unique_ptr<DataPassingObject> mydata;
+  bool trackRescalingForces=false;
+  std::vector<double> rescalingForces;
 /// Convert the enum contaning the unit into the name of the unit
   std::string getUnitName() const ;
 /// Raise an error if forces have to be applied but the MD code did not pass the array to store them
@@ -91,6 +93,13 @@ public:
 /// Actually set the values for the output
   virtual void apply() override ;
   void rescaleForces( const double& alpha );
+  void calculate() override;
+  void enableForceRescalingTracking() {
+    trackRescalingForces=true;
+  }
+  double getRescalingForce(std::size_t localIndex) const {
+    return rescalingForces.empty() ? 0.0 : rescalingForces.at(localIndex);
+  }
 /// For replica exchange
   void writeBinary(std::ostream&o) override;
   virtual void readBinary(std::istream&i) override;

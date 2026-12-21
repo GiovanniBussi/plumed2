@@ -86,7 +86,8 @@ public:
   void add_force_xyz( const std::vector<int>& index, Value* x, Value* y, Value* z ) override;
   void add_force_xyz( const std::vector<AtomNumber>& index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z ) override;
 /// Rescale the force on the output value
-  void rescale_force( const unsigned& n, const double& factor, Value* value ) override;
+  void rescale_force( const unsigned& n, const double& factor, Value* value,
+                      std::vector<double>* difference ) override;
 /// This transfers everything to the output
   void setData( Value* value ) override;
 };
@@ -367,7 +368,8 @@ void DataPassingObjectTyped<T>::add_force_xyz( const std::vector<AtomNumber>& in
 }
 
 template <class T>
-void DataPassingObjectTyped<T>::rescale_force( const unsigned& n, const double& factor, Value* value ) {
+void DataPassingObjectTyped<T>::rescale_force( const unsigned& n, const double& factor, Value* value,
+    std::vector<double>* difference ) {
   plumed_assert( value->getRank()>0 );
   std::vector<std::size_t> s( value->getShape() );
   if( s.size()==1 ) {
@@ -379,9 +381,19 @@ void DataPassingObjectTyped<T>::rescale_force( const unsigned& n, const double& 
   if( !pp ) {
     return;
   }
-  OpenMP::parallelFor(n,getCopyNumThreads(n),[&](std::size_t i) {
-    pp[i*stride] *= T(factor);
-  });
+  if(difference) {
+    difference->resize(n,0.0);
+    OpenMP::parallelFor(n,getCopyNumThreads(n),[&](std::size_t i) {
+      T& force=pp[i*stride];
+      const T previous=force;
+      force*=T(factor);
+      (*difference)[i]+=(static_cast<double>(force)-static_cast<double>(previous))/funit;
+    });
+  } else {
+    OpenMP::parallelFor(n,getCopyNumThreads(n),[&](std::size_t i) {
+      pp[i*stride] *= T(factor);
+    });
+  }
 }
 
 }

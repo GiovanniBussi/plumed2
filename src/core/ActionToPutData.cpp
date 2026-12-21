@@ -304,13 +304,19 @@ unsigned ActionToPutData::getNumberOfForcesToRescale() const {
   return ai->getNumberOfForcesToRescale();
 }
 
+void ActionToPutData::calculate() {
+  ActionForInterface::calculate();
+  rescalingForces.clear();
+}
+
 void ActionToPutData::rescaleForces( const double& alpha ) {
   if( noforce ) {
     return;
   }
   wasscaled=true;
   forceScale*=alpha;
-  mydata->rescale_force( getNumberOfForcesToRescale(), alpha, getPntrToValue() );
+  mydata->rescale_force( getNumberOfForcesToRescale(), alpha, getPntrToValue(),
+                         trackRescalingForces ? &rescalingForces : nullptr );
 
 }
 

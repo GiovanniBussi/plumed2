@@ -105,7 +105,8 @@ public:
   virtual void add_force_xyz( const std::vector<int>& index, Value* x, Value* y, Value* z )=0;
   virtual void add_force_xyz( const std::vector<AtomNumber>& index, const std::vector<unsigned>& i, const std::size_t& nlocal, Value* x, Value* y, Value* z )=0;
 /// Rescale the forces that were passed
-  virtual void rescale_force( const unsigned& n, const double& factor, Value* value )=0;
+  virtual void rescale_force( const unsigned& n, const double& factor, Value* value,
+                              std::vector<double>* difference )=0;
 /// This transfers everything to the output
   virtual void setData( Value* value )=0;
 };

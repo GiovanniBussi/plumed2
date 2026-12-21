@@ -239,6 +239,12 @@ EffectiveEnergyDrift::EffectiveEnergyDrift(const ActionOptions&ao):
     }
   }
   plumed_assert( posx && posy && posz );
+  for(auto* input : {
+        posx,posy,posz,static_cast<ActionToPutData*>
+        (pbc_action)
+      }) {
+    input->enableForceRescalingTracking();
+  }
   //resize the received buffers
   indexR.resize((posx->copyOutput(0))->getShape()[0]);
   dataR.resize((posx->copyOutput(0))->getShape()[0]*6);
@@ -377,9 +383,9 @@ void EffectiveEnergyDrift::update() {
     positions[i][0] = xpositions[i];
     positions[i][1] = ypositions[i];
     positions[i][2] = zpositions[i];
-    forces[i][0] = fx->getForce( gatindex[i] );
-    forces[i][1] = fy->getForce( gatindex[i] );
-    forces[i][2] = fz->getForce( gatindex[i] );
+    forces[i][0] = fx->getForce( gatindex[i] ) + posx->getRescalingForce(i);
+    forces[i][1] = fy->getForce( gatindex[i] ) + posy->getRescalingForce(i);
+    forces[i][2] = fz->getForce( gatindex[i] ) + posz->getRescalingForce(i);
   }
   if(pbc) {
     Tensor B=tpbc.getBox();
@@ -393,7 +399,7 @@ void EffectiveEnergyDrift::update() {
     Value* boxValue = pbc_action->copyOutput(0);
     for(unsigned i=0; i<3; ++i)
       for(unsigned j=0; j<3; ++j) {
-        virial[i][j]=boxValue->getForce(3*i+j);
+        virial[i][j]=boxValue->getForce(3*i+j)+pbc_action->getRescalingForce(3*i+j);
       }
     fbox=matmul(transpose(inverse(box)),virial);
   }
