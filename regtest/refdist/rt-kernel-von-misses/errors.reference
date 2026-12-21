@@ -1,4 +1,4 @@
 KERNEL TYPE=von-misses of a non periodic argument: exit code 1
 ERROR in input to action MAHALANOBIS_DISTANCE with label @s : VON_MISSES only works with periodic variables
 Normalized correlated von Mises kernel: exit code 1
-ERROR in input to action KERNEL with label k : NORMALIZED von Mises kernels require a diagonal covariance matrix
+ERROR in input to action KERNEL with label @s : NORMALIZED von Mises kernels require a diagonal covariance matrix
