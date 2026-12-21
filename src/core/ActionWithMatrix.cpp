@@ -22,6 +22,7 @@
 #include "ActionWithMatrix.h"
 #include "tools/Communicator.h"
 #include "tools/OpenMP.h"
+#include <algorithm>
 
 namespace PLMD {
 
@@ -208,6 +209,20 @@ void ActionWithMatrix::matrixStashToValuesImpl( const std::vector<unsigned>& par
   const std::size_t ncomp = getNumberOfComponents();
   const std::size_t ncols = getPntrToComponent(0)->getNumberOfColumns();
   const unsigned nrows = partialTaskList.size();
+  Value* first = getPntrToComponent(0);
+  if(ncomp==1 && !first->isPeriodic()) {
+    plumed_dbg_assert(!first->hasDeriv);
+    first->value_set=true;
+    double* const data=first->data.data();
+    OpenMP::parallelFor(nrows,OpenMP::getGoodNumThreads(stash),[&](std::size_t i) {
+      const std::size_t row=partialTaskList[i];
+      const unsigned length=first->getRowLength(row);
+      if(length>0) {
+        std::copy_n(stash.data()+row*ncols,length,data+row*ncols);
+      }
+    });
+    return;
+  }
   std::vector<double*> data( ncomp );
   std::vector<Value*> periodic;
   for(std::size_t k=0; k<ncomp; ++k) {
@@ -219,7 +234,6 @@ void ActionWithMatrix::matrixStashToValuesImpl( const std::vector<unsigned>& par
       periodic.push_back( myval );
     }
   }
-  const Value* first = getPntrToComponent(0);
   OpenMP::parallelFor(nrows,OpenMP::getGoodNumThreads( stash ),[&](std::size_t i) {
     const std::size_t row = partialTaskList[i];
     const unsigned ncr = first->getRowLength(row);
@@ -249,6 +263,18 @@ void ActionWithMatrix::matrixForcesToStashImpl( const std::vector<unsigned>& par
   const std::size_t ncomp = getNumberOfComponents();
   const std::size_t ncols = getConstPntrToComponent(0)->getNumberOfColumns();
   const Value* first = getConstPntrToComponent(0);
+  if(ncomp==1 && !gatherForceOnColumns) {
+    const double* const force=first->inputForce.data();
+    const unsigned nrows=partialTaskList.size();
+    OpenMP::parallelFor(nrows,OpenMP::getGoodNumThreads(stash),[&](std::size_t i) {
+      const std::size_t row=partialTaskList[i];
+      const unsigned length=first->getRowLength(row);
+      if(length>0) {
+        std::copy_n(force+row*ncols,length,stash.data()+row*ncols);
+      }
+    });
+    return;
+  }
   std::vector<const double*> force( ncomp );
   for(std::size_t k=0; k<ncomp; ++k) {
     force[k] = getConstPntrToComponent(k)->inputForce.data();
