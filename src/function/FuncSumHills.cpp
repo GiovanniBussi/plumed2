@@ -27,6 +27,8 @@
 #include "tools/KernelFunctions.h"
 #include "tools/File.h"
 #include <limits>
+#include <algorithm>
+#include <cmath>
 #include "tools/Tools.h"
 #include "tools/Stopwatch.h"
 #include "tools/Grid.h"
@@ -68,6 +70,8 @@ class FilesHandler {
     bool valid=false;
   };
   std::vector<PendingHill> pending;
+  std::vector<unsigned> mergeHeap;
+  bool useMergeHeap=false;
   bool mergestarted=false;
   bool unsortedwarning=false;
 /// read the next hill of file i into pending[i] (merge mode)
@@ -141,6 +145,10 @@ void FilesHandler::readPending(BiasRepresentation *br, unsigned i) {
       unsortedwarning=true;
     }
   }
+  // NaN sort keys do not provide the ordering required by the heap.
+  if(std::isnan(t) || std::isnan(c)) {
+    useMergeHeap=false;
+  }
   p.time=t;
   p.clock=c;
   p.kernel=br->readKernel(ff,p.biasf);
@@ -152,7 +160,21 @@ void FilesHandler::readPending(BiasRepresentation *br, unsigned i) {
 }
 
 bool FilesHandler::readBunchMerged(BiasRepresentation *br, int stride) {
+  const bool byClock=sortby=="clock";
+  const auto later=[&](unsigned i, unsigned j) {
+    const auto& a=pending[i];
+    const auto& b=pending[j];
+    if(byClock && a.clock!=b.clock) {
+      return a.clock>b.clock;
+    }
+    if(a.time!=b.time) {
+      return a.time>b.time;
+    }
+    return i>j;
+  };
   if(!mergestarted) {
+    // A linear scan is cheap for a small number of input files.
+    useMergeHeap=ifiles.size()>=8;
     (*log)<<"  merging the hills of "<<filenames.size()<<" files in order of "<<sortby<<"\n";
     pending.resize(ifiles.size());
     for(unsigned i=0; i<ifiles.size(); i++) {
@@ -160,24 +182,39 @@ bool FilesHandler::readBunchMerged(BiasRepresentation *br, int stride) {
       ifiles[i]->open(filenames[i]);
       readPending(br,i);
     }
+    if(useMergeHeap) {
+      for(unsigned i=0; i<pending.size(); ++i) {
+        if(pending[i].valid) {
+          mergeHeap.push_back(i);
+        }
+      }
+      std::make_heap(mergeHeap.begin(),mergeHeap.end(),later);
+    }
     mergestarted=true;
   }
   while(true) {
-    // the next hill is the earliest; ties are resolved with time (for clock) and then with the order of the files
     int next=-1;
-    for(unsigned i=0; i<pending.size(); i++) {
-      if(!pending[i].valid) {
-        continue;
+    if(useMergeHeap) {
+      if(!mergeHeap.empty()) {
+        std::pop_heap(mergeHeap.begin(),mergeHeap.end(),later);
+        next=mergeHeap.back();
+        mergeHeap.pop_back();
       }
-      if(next<0) {
-        next=i;
-        continue;
-      }
-      const auto & a=pending[i];
-      const auto & b=pending[next];
-      const bool earlier = (sortby=="clock") ? (a.clock<b.clock || (a.clock==b.clock && a.time<b.time)) : (a.time<b.time);
-      if(earlier) {
-        next=i;
+    } else {
+      for(unsigned i=0; i<pending.size(); i++) {
+        if(!pending[i].valid) {
+          continue;
+        }
+        if(next<0) {
+          next=i;
+          continue;
+        }
+        const auto & a=pending[i];
+        const auto & b=pending[next];
+        const bool earlier = (sortby=="clock") ? (a.clock<b.clock || (a.clock==b.clock && a.time<b.time)) : (a.time<b.time);
+        if(earlier) {
+          next=i;
+        }
       }
     }
     if(next<0) {
@@ -186,8 +223,16 @@ bool FilesHandler::readBunchMerged(BiasRepresentation *br, int stride) {
     }
     br->addKernel(std::move(pending[next].kernel),pending[next].biasf,pending[next].time);
     readPending(br,next);
+    if(useMergeHeap && pending[next].valid) {
+      mergeHeap.push_back(next);
+      std::push_heap(mergeHeap.begin(),mergeHeap.end(),later);
+    }
     int n=br->getNumberOfKernels();
     if(stride>0 && n%stride==0) {
+      if(useMergeHeap && !mergeHeap.empty()) {
+        (*log)<<"  done with this chunk: now with "<<n<<" kernels  \n";
+        return true;
+      }
       // stop here unless all files are over
       for(const auto & p : pending)
         if(p.valid) {
