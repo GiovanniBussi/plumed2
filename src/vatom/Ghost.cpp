@@ -147,6 +147,22 @@ void Ghost::calculate() {
   if(!(n03_norm>0.0)) {
     error("the three atoms of GHOST are collinear (or have invalid positions): the local reference frame is not defined");
   }
+  // Axis-aligned sites need only the first versor and its derivatives.
+  // Keep the general calculation for extreme frame norms.
+  if(coord[1]==0.0 && coord[2]==0.0
+      && n03_norm>1.e-100 && n03_norm<1.e100 && n01_norm>1.e-100 && n01_norm<1.e100) {
+    setPosition(getPosition(0)+coord[0]*n[0]);
+    setMass(1.0);
+    setCharge(0.0);
+    const Tensor dn0d0=(-Tensor::identity()+Tensor(n[0],n[0]))/n01_norm;
+    const Tensor dn0d1=(+Tensor::identity()-Tensor(n[0],n[0]))/n01_norm;
+    deriv[0]=Tensor::identity()+coord[0]*dn0d0;
+    deriv[1]=coord[0]*dn0d1;
+    deriv[2]=Tensor();
+    setAtomsDerivatives(deriv);
+    setBoxDerivativesNoPbc();
+    return;
+  }
   n[1]=n03/n03_norm;
 
 // third versor
