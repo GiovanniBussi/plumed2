@@ -28,6 +28,7 @@
 #include <sstream>
 #include <memory>
 #include <cstddef>
+#include <unordered_map>
 
 namespace PLMD {
 
@@ -196,6 +197,7 @@ class OFile:
   std::vector<Field> fields;
 /// All the defined constant fields
   std::vector<Field> const_fields;
+  std::unordered_map<std::string,std::size_t> constFieldIndices;
 /// Values of the constant fields in the header of the last line written before a checkpoint
 /// (see setLastFields): they are given to the constant fields when they are added
   std::vector<Field> restored_const_fields;

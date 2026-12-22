@@ -178,6 +178,8 @@ OFile& OFile::addConstantField(const std::string&name) {
       f.value=r.value;
     }
   }
+  // Match the first declaration if the same name was added twice.
+  constFieldIndices.emplace(name,const_fields.size());
   const_fields.push_back(f);
   return *this;
 }
@@ -186,6 +188,7 @@ OFile& OFile::addConstantField(const std::string&name) {
 OFile& OFile::clearFields() {
   fields.clear();
   const_fields.clear();
+  constFieldIndices.clear();
   previous_fields.clear();
   return *this;
 }
@@ -278,24 +281,23 @@ OFile& OFile::printField(const std::string&name,const std::string & v) {
 }
 
 void OFile::setField(const std::string&name,const std::string& v,const h5table::Value& typed) {
-  unsigned i;
-  for(i=0; i<const_fields.size(); i++)
-    if(const_fields[i].name==name) {
-      break;
+  if(!constFieldIndices.empty()) {
+    const auto found=constFieldIndices.find(name);
+    if(found!=constFieldIndices.end()) {
+      Field& field=const_fields[found->second];
+      if(field.value!=v) {
+        fieldChanged=true;
+      }
+      field.value=v;
+      field.typed=typed;
+      return;
     }
-  if(i>=const_fields.size()) {
-    Field field;
-    field.name=name;
-    field.value=v;
-    field.typed=typed;
-    fields.push_back(field);
-  } else {
-    if(const_fields[i].value!=v) {
-      fieldChanged=true;
-    }
-    const_fields[i].value=v;
-    const_fields[i].typed=typed;
   }
+  Field field;
+  field.name=name;
+  field.value=v;
+  field.typed=typed;
+  fields.push_back(field);
 }
 
 OFile& OFile::setupPrintValue( Value *val ) {
