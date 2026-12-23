@@ -368,6 +368,43 @@ bc: RESTRAINT ARG=c AT=1.9 KAPPA=1"""
     close(force[0][1][0], -0.6)
 
 
+def determinant():
+    for size in (9, 10, 12):
+        values = ",".join(
+            str(2 if i == j else 0) for i in range(size) for j in range(size)
+        )
+        deck = f"a: CONSTANT NROWS={size} NCOLS={size} VALUES={values}\nd: DETERMINANT ARG=a"
+        data, _ = run(deck + output("d"))
+        close(data[0][0], 2**size)
+
+
+def inverse_failure():
+    deck = """v: CONSTANT VALUES=1,0
+h: CONSTANT VALUES=0,1
+d: DISTANCE ATOMS1=1,3 ATOMS2=1,2 COMPONENTS NOPBC
+w: CUSTOM ARG=d.x,h,v FUNC=x*(1-y)+(2-x)*y+1.75*z PERIODIC=NO
+m: VSTACK ARG=v,w
+i: INVERT_MATRIX ARG=m"""
+    data, _ = run(deck + output("i"), ((0, 1, 0.25), (0, 1.5, 0.25)))
+    same(data[0], (1, -2, 0, 1))
+    run(
+        deck + output("i"),
+        ((0, 1, 0.25), (0, 2, 0.25), (0, 1.5, 0.25)),
+        error="cannot invert",
+    )
+    run(
+        "a: CONSTANT NROWS=2 NCOLS=2 VALUES=1,0,0,0\ni: INVERT_MATRIX ARG=a"
+        + output("i"),
+        error="cannot invert",
+    )
+
+
+def singleton_covariance():
+    deck = VECTOR + "w: CONSTANT VALUES=2,1\nc: COVARIANCE_MATRIX ARG=d.x WEIGHTS=w"
+    data, _ = run(deck + output("c"), ((0, 1, 3),))
+    close(data[0][0], 11 / 3)
+
+
 CHECKS = (
     squared_threshold,
     squared_switch_offset,
@@ -386,6 +423,9 @@ CHECKS = (
     periodic_average,
     equivalent_domains,
     periodic_selection,
+    determinant,
+    inverse_failure,
+    singleton_covariance,
 )
 
 if __name__ == "__main__":

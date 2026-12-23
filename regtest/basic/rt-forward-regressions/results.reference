@@ -15,3 +15,6 @@ phase_weights
 periodic_average
 equivalent_domains
 periodic_selection
+determinant
+inverse_failure
+singleton_covariance

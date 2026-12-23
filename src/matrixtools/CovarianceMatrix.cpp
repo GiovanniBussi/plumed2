@@ -86,9 +86,12 @@ CovarianceMatrix::CovarianceMatrix(const ActionOptions&ao):
   // Create a matrix that holds all the weights
   std::string str_nargs;
   Tools::convert( nargs, str_nargs );
-  readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + str_nargs );
-  // Now create a matrix that holds all the weights
-  readInputLine( getShortcutLabel() + "_matweights: OUTER_PRODUCT ARG=" + getShortcutLabel() + "_ones," + wstr );
+  if( nargs==1 ) {
+    readInputLine( getShortcutLabel() + "_matweights: TRANSPOSE ARG=" + wstr );
+  } else {
+    readInputLine( getShortcutLabel() + "_ones: ONES SIZE=" + str_nargs );
+    readInputLine( getShortcutLabel() + "_matweights: OUTER_PRODUCT ARG=" + getShortcutLabel() + "_ones," + wstr );
+  }
   // And multiply the weights by the transpose to get the weighted transpose
   readInputLine( getShortcutLabel() + "_wT: CUSTOM ARG=" + getShortcutLabel() + "_matweights," + getShortcutLabel() + "_stackT FUNC=x*y PERIODIC=NO");
   // And now calculate the covariance by doing a suitable matrix product
