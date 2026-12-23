@@ -419,6 +419,23 @@ b: BIASVALUE ARG=f"""
             close(forces[i][1][0], force)
 
 
+def interpolated_periodic_grid():
+    deck = (
+        DISTANCE
+        + """g: REFERENCE_GRID GRID_MIN=0 GRID_MAX=1 GRID_BIN=5 FUNC=cos(2*pi*x) PERIODIC=YES
+i: INTERPOLATE_GRID ARG=g INTERPOLATION_TYPE=linear MIDPOINTS
+v: EVALUATE_FUNCTION_FROM_GRID GRID=i ARG=d.x INTERPOLATION_TYPE=linear
+b: BIASVALUE ARG=v"""
+        + output("v")
+    )
+    frames = ((0, 0.87), (0, 0.870001), (0, 0.869999))
+    values, forces = run(deck, frames)
+    midpoint = (math.cos(2 * math.pi * 0.8) + 1) / 2
+    previous = (math.cos(2 * math.pi * 0.6) + math.cos(2 * math.pi * 0.8)) / 2
+    close(values[0][0], previous + (midpoint - previous) * 0.85)
+    close(forces[0][1][0], -(values[1][0] - values[2][0]) / 2e-6, 1e-6)
+
+
 def upper_endpoint():
     deck = """g: REFERENCE_GRID GRID_MIN=0 GRID_MAX=3 GRID_BIN=3 FUNC=x PERIODIC=NO
 f: EVALUATE_FUNCTION_FROM_GRID GRID=g ARG=d.x INTERPOLATION_TYPE=linear
@@ -517,6 +534,7 @@ CHECKS = (
     inverse_failure,
     singleton_covariance,
     periodic_grid,
+    interpolated_periodic_grid,
     upper_endpoint,
     infinite_extrema,
     grid_lattices,

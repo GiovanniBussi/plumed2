@@ -1,0 +1,27 @@
+mpiprocs=4
+type=driver
+arg="--plumed plumed.dat --mf_pdb structure.pdb --multi 2 --debug-dd yes"
+extra_files="../rt-dumpgrid-multi-dd/structure.pdb ../rt-dumpgrid-multi-dd/structure.1.pdb"
+
+function plumed_regtest_after() {
+  for r in 0 1; do
+    awk 'NF && $1 !~ /^#/' direct.$r > reference-data.$r
+  done
+  if cmp -s reference-data.0 reference-data.1; then
+    echo "FAILURE: the two replica grids must differ"
+    return
+  fi
+  passed=yes
+  for r in 0 1; do
+    for g in 0 1; do
+      awk 'NF && $1 !~ /^#/' gathered$g.$r > actual-data
+      if ! test -s actual-data || ! cmp -s reference-data.$g actual-data; then
+        passed=no
+        echo "FAILURE: replica $r received different coordinates, values or derivatives from replica $g"
+      fi
+    done
+  done
+  if test "$passed" = yes; then
+    echo "Both replicas received the values and derivatives from both grids" > comparison
+  fi
+}

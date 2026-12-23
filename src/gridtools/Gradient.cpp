@@ -54,7 +54,7 @@ void Gradient::registerKeywords( Keywords& keys ) {
   keys.needsAction("DISTANCES");
   keys.needsAction("KDE");
   keys.needsAction("INTERPOLATE_GRID");
-  keys.needsAction("CUSTOM");
+  keys.needsAction("CUSTOM_GRID");
   keys.needsAction("SUM_GRID");
   keys.needsAction("COMBINE");
 }
@@ -84,7 +84,7 @@ Gradient::Gradient(const ActionOptions&ao):
       thislab = getShortcutLabel();
     }
     readInputLine( thislab + "_shift: INTERPOLATE_GRID ARG=" + getShortcutLabel() + "_xhisto INTERPOLATION_TYPE=ceiling MIDPOINTS");
-    readInputLine( thislab + "_x2: CUSTOM ARG=" + getShortcutLabel() + "_xhisto," + thislab + "_shift FUNC=(x-y)*(x-y) PERIODIC=NO");
+    readInputLine( thislab + "_x2: CUSTOM_GRID ARG=" + getShortcutLabel() + "_xhisto," + thislab + "_shift FUNC=(x-y)*(x-y) PERIODIC=NO MATCH_GRID_BY_INDEX");
     readInputLine( thislab + ": SUM_GRID ARG=" + thislab + "_x2 PERIODIC=NO");
   }
   if( dir=="y" || dir=="xy" || dir=="yz" || dir=="xyz" ) {
@@ -94,7 +94,7 @@ Gradient::Gradient(const ActionOptions&ao):
       thislab = getShortcutLabel();
     }
     readInputLine( thislab + "_shift: INTERPOLATE_GRID ARG=" + getShortcutLabel() + "_yhisto INTERPOLATION_TYPE=ceiling MIDPOINTS");
-    readInputLine( thislab + "_x2: CUSTOM ARG=" + getShortcutLabel() + "_yhisto," + thislab + "_shift FUNC=(x-y)*(x-y) PERIODIC=NO");
+    readInputLine( thislab + "_x2: CUSTOM_GRID ARG=" + getShortcutLabel() + "_yhisto," + thislab + "_shift FUNC=(x-y)*(x-y) PERIODIC=NO MATCH_GRID_BY_INDEX");
     readInputLine( thislab + ": SUM_GRID ARG=" + thislab + "_x2 PERIODIC=NO");
   }
   if( dir=="z" || dir=="yz" || dir=="xz" || dir=="xyz" ) {
@@ -104,7 +104,7 @@ Gradient::Gradient(const ActionOptions&ao):
       thislab = getShortcutLabel();
     }
     readInputLine( thislab + "_shift: INTERPOLATE_GRID ARG=" + getShortcutLabel() + "_zhisto INTERPOLATION_TYPE=ceiling MIDPOINTS");
-    readInputLine( thislab + "_x2: CUSTOM ARG=" + getShortcutLabel() + "_zhisto," + thislab + "_shift FUNC=(x-y)*(x-y) PERIODIC=NO");
+    readInputLine( thislab + "_x2: CUSTOM_GRID ARG=" + getShortcutLabel() + "_zhisto," + thislab + "_shift FUNC=(x-y)*(x-y) PERIODIC=NO MATCH_GRID_BY_INDEX");
     readInputLine( thislab + ": SUM_GRID ARG=" + thislab + "_x2 PERIODIC=NO");
   }
   if( dir=="xy" ) {

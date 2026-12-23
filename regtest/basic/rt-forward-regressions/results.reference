@@ -19,6 +19,7 @@ determinant
 inverse_failure
 singleton_covariance
 periodic_grid
+interpolated_periodic_grid
 upper_endpoint
 infinite_extrema
 grid_lattices
