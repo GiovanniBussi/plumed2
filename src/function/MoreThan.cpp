@@ -120,7 +120,7 @@ void MoreThan::calc( const ActionWithArguments* action, const std::vector<double
   } else {
     vals[0] = 1.0 - switchingFunction.calculate( args[0], derivatives(0,0) );
   }
-  derivatives(0,0) = -args[0]*derivatives(0,0);
+  derivatives(0,0) *= -(squared ? 0.5 : args[0]);
 }
 
 }

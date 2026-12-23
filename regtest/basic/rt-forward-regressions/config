@@ -1,0 +1,7 @@
+type=plumed
+plumed_modules="mapping refdist adjmat volumes"
+arg="info --version"
+
+function plumed_regtest_after() {
+  PLUMED_STACK_TRACE=no python3 check.py $plumed_nompi > results || echo "FAILURE: numerical regression checks"
+}

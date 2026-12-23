@@ -144,40 +144,62 @@ ContactMatrixShortcut::ContactMatrixShortcut(const ActionOptions& ao):
     return;
   }
 
+  bool nopbc, components;
+  parseFlag("NOPBC",nopbc);
+  parseFlag("COMPONENTS",components);
+  std::string options = nopbc ? " NOPBC" : "";
+  if( components ) {
+    options += " COMPONENTS";
+  }
+  std::vector<std::string> componentsToJoin{""};
+  if( components ) {
+    componentsToJoin = {"w","x","y","z"};
+  }
+  std::vector<std::vector<std::string>> blocks(grp_str.size(), std::vector<std::string>(grp_str.size()));
   for(unsigned i=0; i<grp_str.size(); ++i) {
-    std::string sw_str, num;
-    Tools::convert( i+1, num );
-    parseNumbered("SWITCH", (i+1)*10 + 1 + i,  sw_str );
-    if( sw_str.length()==0 ) {
+    std::string sw, num;
+    Tools::convert(i+1,num);
+    parseNumbered("SWITCH", (i+1)*11, sw);
+    if( sw.empty() ) {
       error("missing SWITCH" + num + num + " keyword");
     }
-    readInputLine( getShortcutLabel() + num +  num + ": CONTACT_MATRIX_PROPER GROUP=" + grp_str[i] + " SWITCH={" + sw_str + "}" );
+    blocks[i][i] = getShortcutLabel() + num + num;
+    readInputLine(blocks[i][i] + ": CONTACT_MATRIX_PROPER GROUP=" + grp_str[i] + " SWITCH={" + sw + "}" + options);
     for(unsigned j=0; j<i; ++j) {
-      std::string sw_str2, jnum;
-      Tools::convert( j+1, jnum );
-      parseNumbered("SWITCH", (j+1)*10 + 1 + i, sw_str2);
-      if( sw_str2.length()==0 ) {
-        error("missing SWITCH" + jnum + num + " keyword");
-      }
-      readInputLine( getShortcutLabel() + jnum + num + ": CONTACT_MATRIX_PROPER GROUPA=" + grp_str[j] + " GROUPB=" + grp_str[i] + " SWITCH={" + sw_str2 +"}");
-      readInputLine( getShortcutLabel() + num +  jnum + ": TRANSPOSE ARG=" + getShortcutLabel() + jnum + num );
-    }
-  }
-  std::string join_matrices = getShortcutLabel() + ": CONCATENATE";
-  for(unsigned i=0; i<grp_str.size(); ++i) {
-    std::string inum;
-    Tools::convert(i+1,inum);
-    for(unsigned j=0; j<grp_str.size(); ++j) {
       std::string jnum;
       Tools::convert(j+1,jnum);
-      if( i>j ) {
-        join_matrices += " MATRIX" + inum + jnum + "=" + getShortcutLabel() + inum +  jnum;
+      sw.clear();
+      parseNumbered("SWITCH", (j+1)*10 + i+1, sw);
+      if( sw.empty() ) {
+        error("missing SWITCH" + jnum + num + " keyword");
+      }
+      blocks[j][i] = getShortcutLabel() + jnum + num;
+      blocks[i][j] = getShortcutLabel() + num + jnum;
+      readInputLine(blocks[j][i] + ": CONTACT_MATRIX_PROPER GROUPA=" + grp_str[j] + " GROUPB=" + grp_str[i] + " SWITCH={" + sw + "}" + options);
+      if( components ) {
+        // The displacement components change sign when the groups are reversed.
+        readInputLine(blocks[i][j] + ": CONTACT_MATRIX_PROPER GROUPA=" + grp_str[i] + " GROUPB=" + grp_str[j] + " SWITCH={" + sw + "}" + options);
       } else {
-        join_matrices += " MATRIX" + inum + jnum + "=" + getShortcutLabel() + inum +  jnum;
+        readInputLine(blocks[i][j] + ": TRANSPOSE ARG=" + blocks[j][i]);
       }
     }
   }
-  readInputLine( join_matrices );
+  for(const auto& component : componentsToJoin) {
+    std::string suffix, sourceSuffix;
+    if( !component.empty() ) {
+      suffix = "_" + component;
+      sourceSuffix = "." + component;
+    }
+    std::string join = getShortcutLabel() + suffix + ": CONCATENATE";
+    for(unsigned i=0; i<grp_str.size(); ++i) {
+      for(unsigned j=0; j<grp_str.size(); ++j) {
+        std::string number;
+        Tools::convert((i+1)*10+j+1, number);
+        join += " MATRIX" + number + "=" + blocks[i][j] + sourceSuffix;
+      }
+    }
+    readInputLine(join);
+  }
 }
 
 }

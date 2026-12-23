@@ -121,14 +121,14 @@ ContactMatrix::ContactMatrix( const ActionOptions& ao ):
 double ContactMatrix::calculateWeight( const Vector& pos1, const Vector& pos2, const unsigned& natoms, MultiValue& myvals ) const {
   Vector distance = pos2;
   double mod2 = distance.modulo2();
-  if( mod2<epsilon ) {
-    return 0.0;  // Atoms can't be bonded to themselves
+  if( getAbsoluteIndex(myvals.getTaskIndex())==getAbsoluteIndex(myvals.getSecondTaskIndex()) ) {
+    return 0.0;
   }
   double dfunc, val = switchingFunction.calculateSqr( mod2, dfunc );
   if( fabs(val)<epsilon ) {
     return 0.0;
   }
-  if( doNotCalculateDerivatives() ) {
+  if( doNotCalculateDerivatives() || mod2==0.0 ) {
     return val;
   }
   addAtomDerivatives( 0, (-dfunc)*distance, myvals );
