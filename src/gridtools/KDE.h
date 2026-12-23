@@ -184,18 +184,17 @@ void KDEHelper<K,P,G>::readKernelParameters( std::string& value, ActionWithArgum
   std::size_t dot = value.find_first_of('.');
   ActionWithValue* av = action->plumed.getActionSet().selectWithLabel<ActionWithValue*>( value.substr(0,dot) );
   if( !av ) {
-    std::string matstr, vals = "VALUES=" + value;
-    if( (action->getPntrToArgument(0))->getRank()==2 ) {
-      std::string nr, nc;
-      Tools::convert( (action->getPntrToArgument(0))->getShape()[0], nr );
-      Tools::convert( (action->getPntrToArgument(0))->getShape()[1], nc );
-      matstr = " NROWS=" + nr + " NCOLS=" + nc;
+    const std::string literal=value;
+    value=action->getLabel() + outlab;
+    action->plumed.readInputWords( Tools::getWords(value + ": CONSTANT NOLOG VALUE=" + literal), false );
+    const Value* centers=action->getPntrToArgument(0);
+    const auto count=centers->getNumberOfValues();
+    if( centers->getRank()==2 || count>1 ) {
+      auto* constant=action->plumed.getActionSet().selectWithLabel<ActionWithValue*>( value );
+      plumed_assert( constant );
+      const auto shape=centers->getRank()==2 ? centers->getShape() : std::vector<std::size_t> {count};
+      constant->copyOutput(0)->reshapeConstantValue( shape );
     }
-    for(unsigned i=1; i<(action->getPntrToArgument(0))->getNumberOfValues(); ++i) {
-      vals += "," + value;
-    }
-    action->plumed.readInputWords( Tools::getWords(action->getLabel() + outlab + ": CONSTANT NOLOG " + vals + matstr ), false );
-    value = action->getLabel() + outlab;
   } else {
     Value* myval;
     if( dot!=std::string::npos ) {
