@@ -124,8 +124,8 @@ SketchMapProjection::SketchMapProjection( const ActionOptions& ao):
   std::string weights;
   parse("WEIGHT",weights);
   pnames.push_back( weights );
-  // Now create fixed vectors using some sort of reference action
-  mapping::Path::readPropertyInformation( pnames, getShortcutLabel(), reference, this );
+  // Keep the reference vectors available under the labels used by existing inputs.
+  mapping::Path::readPropertyInformation( pnames, "", reference, this );
   // Normalise the vector of weights
   readInputLine( getShortcutLabel() + "_wsum: SUM PERIODIC=NO ARG=" + weights + "_ref");
   readInputLine( getShortcutLabel() + "_weights: CUSTOM ARG=" + weights + "_ref," + getShortcutLabel() + "_wsum FUNC=x/y PERIODIC=NO");
