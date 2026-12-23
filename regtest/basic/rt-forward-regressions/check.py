@@ -173,11 +173,68 @@ c: COORDINATION GROUPA=1 GROUPB=2 NOPBC SWITCH={switch}"""
         close(self_weight, 0)
 
 
+def path_lambda():
+    reference = "".join(f"REMARK ARG=d.x d.x={i}\nEND\n" for i in (1, 2, 3))
+    template = (
+        DISTANCE
+        + "p: PATH ARG=d.x REFERENCE=path.pdb TYPE=EUCLIDEAN LAMBDA=LAMBDA_VALUE"
+    )
+    deck = template + "\nb: BIASVALUE ARG=p.zpath" + output("p.spath,p.zpath")
+    frames = ((0, 1.25, 0), (0, 2.1, 0))
+    control, force = run(
+        deck.replace("LAMBDA_VALUE", "0.5"), frames, {"path.pdb": reference}
+    )
+    for value in ("1/2", "0.25+0.25"):
+        data, other_force = run(
+            deck.replace("LAMBDA_VALUE", value), frames, {"path.pdb": reference}
+        )
+        for actual, expected in zip(data, control):
+            same(actual, expected)
+        same([item[1][0] for item in other_force], [item[1][0] for item in force])
+    run(
+        deck.replace("LAMBDA_VALUE", "0"),
+        frames,
+        {"path.pdb": reference},
+        error="LAMBDA must be",
+    )
+
+
+def property_labels():
+    first = "".join(f"REMARK ARG=d d={i} X={i}\nEND\n" for i in (1, 2, 3))
+    second = "".join(f"REMARK ARG=d d={i} X={10 * i}\nEND\n" for i in (1, 2, 3))
+    deck = """d: DISTANCE ATOMS=1,2 NOPBC
+p: GPROPERTYMAP REFERENCE=first.pdb TYPE=EUCLIDEAN PROPERTY=X LAMBDA=2
+q: GPROPERTYMAP REFERENCE=second.pdb TYPE=EUCLIDEAN PROPERTY=X LAMBDA=2"""
+    data, _ = run(
+        deck + output("p_X,q_X"),
+        ((0, 1.25, 0),),
+        {"first.pdb": first, "second.pdb": second},
+    )
+    close(data[0][1], 10 * data[0][0])
+
+
+def geometric_path_weights():
+    reference = [
+        ((0, 0, 0), (x, 0, 0), (0, 0.3, 0), (0, 0, 0.3)) for x in (0.32, 0.52, 0.72)
+    ]
+    pdb = "".join(pdb_frame(frame, beta=(1, 2, 4, 8)) for frame in reference)
+    deck = """g: GPATH REFERENCE=path.pdb TYPE=OPTIMAL
+correct: GEOMETRIC_PATH ARG=g_data.disp PROPERTY=g_ind REFERENCE=g_data_ref METRIC={RMSD_VECTOR DISPLACEMENT TYPE=OPTIMAL ALIGN=1,1,1,1 DISPLACE=1,2,4,8} METRIC_COMPONENT=disp"""
+    current = ((0, 0, 0), (0.37, 0.06, 0), (0, 0.3, 0), (0.02, 0, 0.35))
+    data, _ = run(
+        deck + output("g.s,g.z,correct.s,correct.z"), (current,), {"path.pdb": pdb}
+    )
+    same(data[0][:2], data[0][2:])
+
+
 CHECKS = (
     squared_threshold,
     squared_switch_offset,
     numbered_contacts,
     distinct_contacts,
+    path_lambda,
+    property_labels,
+    geometric_path_weights,
 )
 
 if __name__ == "__main__":

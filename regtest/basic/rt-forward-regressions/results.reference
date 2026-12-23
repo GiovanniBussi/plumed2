@@ -2,3 +2,6 @@ squared_threshold
 squared_switch_offset
 numbered_contacts
 distinct_contacts
+path_lambda
+property_labels
+geometric_path_weights
