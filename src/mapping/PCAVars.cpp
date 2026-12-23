@@ -25,6 +25,8 @@
 #include "core/ActionWithArguments.h"
 #include "tools/PDB.h"
 #include "tools/RMSD.h"
+#include <iomanip>
+#include <limits>
 #include <memory>
 #include "Path.h"
 
@@ -288,6 +290,11 @@ PCAVars::PCAVars( const ActionOptions& ao ):
   // Now read in the directions and create matheval objects to compute the pca components
   unsigned nfram=0, ncomp=0;
   std::string pvec;
+  const auto coefficientString = [](double value, std::string& output) {
+    std::ostringstream stream;
+    stream << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+    output = stream.str();
+  };
   while( do_read ) {
     std::vector<double> argdir(nargs);
     PDB mypdb;
@@ -299,12 +306,12 @@ PCAVars::PCAVars( const ActionOptions& ao ):
       const std::string frame_type = mypdb.getMtype();
       const bool endpoint = !frame_type.empty() && frame_type!="DIRECTION";
       std::vector<Vector> direction( mypdb.getPositions() );
+      if( mypdb.getAtomNumbers()!=pdb.getAtomNumbers() ) {
+        error("PCAVARS direction atoms must match the order of the first reference frame");
+      }
       if( endpoint ) {
         if( frame_type!="SIMPLE" && frame_type!="OPTIMAL" && frame_type!="OPTIMAL-FAST" && frame_type!="EUCLIDEAN" ) {
           error("unsupported endpoint TYPE=" + frame_type + " in PCAVARS reference");
-        }
-        if( mypdb.getAtomNumbers()!=pdb.getAtomNumbers() ) {
-          error("PCAVARS endpoint atoms must match the first reference frame");
         }
         if( !direction.empty() ) {
           if( frame_type=="EUCLIDEAN" ) {
@@ -375,28 +382,28 @@ PCAVars::PCAVars( const ActionOptions& ao ):
       std::string coeff1;
       if( mypdb.getPositions().size()>0 ) {
         if( nfram==1 ) {
-          Tools::convert( normed_coeffs[0], pvec );
+          coefficientString( normed_coeffs[0], pvec );
         } else {
-          Tools::convert( normed_coeffs[0], coeff1 );
+          coefficientString( normed_coeffs[0], coeff1 );
           pvec += "," + coeff1;
         }
         for(unsigned i=1; i<normed_coeffs.size(); ++i) {
-          Tools::convert( normed_coeffs[i], coeff1 );
+          coefficientString( normed_coeffs[i], coeff1 );
           pvec += "," + coeff1;
         }
         for(unsigned i=0; i<argdir.size(); ++i) {
-          Tools::convert( argdir[i] / norm, coeff1 );
+          coefficientString( argdir[i] / norm, coeff1 );
           pvec += "," + coeff1;
         }
       } else if( theargs.size()>0 ) {
         if( nfram==1 ) {
-          Tools::convert( argdir[0] / norm, pvec );
+          coefficientString( argdir[0] / norm, pvec );
         } else {
-          Tools::convert( argdir[0] / norm, coeff1 );
+          coefficientString( argdir[0] / norm, coeff1 );
           pvec += "," + coeff1;
         }
         for(unsigned i=1; i<argdir.size(); ++i) {
-          Tools::convert( argdir[i] / norm, coeff1 );
+          coefficientString( argdir[i] / norm, coeff1 );
           pvec += "," + coeff1;
         }
       }

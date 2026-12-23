@@ -122,8 +122,8 @@ SelectMassCharge::SelectMassCharge(const ActionOptions&ao):
   PLUMED_COLVAR_INIT(ao) {
   std::vector<AtomNumber> atoms;
   parseAtomList(-1,atoms,this);
-  unsigned mode=getModeAndSetupValues(this);
   requestAtoms(atoms);
+  getModeAndSetupValues(this);
 }
 
 void SelectMassCharge::parseAtomList( const int& num, std::vector<AtomNumber>& t, ActionAtomistic* aa ) {
@@ -161,8 +161,8 @@ unsigned SelectMassCharge::getModeAndSetupValues( ActionWithValue* av ) {
 void SelectMassCharge::calculate() {
   std::vector<double> masses(1), charges(1), vals(1);
   masses[0]=getMass(0);
-  if( chargesWereSet ) {
-    charges[0]=getCharge(0);
+  if( chargesWereSet || getValueIndices(getAbsoluteIndex(0)).first!=0 ) {
+    charges[0] = ActionAtomistic::charges[0];
   }
   std::vector<Vector> pos;
   std::vector<std::vector<Vector> > derivs;
@@ -176,7 +176,7 @@ void SelectMassCharge::calculateCV( const unsigned& mode, const std::vector<doub
                                     std::vector<Tensor>& virial, const ActionAtomistic* aa ) {
   if( aa->getName().find("MASS")!=std::string::npos ) {
     vals[0]=masses[0];
-  } else if( aa->chargesWereSet ) {
+  } else {
     vals[0]=charges[0];
   }
 }

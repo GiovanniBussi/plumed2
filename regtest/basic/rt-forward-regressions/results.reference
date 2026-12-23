@@ -5,3 +5,10 @@ distinct_contacts
 path_lambda
 property_labels
 geometric_path_weights
+drmsd_units
+drmsd_models
+pca_precision
+pca_order
+mass_charge_order
+fixed_metadata
+phase_weights

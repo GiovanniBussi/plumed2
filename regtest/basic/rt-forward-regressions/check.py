@@ -227,6 +227,99 @@ correct: GEOMETRIC_PATH ARG=g_data.disp PROPERTY=g_ind REFERENCE=g_data_ref METR
     same(data[0][:2], data[0][2:])
 
 
+def drmsd_units():
+    frame = ((0, 0, 0), (0.3, 0, 0), (0.9, 0, 0))
+    deck = "r: DRMSD REFERENCE=ref.pdb SQUARED NOPBC\nb: BIASVALUE ARG=r" + output("r")
+    for units in ("", "UNITS LENGTH=A\n"):
+        data, force = run(units + deck, (frame,), {"ref.pdb": pdb_frame(frame)})
+        close(data[0][0], 0)
+        close(force[0][1][0], 0)
+
+
+def drmsd_models():
+    first = ((0, 0, 0), (0.3, 0, 0), (0.9, 0, 0))
+    second = ((0, 0, 0), (0.4, 0, 0), (1.1, 0, 0))
+    deck = "r: DRMSD REFERENCE=ref.pdb SQUARED NOPBC" + output("r")
+    for order in ((0, 1, 2), (0, 2, 1)):
+        data, _ = run(
+            deck,
+            (first, second),
+            {"ref.pdb": pdb_frame(first) + pdb_frame(second, order)},
+        )
+        close(data[0][0], 0)
+        close(data[1][1], 0)
+    run(
+        deck,
+        (first,),
+        {"ref.pdb": pdb_frame(first) + pdb_frame(second, (0, 1, 1))},
+        error="duplicate atom serial",
+    )
+
+
+def pca_precision():
+    pdb = "REMARK ARG=a,b,c a=0.2 b=0.2 c=0.2\nEND\nREMARK TYPE=DIRECTION ARG=a,b,c a=1 b=1 c=0\nEND\n"
+    deck = """a: DISTANCE ATOMS=1,2 NOPBC
+b: DISTANCE ATOMS=1,3 NOPBC
+c: DISTANCE ATOMS=1,4 NOPBC
+p: PCAVARS ARG=a,b,c TYPE=EUCLIDEAN REFERENCE=ref.pdb"""
+    data, _ = run(deck + output("p.*"), ((0, 1.2, 1.2, 0.2001),), {"ref.pdb": pdb})
+    same(data[0], (math.sqrt(2), 0.0001))
+
+
+def pca_order():
+    frame = ((0, 0, 0), (0.3, 0, 0), (0, 0.3, 0), (0, 0, 0.3))
+    direction = ((0, 0, 0), (0.1, 0, 0), (0, 0, 0), (0, 0, 0))
+    deck = "p: PCAVARS TYPE=SIMPLE REFERENCE=ref.pdb NOPBC" + output("p.*")
+    run(deck, (frame,), {"ref.pdb": pdb_frame(frame) + pdb_frame(direction)})
+    run(
+        deck,
+        (frame,),
+        {"ref.pdb": pdb_frame(frame) + pdb_frame(direction, (0, 2, 1, 3))},
+        error="direction atoms must match",
+    )
+
+
+def mass_charge_order():
+    frame = ((0, 0, 0), (0.2, 0, 0))
+    deck = """READMASSCHARGE PDBFILE=atoms.pdb
+m: MASS ATOMS=1,2
+q: CHARGE ATOMS=1,2"""
+    for order in ((0, 1), (1, 0)):
+        pdb = pdb_frame(frame, order, occupancy=(12, 16), beta=(0.25, -0.25))
+        data, _ = run(deck + output("m,q"), (frame,), {"atoms.pdb": pdb})
+        same(data[0], (12, 16, 0.25, -0.25))
+    pdb = pdb_frame(frame, (0, 0), occupancy=(12, 16), beta=(0.25, -0.25))
+    run(deck + output("m,q"), (frame,), {"atoms.pdb": pdb}, error="each atom serial")
+
+
+def fixed_metadata():
+    deck = """f1: FIXEDATOM AT=0.1,0,0 SET_MASS=2 SET_CHARGE=-1
+f2: FIXEDATOM AT=0.3,0,0 SET_MASS=3 SET_CHARGE=1
+m: MASS ATOMS=f1,f2
+q: CHARGE ATOMS=f1,f2
+ms: MASS ATOM=f2
+qs: CHARGE ATOM=f1"""
+    data, _ = run(deck + output("m,q,ms,qs"))
+    same(data[0], (2, 3, -1, 1, 3, -1))
+
+
+def phase_weights():
+    template = """w: CONSTANT VALUES=-1,-2
+c: CENTER ATOMS=1,2 PHASES WEIGHTS=WEIGHT
+p: POSITION ATOM=c NOPBC
+d: DISTANCE ATOMS=c,3
+b: BIASVALUE ARG=d"""
+    frame = ((0.1, 0.1, 0.1), (0.25, 0.1, 0.1), (0.4, 0.2, 0.1))
+    inline, inline_force = run(
+        template.replace("WEIGHT\n", "-1,-2\n") + output("p.x,p.y,p.z,d"), (frame,)
+    )
+    vector, vector_force = run(
+        template.replace("WEIGHT\n", "w\n") + output("p.x,p.y,p.z,d"), (frame,)
+    )
+    same(vector[0], inline[0])
+    same(vector_force[0][1], inline_force[0][1])
+
+
 CHECKS = (
     squared_threshold,
     squared_switch_offset,
@@ -235,6 +328,13 @@ CHECKS = (
     path_lambda,
     property_labels,
     geometric_path_weights,
+    drmsd_units,
+    drmsd_models,
+    pca_precision,
+    pca_order,
+    mass_charge_order,
+    fixed_metadata,
+    phase_weights,
 )
 
 if __name__ == "__main__":

@@ -52,7 +52,7 @@ PLUMED_REGISTER_ACTION(MassChargeInput,"READMASSCHARGE")
 void MassChargeInput::registerKeywords(Keywords& keys) {
   ActionShortcut::registerKeywords( keys );
   keys.add("optional","FILE","input file that contains the masses and charges that should be used");
-  keys.add("compulsory","PDBFILE","a pdb file that contains the masses and charges of the atoms in the beta and occupancy columns");
+  keys.add("compulsory","PDBFILE","a pdb file that contains the masses and charges of the atoms in the occupancy and beta columns, respectively");
   keys.addOutputComponent("mass","default","the masses of the atoms in the system");
   keys.addOutputComponent("charges","default","the masses of the atoms in the system");
   keys.needsAction("CONSTANT");
@@ -107,8 +107,16 @@ MassChargeInput::MassChargeInput(const ActionOptions& ao):
     if( natoms!=pdb.size() ) {
       error("mismatch between number of atoms passed from MD code and number of atoms in PDB file");
     }
-    masses = pdb.getOccupancy();
-    charges = pdb.getBeta();
+    std::vector<bool> assigned(natoms, false);
+    for(unsigned i=0; i<natoms; ++i) {
+      const auto index = pdb.getAtomNumbers()[i].index();
+      if( index>=natoms || assigned[index] ) {
+        error("PDBFILE must contain each atom serial from 1 to the number of atoms exactly once");
+      }
+      assigned[index] = true;
+      masses[index] = pdb.getOccupancy()[i];
+      charges[index] = pdb.getBeta()[i];
+    }
   }
 
   // Now get masses and charges
