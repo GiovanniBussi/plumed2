@@ -92,8 +92,12 @@ void Fccubic<T>::calc( const Fccubic& func,
   if( d2 < epsilon ) {
     d2 = 1;
   }
-  precision r8 = pow( d2, 4 );
-  precision r12 = pow( d2, 6 );
+  // Keep the intermediate precision of the original power calls.
+  const decltype(pow(d2,4)) squaredDistance = d2;
+  const auto r4 = squaredDistance*squaredDistance;
+  const auto eighthPower = r4*r4;
+  const precision r8 = eighthPower;
+  const precision r12 = eighthPower*r4;
 
   precision tmp = ((x4*y4)+(x4*z4)+(y4*z4))/r8-func.alpha*x4*y4*z4/r12;
 
