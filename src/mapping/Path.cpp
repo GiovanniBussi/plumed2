@@ -403,8 +403,9 @@ void Path::readInputFrames( const std::string& reference, const std::string& typ
 
 void Path::readPropertyInformation( const std::vector<std::string>& pnames, const std::string& lab, const std::string& refname, ActionShortcut* action ) {
   if( pnames.size()>0 ) {
+    const std::string prefix = lab.empty() ? "" : lab + "_";
     for(unsigned i=0; i<pnames.size(); ++i) {
-      action->readInputLine( lab + "_" + pnames[i] + "_ref: PDB2CONSTANT NOARGS REFERENCE=" + refname + " ARG=" + pnames[i] );
+      action->readInputLine( prefix + pnames[i] + "_ref: PDB2CONSTANT NOARGS REFERENCE=" + refname + " ARG=" + pnames[i] );
     }
   } else {
     ActionWithValue* av=action->plumed.getActionSet().selectWithLabel<ActionWithValue*>( lab + "_data" );
