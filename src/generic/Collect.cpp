@@ -357,33 +357,25 @@ void Collect::update() {
     for(unsigned i=0; i<nargs; ++i) {
       myout->set( i, myin->get(i) );
     }
-  } else if( clearstride>0 ) {
-    if( analysedAtEnd ) {
+  } else if( clearstride==0 || analysedAtEnd ) {
+    if( myout->getRank()==2 ) {
+      myout->appendMatrixRow( *myin );
+    } else {
       for(unsigned i=0; i<nargs; ++i) {
         myout->push_back( myin->get(i) );
       }
-      if( myout->getRank()==2 ) {
-        myout->reshapeMatrixStore( nargs );
-      }
-      if( getStep()%clearstride==0 ) {
-        clearnextstep=true;
-      }
-    } else {
-      unsigned step = getStep()%clearstride;
-      if( getStep()%clearstride==0 ) {
-        step = step + clearstride;
-      }
-      unsigned base = (step/getStride()-1)*nargs;
-      for(unsigned i=0; i<nargs; ++i) {
-        myout->set( base+i, myin->get(i) );
-      }
+    }
+    if( clearstride>0 && getStep()%clearstride==0 ) {
+      clearnextstep=true;
     }
   } else {
-    for(unsigned i=0; i<nargs; ++i) {
-      myout->push_back( myin->get(i) );
+    unsigned step = getStep()%clearstride;
+    if( step==0 ) {
+      step = clearstride;
     }
-    if( myout->getRank()==2 ) {
-      myout->reshapeMatrixStore( nargs );
+    unsigned base = (step/getStride()-1)*nargs;
+    for(unsigned i=0; i<nargs; ++i) {
+      myout->set( base+i, myin->get(i) );
     }
   }
 }

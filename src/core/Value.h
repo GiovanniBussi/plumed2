@@ -211,6 +211,8 @@ public:
   unsigned getRank() const ;
 /// Get the shape of the object that is contained in this value
   const std::vector<std::size_t>& getShape() const ;
+/// Append the values of an argument as one dense matrix row
+  void appendMatrixRow( const Value& row );
 /// Reshape the storage for sparse matrices
   void reshapeMatrixStore( const unsigned& n );
 /// Copy the matrix bookeeping stuff

@@ -367,6 +367,31 @@ size_t Value::addForces(View<const double> const forces) {
   return nvals;
 }
 
+void Value::appendMatrixRow( const Value& row ) {
+  plumed_dbg_assert( shape.size()==2 && !hasDeriv );
+  const auto width=row.getNumberOfValues();
+  const auto nrows=shape[0];
+  if( width==0 || shape[1]!=width || ncols!=width || bookeeping_root
+      || data.size()!=nrows*width || matrix_bookeeping.size()!=nrows*(width+1) ) {
+    for(std::size_t i=0; i<width; ++i) {
+      push_back( row.get(i) );
+    }
+    reshapeMatrixStore( width );
+    return;
+  }
+
+  for(std::size_t i=0; i<width; ++i) {
+    data.push_back( row.get(i) );
+  }
+  inputForce.resize( data.size(), 0.0 );
+  matrix_bookeeping.push_back( width );
+  for(std::size_t i=0; i<width; ++i) {
+    matrix_bookeeping.push_back( i );
+  }
+  ++shape[0];
+  value_set=true;
+}
+
 void Value::reshapeMatrixStore( const unsigned& n ) {
   plumed_dbg_assert( shape.size()==2 && !hasDeriv );
   ncols=n;
