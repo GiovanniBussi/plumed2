@@ -67,8 +67,7 @@ void FunctionOfGrid<T>::registerKeywords(Keywords& keys ) {
   std::size_t und=name.find("_GRID");
   keys.setDisplayName( name.substr(0,und) );
   keys.reserve("compulsory","PERIODIC","if the output of your function is periodic then you should specify the periodicity of the function.  If the output is not periodic you must state this using PERIODIC=NO");
-  keys.addFlag("MATCH_GRID_BY_INDEX",false,"match shifted grid points by index in the GRADIENT shortcut");
-  keys.reset_style("MATCH_GRID_BY_INDEX","hidden");
+  keys.addFlag("MATCH_GRID_BY_INDEX",false,"combine grids of the same shape by index, even when their coordinate lattices differ");
   T tfunc;
   tfunc.registerKeywords( keys );
   if( typeid(tfunc)==typeid(function::Custom()) ) {

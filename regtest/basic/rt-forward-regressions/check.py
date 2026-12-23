@@ -468,10 +468,14 @@ DUMPGRID ARG=a FILE=grid STRIDE=1"""
     (grid,) = run(deck.replace("MINIMUM", "0").replace("MAXIMUM", "2"), grid=("grid",))
     for x, value, *_ in grid:
         close(value, 2 * x)
-    run(
-        deck.replace("MINIMUM", "1").replace("MAXIMUM", "3"),
-        error="identical coordinates",
+    shifted = deck.replace("MINIMUM", "1").replace("MAXIMUM", "3")
+    run(shifted, error="identical coordinates")
+    by_index = shifted.replace("a: CUSTOM", "a: CUSTOM_GRID").replace(
+        "FUNC=x+y PERIODIC=NO", "FUNC=x+y PERIODIC=NO MATCH_GRID_BY_INDEX"
     )
+    (grid,) = run(by_index, grid=("grid",))
+    for x, value, *_ in grid:
+        close(value, 2 * x + 1)
 
 
 def gathered_grid():
