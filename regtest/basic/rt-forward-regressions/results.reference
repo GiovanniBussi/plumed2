@@ -12,3 +12,6 @@ pca_order
 mass_charge_order
 fixed_metadata
 phase_weights
+periodic_average
+equivalent_domains
+periodic_selection

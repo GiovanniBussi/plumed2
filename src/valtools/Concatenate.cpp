@@ -87,17 +87,19 @@ Concatenate::Concatenate(const ActionOptions& ao):
     addValue( shape );
     bool period=getPntrToArgument(0)->isPeriodic();
     std::string min, max;
+    double lower=0, upper=0;
     if( period ) {
       getPntrToArgument(0)->getDomain( min, max );
+      getPntrToArgument(0)->getDomain( lower, upper );
     }
     for(unsigned i=1; i<getNumberOfArguments(); ++i) {
       if( period!=getPntrToArgument(i)->isPeriodic() ) {
         error("periods of input arguments should match");
       }
       if( period ) {
-        std::string min0, max0;
+        double min0, max0;
         getPntrToArgument(i)->getDomain( min0, max0 );
-        if( min0!=min || max0!=max ) {
+        if( min0!=lower || max0!=upper ) {
           error("domains of input arguments should match");
         }
       }

@@ -87,6 +87,9 @@ PRINT ARG=t1a FILE=colvar STRIDE=100
 */
 //+ENDPLUMEDOC
 
+#include <iomanip>
+#include <limits>
+
 namespace PLMD {
 namespace generic {
 
@@ -140,12 +143,20 @@ Average::Average( const ActionOptions& ao ):
   if( vals[0]->isPeriodic() ) {
     std::string lbound, ubound, pfactor;
     vals[0]->getDomain( lbound, ubound );
-    pfactor = "((" + ubound + "-" + lbound + ")/(pi+pi))";
-    readInputLine( getShortcutLabel() + "_sin: CUSTOM ARG=" + arg[0] + "," + getShortcutLabel() + "_weight FUNC=y*sin((x-" + lbound + ")/" + pfactor + ") PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_cos: CUSTOM ARG=" + arg[0] + "," + getShortcutLabel() + "_weight FUNC=y*cos((x-" + lbound + ")/" + pfactor + ") PERIODIC=NO");
+    double lower, upper;
+    vals[0]->getDomain(lower, upper);
+    const auto format = [](double value) {
+      std::ostringstream stream;
+      stream << "(" << std::setprecision(std::numeric_limits<double>::max_digits10) << value << ")";
+      return stream.str();
+    };
+    const std::string origin = format(lower);
+    pfactor = format((upper-lower)/(2*pi));
+    readInputLine( getShortcutLabel() + "_sin: CUSTOM ARG=" + arg[0] + "," + getShortcutLabel() + "_weight FUNC=y*sin((x-" + origin + ")/" + pfactor + ") PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_cos: CUSTOM ARG=" + arg[0] + "," + getShortcutLabel() + "_weight FUNC=y*cos((x-" + origin + ")/" + pfactor + ") PERIODIC=NO");
     readInputLine( getShortcutLabel() + "_sinsum: ACCUMULATE ARG=" + getShortcutLabel() + "_sin STRIDE=" + stride + " CLEAR=" + clearstride );
     readInputLine( getShortcutLabel() + "_cossum: ACCUMULATE ARG=" + getShortcutLabel() + "_cos STRIDE=" + stride + " CLEAR=" + clearstride );
-    readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_sinsum," + getShortcutLabel() + "_cossum," + getShortcutLabel() + "_denom FUNC=" + lbound + "+" + pfactor + "*atan2(x/z,y/z) PERIODIC=" + lbound +"," + ubound);
+    readInputLine( getShortcutLabel() + ": CUSTOM ARG=" + getShortcutLabel() + "_sinsum," + getShortcutLabel() + "_cossum," + getShortcutLabel() + "_denom FUNC=" + origin + "+" + pfactor + "*atan2(x/z,y/z) PERIODIC=" + lbound +"," + ubound);
   } else {
     std::string normstr;
     parse("NORMALIZATION",normstr);

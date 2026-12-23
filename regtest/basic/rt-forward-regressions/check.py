@@ -320,6 +320,54 @@ b: BIASVALUE ARG=d"""
     same(vector_force[0][1], inline_force[0][1])
 
 
+def periodic_average():
+    for bounds in ("2,7", "1+1,7", "-PI,PI"):
+        deck = (
+            DISTANCE + f"q: CUSTOM ARG=d.x FUNC=x PERIODIC={bounds}\na: AVERAGE ARG=q"
+        )
+        data, _ = run(deck + output("q,a"), ((0, 2.5),) * 3)
+        same(data[-1], (2.5, 2.5))
+
+
+def equivalent_domains():
+    for action, args, suffix in (
+        ("MOMENTS", "a,b", " POWERS=2"),
+        ("VSTACK", "a,b", ""),
+        ("CONCATENATE", "a,b", ""),
+    ):
+        head = DISTANCE if action == "MOMENTS" else VECTOR
+        deck = (
+            head
+            + "a: CUSTOM ARG=d.x FUNC=0.1*x PERIODIC=0,1\nb: CUSTOM ARG=d.x FUNC=0.3*x PERIODIC=BOUNDS\n"
+        )
+        deck += f"s: {action} ARG={args}{suffix}" + output(
+            "s.*" if action == "MOMENTS" else "s"
+        )
+        control, _ = run(deck.replace("BOUNDS", "0,1"))
+        equal, _ = run(deck.replace("BOUNDS", "0.000,1.000"))
+        same(equal[0], control[0])
+        run(deck.replace("BOUNDS", "0,1.1"), error="domain")
+
+
+def periodic_selection():
+    deck = (
+        VECTOR
+        + """q: CUSTOM ARG=d.x FUNC=x PERIODIC=-2,2
+v: CUSTOM ARG=d.x FUNC=x+0.01 PERIODIC=-2,2
+m: VSTACK ARG=q,v
+f: FLATTEN ARG=m
+a: SELECT_COMPONENTS ARG=q COMPONENTS=1
+b: SELECT_COMPONENTS ARG=m COMPONENTS=1.1
+c: SELECT_COMPONENTS ARG=f COMPONENTS=1
+ba: RESTRAINT ARG=a AT=1.9 KAPPA=1
+bb: RESTRAINT ARG=b AT=1.9 KAPPA=1
+bc: RESTRAINT ARG=c AT=1.9 KAPPA=1"""
+    )
+    data, force = run(deck + output("ba.bias,bb.bias,bc.bias"), ((0, -1.9, 0.2),))
+    same(data[0], (0.02, 0.02, 0.02))
+    close(force[0][1][0], -0.6)
+
+
 CHECKS = (
     squared_threshold,
     squared_switch_offset,
@@ -335,6 +383,9 @@ CHECKS = (
     mass_charge_order,
     fixed_metadata,
     phase_weights,
+    periodic_average,
+    equivalent_domains,
+    periodic_selection,
 )
 
 if __name__ == "__main__":

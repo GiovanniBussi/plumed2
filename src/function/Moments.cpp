@@ -100,20 +100,17 @@ void Moments::read( ActionWithArguments* action ) {
 
   isperiodic = (action->getPntrToArgument(0))->isPeriodic();
   if( isperiodic ) {
-    std::string str_min, str_max;
-    (action->getPntrToArgument(0))->getDomain( str_min, str_max );
+    action->getPntrToArgument(0)->getDomain( min, max );
     for(unsigned i=1; i<action->getNumberOfArguments(); ++i) {
       if( !(action->getPntrToArgument(i))->isPeriodic() ) {
         action->error("cannot mix periodic and non periodic variables when calculating moments");
       }
-      std::string str_min2, str_max2;
-      (action->getPntrToArgument(i))->getDomain( str_min2, str_max2);
-      if( str_min!=str_min2 || str_max!=str_max2 ) {
+      double lower, upper;
+      action->getPntrToArgument(i)->getDomain( lower, upper );
+      if( min!=lower || max!=upper ) {
         action->error("all input arguments should have same domain when calculating moments");
       }
     }
-    Tools::convert(str_min,min);
-    Tools::convert(str_max,max);
     pfactor = 2*pi / ( max-min );
   } else {
     for(unsigned i=1; i<action->getNumberOfArguments(); ++i) {
