@@ -200,10 +200,6 @@ void FindGridOptimum::calculate() {
       ingrid.getGridPointCoordinates( i, gridind, optargs );
     }
   }
-  if( std::isinf(optval) ) {
-    return;
-  }
-
   if( std::isnan(optval) ) {
     error("all values on grid are nans");
   }
@@ -213,7 +209,7 @@ void FindGridOptimum::calculate() {
   }
 
   getPntrToComponent(optargs.size())->set( optval );
-  if( constant || cgtol<=0 ) {
+  if( constant || cgtol<=0 || std::isinf(optval) ) {
     return;
   }
 

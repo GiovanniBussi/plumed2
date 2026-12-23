@@ -405,6 +405,96 @@ def singleton_covariance():
     close(data[0][0], 11 / 3)
 
 
+def periodic_grid():
+    deck = """g: REFERENCE_GRID GRID_MIN=0 GRID_MAX=1 GRID_BIN=5 FUNC=cos(2*pi*x) PERIODIC=YES
+f: EVALUATE_FUNCTION_FROM_GRID GRID=g ARG=d.x INTERPOLATION_TYPE=linear
+b: BIASVALUE ARG=f"""
+    frames = tuple((0, position) for position in (0.07, 1.07, -0.93, 0.97, 1.97, -0.03))
+    data, forces = run(DISTANCE + deck + output("f"), frames)
+    for start in (0, 3):
+        value = data[start][0]
+        force = forces[start][1][0]
+        for i in (start + 1, start + 2):
+            close(data[i][0], value)
+            close(forces[i][1][0], force)
+
+
+def upper_endpoint():
+    deck = """g: REFERENCE_GRID GRID_MIN=0 GRID_MAX=3 GRID_BIN=3 FUNC=x PERIODIC=NO
+f: EVALUATE_FUNCTION_FROM_GRID GRID=g ARG=d.x INTERPOLATION_TYPE=linear
+b: BIASVALUE ARG=f"""
+    data, force = run(DISTANCE + deck + output("f"), ((0, 2.75), (0, 3)))
+    same([row[0] for row in data], (2.75, 3))
+    same([row[1][0] for row in force], (-1, -1))
+
+
+def infinite_extrema():
+    deck = (
+        DISTANCE
+        + """g: REFERENCE_GRID FUNC=x PERIODIC=NO GRID_MIN=2 GRID_MAX=3 GRID_BIN=4
+f: CUSTOM ARG=g,d.x FUNC=1/(x-y) PERIODIC=NO
+n: CUSTOM ARG=f FUNC=-x PERIODIC=NO
+hi: FIND_GRID_MAXIMUM ARG=f NOINTERPOL
+lo: FIND_GRID_MINIMUM ARG=n NOINTERPOL"""
+    )
+    data, _ = run(deck + output("hi.*,lo.*"), ((0, 1.9), (0, 2.5), (0, 2.42)))
+    same(data[1], (2.5, math.inf, 2.5, -math.inf))
+    if not all(math.isfinite(x) for x in data[2]):
+        raise AssertionError(data[2])
+
+
+def grid_lattices():
+    deck = """g: REFERENCE_GRID FUNC=x PERIODIC=NO GRID_MIN=0 GRID_MAX=2 GRID_BIN=4
+h: REFERENCE_GRID FUNC=x PERIODIC=NO GRID_MIN=MINIMUM GRID_MAX=MAXIMUM GRID_BIN=4
+a: CUSTOM ARG=g,h FUNC=x+y PERIODIC=NO
+DUMPGRID ARG=a FILE=grid STRIDE=1"""
+    (grid,) = run(deck.replace("MINIMUM", "0").replace("MAXIMUM", "2"), grid=("grid",))
+    for x, value, *_ in grid:
+        close(value, 2 * x)
+    run(
+        deck.replace("MINIMUM", "1").replace("MAXIMUM", "3"),
+        error="identical coordinates",
+    )
+
+
+def gathered_grid():
+    deck = (
+        DISTANCE
+        + """h: KDE ARG=d.x BANDWIDTH=0.1 GRID_MIN=0 GRID_MAX=3 GRID_BIN=60
+g: GATHER_REPLICAS ARG=h
+DUMPGRID ARG=h FILE=direct STRIDE=1
+DUMPGRID ARG=g.rep-1 FILE=gathered STRIDE=1"""
+    )
+    direct, gathered = run(deck, grid=("direct", "gathered"))
+    for a, b in zip(direct, gathered):
+        same(a, b)
+
+
+def histogram_normalization():
+    deck = (
+        DISTANCE
+        + """w: CUSTOM ARG=d.x FUNC=log(5*x) PERIODIC=NO
+h: HISTOGRAM ARG=d.x KERNEL=DISCRETE GRID_MIN=0 GRID_MAX=1 GRID_BIN=5 LOGWEIGHTS=w NORMALIZATION=MODE
+DUMPGRID ARG=h FILE=hist STRIDE=2"""
+    )
+    frames = ((0, 0.2), (0, 0.2), (0, 0.8))
+    for mode in ("true", "false", "ndata"):
+        run(deck.replace("MODE", mode), frames, grid=("hist",))
+    run(deck.replace("MODE", "typo"), frames, error="NORMALIZATION must be")
+
+
+def envelope_cutoff():
+    deck = """e: INENVELOPE ATOMS=1,3 FIELD_ATOMS=2 BANDWIDTH=0.25,0.05,0.05 CUTOFF=3.125 CONTOUR={EXP R_0=10}
+s: SUM ARG=e PERIODIC=NO
+b: BIASVALUE ARG=s"""
+    frames = tuple(((0, y, 0), (0, 0, 0), (1.3, 1.3, 0)) for y in (0.12, 0.13))
+    data, forces = run(deck + output("b.bias"), frames)
+    if data[0][0] <= 0 or abs(forces[0][0][1]) < 1e-6:
+        raise AssertionError((data, forces))
+    close(data[1][0], 0)
+    same(forces[1][0], (0, 0, 0))
+
+
 CHECKS = (
     squared_threshold,
     squared_switch_offset,
@@ -426,6 +516,13 @@ CHECKS = (
     determinant,
     inverse_failure,
     singleton_covariance,
+    periodic_grid,
+    upper_endpoint,
+    infinite_extrema,
+    grid_lattices,
+    gathered_grid,
+    histogram_normalization,
+    envelope_cutoff,
 )
 
 if __name__ == "__main__":

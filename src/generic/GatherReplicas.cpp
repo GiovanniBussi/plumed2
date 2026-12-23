@@ -45,9 +45,9 @@ private:
 public:
   static void registerKeywords( Keywords& keys );
   explicit GatherReplicas( const ActionOptions& );
-  unsigned getNumberOfDerivatives();
-  void calculate();
-  void apply();
+  unsigned getNumberOfDerivatives() override;
+  void calculate() override;
+  void apply() override;
 };
 
 PLUMED_REGISTER_ACTION(GatherReplicas,"GATHER_REPLICAS")
@@ -96,6 +96,9 @@ GatherReplicas::GatherReplicas( const ActionOptions& ao ):
 
 unsigned GatherReplicas::getNumberOfDerivatives() {
   const Value* arg = getPntrToArgument(0);
+  if( arg->getRank()>0 && arg->hasDerivatives() ) {
+    return arg->getNumberOfGridDerivatives();
+  }
   return arg->hasDerivatives() ? arg->getNumberOfDerivatives() : 0;
 }
 
@@ -118,10 +121,16 @@ void GatherReplicas::calculate() {
   if(comm.Get_rank()==0) {
     multi_sim_comm.Allgather(dval.data(),dval.size(),datap.data(),dval.size());
   }
+  comm.Bcast(datap, 0);
 
   for(unsigned k=0; k<nreplicas; k++) {
     Value* myout = getPntrToComponent(k);
-    if( myout->hasDerivatives() && myout->getNumberOfDerivatives()!=nder ) {
+    if( myarg->getRank()>0 && myarg->hasDerivatives() ) {
+      if( myout->getShape()!=myarg->getShape() ) {
+        myout->setShape(myarg->getShape());
+      }
+      myout->buildDataStore();
+    } else if( myout->hasDerivatives() && myout->getNumberOfDerivatives()!=nder ) {
       myout->resizeDerivatives( nder );
     }
     unsigned sstart=k*nvals*(1+nder);
@@ -133,7 +142,7 @@ void GatherReplicas::calculate() {
         }
       } else if( myarg->hasDerivatives() ) {
         for(unsigned j=0; j<nder; ++j) {
-          myout->addGridDerivatives( i, j, dval[i*(1+nder)+1+j] );
+          myout->setGridDerivatives( i, j, datap[sstart+i*(1+nder)+1+j] );
         }
       }
     }

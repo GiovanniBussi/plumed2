@@ -26,10 +26,10 @@ namespace gridtools {
 
 ActionWithGrid* ActionWithGrid::getInputActionWithGrid( Action* action ) {
   ActionWithGrid* ag = dynamic_cast<ActionWithGrid*>( action );
-  if( !ag && action->getName()=="ACCUMULATE" ) {
+  if( !ag && (action->getName()=="ACCUMULATE" || action->getName()=="GATHER_REPLICAS") ) {
     ActionWithArguments* aa=dynamic_cast<ActionWithArguments*>( action );
     plumed_assert( aa );
-    ag = dynamic_cast<ActionWithGrid*>( (aa->getPntrToArgument(0))->getPntrToAction() );
+    return getInputActionWithGrid(aa->getPntrToArgument(0)->getPntrToAction());
   }
   plumed_assert( ag );
   return ag;

@@ -73,7 +73,7 @@ namespace volumes {
 class VolumeInEnvelope : public ActionVolume {
 private:
   LinkCells mylinks;
-  double gvol;
+  double gvol, dp2cutoff;
   std::vector<std::unique_ptr<Value>> pos;
   std::vector<Vector> ltmp_pos;
   std::vector<unsigned> ltmp_ind;
@@ -148,7 +148,6 @@ VolumeInEnvelope::VolumeInEnvelope(const ActionOptions& ao):
   } else {
     error("cannot use kernel other than gaussian");
   }
-  double dp2cutoff;
   parse("CUTOFF",dp2cutoff);
   double maxs =  sqrt(2*dp2cutoff)*bandwidth[0];
   for(unsigned j=1; j<bandwidth.size(); ++j) {
@@ -187,6 +186,9 @@ double VolumeInEnvelope::calculateNumberInside( const Vector& cpos, Vector& deri
       der[j] = dist[j]/bandwidth[j];
       dval += der[j]*der[j];
       der[j] = der[j] / bandwidth[j];
+    }
+    if( dval>2*dp2cutoff ) {
+      continue;
     }
     double dfunc;
     value += switchingFunction.calculateSqr( dval, dfunc ) / gvol;

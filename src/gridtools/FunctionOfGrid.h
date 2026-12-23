@@ -133,19 +133,17 @@ void FunctionOfGrid<T>::setupOnFirstStep( const bool incalc ) {
   double volume = 1.0;
   const GridCoordinatesObject& mygrid = getGridCoordinatesObject();
   unsigned npoints = getPntrToArgument(0)->getNumberOfValues();
-  if( mygrid.getGridType()=="flat" ) {
-    std::vector<unsigned> shape( getGridCoordinatesObject().getNbin(true) );
-    for(unsigned i=1; i<getNumberOfArguments(); ++i ) {
-      if( getPntrToArgument(i)->getRank()==0 ) {
-        continue;
-      }
-      std::vector<unsigned> s( getPntrToArgument(i)->getShape() );
-      for(unsigned j=0; j<shape.size(); ++j) {
-        if( shape[j]!=s[j] ) {
-          error("mismatch between sizes of input grids");
-        }
-      }
+  for(unsigned i=1; i<getNumberOfArguments(); ++i ) {
+    if( getPntrToArgument(i)->getRank()==0 ) {
+      continue;
     }
+    const auto* source=ActionWithGrid::getInputActionWithGrid(getPntrToArgument(i)->getPntrToAction());
+    if( !mygrid.hasSameCoordinates(source->getGridCoordinatesObject()) ) {
+      error("input grids must have identical coordinates and periodicity");
+    }
+  }
+  if( mygrid.getGridType()=="flat" ) {
+    std::vector<unsigned> shape( mygrid.getNbin(true) );
     for(int i=0; i<getNumberOfComponents(); ++i) {
       if( getPntrToComponent(i)->getRank()>0 ) {
         getPntrToComponent(i)->setShape(shape);

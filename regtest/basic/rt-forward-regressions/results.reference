@@ -18,3 +18,10 @@ periodic_selection
 determinant
 inverse_failure
 singleton_covariance
+periodic_grid
+upper_endpoint
+infinite_extrema
+grid_lattices
+gathered_grid
+histogram_normalization
+envelope_cutoff

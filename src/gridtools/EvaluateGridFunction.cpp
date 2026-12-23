@@ -103,26 +103,29 @@ void EvaluateGridFunction::calc( const ActionWithArguments* action, const std::v
     }
   } else if( interpolation_type==linear ) {
     Value* values=action->getPntrToArgument(0);
-    std::vector<double> xfloor(dimension);
-    std::vector<unsigned> indices(dimension), nindices(dimension), ind(dimension);
+    std::vector<unsigned> indices(dimension);
     gridobject.getIndices( args, indices );
-    unsigned nn=gridobject.getIndex(args);
-    gridobject.getGridPointCoordinates( nn, nindices, xfloor );
+    const unsigned nn=gridobject.getIndex(indices);
     double y1 = values->get(nn);
     vals[0] = y1;
     for(unsigned i=0; i<args.size(); ++i) {
-      int x0=1;
-      if(nindices[i]==indices[i]) {
-        x0=0;
-      }
-      double ddx=gridobject.getGridSpacing()[i];
-      double X = fabs((args[i]-xfloor[i])/ddx-(double)x0);
-      for(unsigned j=0; j<args.size(); ++j) {
-        ind[j] = indices[j];
-      }
+      const double ddx=gridobject.getGridSpacing()[i];
+      const double X = gridobject.coordinateInBins(args[i], i)-indices[i];
+      auto ind = indices;
       ind[i] = getNextIndex( gridobject, i, ind[i] );
-      vals[0] += ( values->get( gridobject.getIndex(ind) ) - y1 )*X;
-      derivatives(0,i) = ( values->get( gridobject.getIndex(ind) ) - y1 ) / ddx;
+      if( ind[i]==indices[i] ) {
+        derivatives(0,i) = 0.0;
+        if( X<epsilon && !gridobject.isPeriodic(i) && indices[i]>0 ) {
+          ind[i] = indices[i]-1;
+          derivatives(0,i) = (y1-values->get(gridobject.getIndex(ind)))/ddx;
+        }
+        continue;
+      }
+      const double dy = values->get(gridobject.getIndex(ind))-y1;
+      if( X!=0 ) {
+        vals[0] += dy*X;
+      }
+      derivatives(0,i) = dy/ddx;
     }
   } else if( interpolation_type==floor ) {
     Value* values=action->getPntrToArgument(0);
@@ -157,21 +160,12 @@ void EvaluateGridFunction::applyForce( const ActionWithArguments* action, const 
     action->error("can't apply forces on values interpolated using splines");
   } else if( interpolation_type==linear ) {
     Value* values=action->getPntrToArgument(0);
-    std::vector<double> xfloor(dimension);
-    std::vector<unsigned> indices(dimension), nindices(dimension), ind(dimension);
+    std::vector<unsigned> indices(dimension);
     gridobject.getIndices( args, indices );
-    unsigned nn=gridobject.getIndex(args);
-    gridobject.getGridPointCoordinates( nn, nindices, xfloor );
+    const unsigned nn=gridobject.getIndex(indices);
     for(unsigned i=0; i<args.size(); ++i) {
-      int x0=1;
-      if(nindices[i]==indices[i]) {
-        x0=0;
-      }
-      double ddx=gridobject.getGridSpacing()[i];
-      double X = fabs((args[i]-xfloor[i])/ddx-(double)x0);
-      for(unsigned j=0; j<args.size(); ++j) {
-        ind[j] = indices[j];
-      }
+      const double X = gridobject.coordinateInBins(args[i], i)-indices[i];
+      auto ind = indices;
       ind[i] = getNextIndex( gridobject, i, ind[i] );
       // the value is y0 + sum_i (y_i - y0) X_i
       forcesToApply[nn] -= X*force;

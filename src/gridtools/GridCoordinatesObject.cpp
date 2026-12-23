@@ -207,15 +207,35 @@ bool GridCoordinatesObject::inbounds( const std::vector<double>& point ) const {
   return true;
 }
 
+double GridCoordinatesObject::coordinateInBins( double value, unsigned axis ) const {
+  double bins = (value-min[axis])/dx[axis];
+  if( pbc[axis] ) {
+    bins = std::fmod(bins, nbin[axis]);
+    if( bins<0.0 ) {
+      bins += nbin[axis];
+    }
+    if( bins==nbin[axis] ) {
+      bins = 0.0;
+    }
+  }
+  return bins;
+}
+
+bool GridCoordinatesObject::hasSameCoordinates( const GridCoordinatesObject& other ) const {
+  if( gtype!=other.gtype || dimension!=other.dimension || npoints!=other.npoints ) {
+    return false;
+  }
+  return gtype!=flat || (min==other.min && dx==other.dx && nbin==other.nbin && pbc==other.pbc);
+}
+
 void GridCoordinatesObject::getIndices( const std::vector<double>& point, std::vector<unsigned>& indices ) const {
   plumed_dbg_assert( gtype==flat && bounds_set && point.size()==dimension && indices.size()==dimension );
   for(unsigned i=0; i<dimension; ++i) {
-    indices[i]=std::floor( (point[i] - min[i])/dx[i] );
-    if( pbc[i] ) {
-      indices[i]=indices[i]%nbin[i];
-    } else if( indices[i]>nbin[i] ) {
+    const double bin = std::floor(coordinateInBins(point[i], i));
+    if( !(bin>=0 && bin<nbin[i]) ) {
       plumed_merror("point is outside grid range");
     }
+    indices[i] = bin;
   }
 }
 

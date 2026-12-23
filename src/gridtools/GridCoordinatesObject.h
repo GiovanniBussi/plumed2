@@ -92,6 +92,10 @@ public:
   unsigned getDimension() const ;
 /// Is the grid periodic in the ith direction
   bool isPeriodic( const unsigned& i ) const ;
+/// Grid coordinate in units of the spacing, folded into the periodic grid if needed.
+  double coordinateInBins( double value, unsigned axis ) const ;
+/// Check the lattice used to associate saved values with grid points.
+  bool hasSameCoordinates( const GridCoordinatesObject& other ) const ;
 /// Get the number of grid points for each dimension
   std::vector<unsigned> getNbin( const bool& shape ) const ;
 /// Get the vector containing the minimum value of the grid in each dimension
