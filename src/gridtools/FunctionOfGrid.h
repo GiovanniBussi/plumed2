@@ -35,6 +35,7 @@ private:
 /// The function that is being computed
   T myfunc;
   bool matchGridByIndex=false;
+  bool warnedGridMismatch=false;
 public:
   static void registerKeywords(Keywords&);
   explicit FunctionOfGrid(const ActionOptions&);
@@ -67,7 +68,7 @@ void FunctionOfGrid<T>::registerKeywords(Keywords& keys ) {
   std::size_t und=name.find("_GRID");
   keys.setDisplayName( name.substr(0,und) );
   keys.reserve("compulsory","PERIODIC","if the output of your function is periodic then you should specify the periodicity of the function.  If the output is not periodic you must state this using PERIODIC=NO");
-  keys.addFlag("MATCH_GRID_BY_INDEX",false,"combine grids of the same shape by index, even when their coordinate lattices differ");
+  keys.addFlag("MATCH_GRID_BY_INDEX",false,"combine grids of the same shape by index without warning about different coordinate lattices");
   T tfunc;
   tfunc.registerKeywords( keys );
   if( typeid(tfunc)==typeid(function::Custom()) ) {
@@ -143,10 +144,11 @@ void FunctionOfGrid<T>::setupOnFirstStep( const bool incalc ) {
     if( getPntrToArgument(i)->getShape()!=getPntrToArgument(0)->getShape() ) {
       error("mismatch between sizes of input grids");
     }
-    if( !matchGridByIndex ) {
+    if( incalc && !matchGridByIndex && !warnedGridMismatch && getPntrToArgument(i)->hasDerivatives() ) {
       const auto* source=ActionWithGrid::getInputActionWithGrid(getPntrToArgument(i)->getPntrToAction());
       if( !mygrid.hasSameCoordinates(source->getGridCoordinatesObject()) ) {
-        error("input grids must have identical coordinates and periodicity");
+        warning("input grids have different coordinates or periodicity. Combining grid values by index.");
+        warnedGridMismatch = true;
       }
     }
   }

@@ -27,7 +27,14 @@ def rows(path):
     ]
 
 
-def run(deck, frames=((0, 0.2, 0.4),), files=None, error=None, grid=None):
+def run(
+    deck,
+    frames=((0, 0.2, 0.4),),
+    files=None,
+    error=None,
+    grid=None,
+    diagnostic_count=None,
+):
     with tempfile.TemporaryDirectory(dir=".") as scratch:
         work = Path(scratch)
         (work / "plumed.dat").write_text(deck + "\n")
@@ -69,6 +76,12 @@ def run(deck, frames=((0, 0.2, 0.4),), files=None, error=None, grid=None):
             return None
         if result.returncode:
             raise AssertionError(result.stdout[-2000:])
+        if diagnostic_count is not None:
+            diagnostic, expected_count = diagnostic_count
+            if result.stdout.count(diagnostic) != expected_count:
+                raise AssertionError(
+                    f"expected {expected_count} occurrences of {diagnostic!r}\n{result.stdout[-1400:]}"
+                )
         if grid is not None:
             return [rows(work / name) for name in grid]
         forces = (work / "forces").read_text().splitlines()
@@ -469,11 +482,18 @@ DUMPGRID ARG=a FILE=grid STRIDE=1"""
     for x, value, *_ in grid:
         close(value, 2 * x)
     shifted = deck.replace("MINIMUM", "1").replace("MAXIMUM", "3")
-    run(shifted, error="identical coordinates")
+    diagnostic = "Combining grid values by index."
+    (legacy,) = run(
+        shifted, ((0, 0.2),) * 3, grid=("grid",), diagnostic_count=(diagnostic, 1)
+    )
     by_index = shifted.replace("a: CUSTOM", "a: CUSTOM_GRID").replace(
         "FUNC=x+y PERIODIC=NO", "FUNC=x+y PERIODIC=NO MATCH_GRID_BY_INDEX"
     )
-    (grid,) = run(by_index, grid=("grid",))
+    (grid,) = run(
+        by_index, ((0, 0.2),) * 3, grid=("grid",), diagnostic_count=(diagnostic, 0)
+    )
+    if legacy != grid:
+        raise AssertionError("explicit grid index matching changed the result")
     for x, value, *_ in grid:
         close(value, 2 * x + 1)
 
