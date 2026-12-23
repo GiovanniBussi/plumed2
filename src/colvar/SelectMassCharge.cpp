@@ -161,8 +161,8 @@ unsigned SelectMassCharge::getModeAndSetupValues( ActionWithValue* av ) {
 void SelectMassCharge::calculate() {
   std::vector<double> masses(1), charges(1), vals(1);
   masses[0]=getMass(0);
-  if( chargesWereSet || getValueIndices(getAbsoluteIndex(0)).first!=0 ) {
-    charges[0] = ActionAtomistic::charges[0];
+  if( hasCharge(0) ) {
+    charges[0]=getCharge(0);
   }
   std::vector<Vector> pos;
   std::vector<std::vector<Vector> > derivs;

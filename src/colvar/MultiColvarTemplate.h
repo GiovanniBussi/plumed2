@@ -205,8 +205,9 @@ void MultiColvarTemplate<T>::performTask( const unsigned& task_index, MultiValue
     }
   } else {
     for(unsigned i=0; i<ablocks.size(); ++i) {
-      mass[i]=getMass( ablocks[i][task_index] );
-      charge[i]=0;
+      const auto atom = ablocks[i][task_index];
+      mass[i]=getMass(atom);
+      charge[i]=hasCharge(atom) ? getCharge(atom) : 0.0;
     }
   }
   // Make some space to store various things

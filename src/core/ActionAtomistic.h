@@ -81,6 +81,7 @@ class ActionAtomistic :
 protected:
   bool                  massesWereSet;
   bool                  chargesWereSet;
+  bool hasCharge(int i) const;
   void setExtraCV(const std::string &name);
 /// Used to interpret whether this index is a virtual atom or a real atom
   std::pair<std::size_t, std::size_t> getValueIndices( const AtomNumber& i ) const ;
@@ -219,8 +220,13 @@ double ActionAtomistic::getMass(int i)const {
 }
 
 inline
+bool ActionAtomistic::hasCharge(int i) const {
+  return chargesWereSet || atom_value_ind[i].first!=0;
+}
+
+inline
 double ActionAtomistic::getCharge(int i) const {
-  if( !chargesWereSet ) {
+  if( !hasCharge(i) ) {
     error("charges were not passed to plumed");
   }
   return charges[i];

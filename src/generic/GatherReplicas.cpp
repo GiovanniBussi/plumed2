@@ -71,7 +71,10 @@ GatherReplicas::GatherReplicas( const ActionOptions& ao ):
 
   std::vector<unsigned> shape( getPntrToArgument(0)->getShape() );
   std::string min, max;
-  nreplicas=multi_sim_comm.Get_size();
+  if( comm.Get_rank()==0 ) {
+    nreplicas=multi_sim_comm.Get_size();
+  }
+  comm.Bcast(nreplicas, 0);
   bool periodic=false;
   if( getPntrToArgument(0)->isPeriodic() ) {
     periodic=true;
