@@ -47,6 +47,7 @@ public:
   static void calc( const EvaluateGridFunction& func, bool noderiv, View<const double> args, function::FunctionOutput& funcout );
 /// The index of the next grid point along direction i (the first point for the last one of a periodic grid,
 /// the same point for the last one of a grid that is not periodic)
+  static double getLinearFraction(const GridCoordinatesObject& grid, unsigned axis, double coordinate, unsigned index);
   static unsigned getNextIndex( const GridCoordinatesObject& gridobject, unsigned i, unsigned index );
 /// Get the vector containing the minimum value of the grid in each dimension
   std::vector<std::string> getMin() const ;

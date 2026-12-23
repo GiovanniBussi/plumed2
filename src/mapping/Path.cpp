@@ -260,6 +260,9 @@ PRINT ARG=pp.* FILE=colvar
 */
 //+ENDPLUMEDOC
 
+#include <iomanip>
+#include <limits>
+
 namespace PLMD {
 namespace mapping {
 
@@ -318,9 +321,9 @@ Path::Path( const ActionOptions& ao ):
   }
   parseFlag("NOZPATH",nozpath);
   // LAMBDA is only used by spath and zpath: it is not needed with e.g. GPATH NOSPATH NOZPATH
-  std::string lambda;
-  parse("LAMBDA",lambda);
-  if( lambda.length()==0 && !(nospath && nozpath) ) {
+  std::string lambdaInput;
+  parse("LAMBDA",lambdaInput);
+  if( lambdaInput.empty() && !(nospath && nozpath) ) {
     error("LAMBDA is required to calculate the spath and zpath (use NOSPATH and NOZPATH if you do not need them)");
   }
   if( gpath ) {
@@ -337,6 +340,14 @@ Path::Path( const ActionOptions& ao ):
   if( nospath && nozpath ) {
     return;
   }
+  double smoothing;
+  Tools::convert(lambdaInput,smoothing);
+  if( !std::isfinite(smoothing) || (smoothing==0.0 && !nozpath) ) {
+    error("LAMBDA must be finite and nonzero when calculating the distance from the path");
+  }
+  std::ostringstream lambdaValue;
+  lambdaValue << std::setprecision(std::numeric_limits<double>::max_digits10) << smoothing;
+  const std::string lambda = "(" + lambdaValue.str() + ")";
   // Setup the properties
   std::vector<std::string> properties, pnames;
   if( getName()=="PATH") {
@@ -366,9 +377,10 @@ Path::Path( const ActionOptions& ao ):
   // Now create COMBINE objects to compute numerator of path
   for(unsigned i=0; i<properties.size(); ++i) {
     if( pnames.size()>0 ) {
-      readInputLine( pnames[i] + "_numer_prod: CUSTOM ARG=" + getShortcutLabel() + "_weights," + pnames[i] + "_ref FUNC=x*y PERIODIC=NO");
-      readInputLine( pnames[i] + "_numer: SUM ARG=" + pnames[i]  + "_numer_prod PERIODIC=NO");
-      readInputLine( getShortcutLabel() + "_" + pnames[i] + ": CUSTOM ARG=" + pnames[i]  + "_numer," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
+      const std::string property = getShortcutLabel() + "_" + pnames[i];
+      readInputLine( property + "_numer_prod: CUSTOM ARG=" + getShortcutLabel() + "_weights," + property + "_ref FUNC=x*y PERIODIC=NO");
+      readInputLine( property + "_numer: SUM ARG=" + property + "_numer_prod PERIODIC=NO");
+      readInputLine( property + ": CUSTOM ARG=" + property + "_numer," + getShortcutLabel() + "_denom FUNC=x/y PERIODIC=NO");
     } else if( !nospath ) {
       readInputLine( getShortcutLabel() + "_s_prod: CUSTOM ARG=" + getShortcutLabel() + "_weights," + getShortcutLabel() + "_ind FUNC=x*y PERIODIC=NO");
       readInputLine( getShortcutLabel()  + "_numer: SUM ARG=" + getShortcutLabel() + "_s_prod PERIODIC=NO");
@@ -475,8 +487,7 @@ void Path::readInputFrames( const std::string& reference, const std::string& typ
 void Path::readPropertyInformation( const std::vector<std::string>& pnames, const std::string& lab, const std::string& refname, ActionShortcut* action ) {
   if( pnames.size()>0 ) {
     for(unsigned i=0; i<pnames.size(); ++i) {
-      action->readInputLine( pnames[i] + ": CONSTANT VALUE=1");
-      action->readInputLine( pnames[i] + "_ref: PDB2CONSTANT REFERENCE=" + refname + " ARG=" + pnames[i] );
+      action->readInputLine( lab + "_" + pnames[i] + "_ref: PDB2CONSTANT NOARGS REFERENCE=" + refname + " ARG=" + pnames[i] );
     }
   } else {
     ActionWithValue* av=action->plumed.getActionSet().selectWithLabel<ActionWithValue*>( lab + "_data" );

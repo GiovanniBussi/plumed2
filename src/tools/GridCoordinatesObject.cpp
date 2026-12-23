@@ -249,6 +249,16 @@ bool GridCoordinatesObject::inbounds( const View<const double> point ) const {
   return lattice.inRange( point.data() );
 }
 
+bool GridCoordinatesObject::hasSameCoordinates( const GridCoordinatesObject& other ) const {
+  if( gtype!=other.gtype || dimension!=other.dimension || npoints!=other.npoints ) {
+    return false;
+  }
+  return gtype!=flat || (lattice.getMinValues()==other.lattice.getMinValues()
+                         && lattice.getSpacing()==other.lattice.getSpacing()
+                         && lattice.getNumberOfPointsAlong()==other.lattice.getNumberOfPointsAlong()
+                         && lattice.getIsPeriodic()==other.lattice.getIsPeriodic());
+}
+
 void GridCoordinatesObject::getIndices( const std::vector<double>& point, std::vector<unsigned>& indices ) const {
   getIndices( View<const double>( point.data(), point.size() ), indices );
 }

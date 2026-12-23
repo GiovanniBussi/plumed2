@@ -105,20 +105,17 @@ void Moments::registerKeywords(Keywords& keys) {
 void Moments::read( Moments& func, ActionWithArguments* action, FunctionOptions& options ) {
   func.isperiodic = (action->getPntrToArgument(0))->isPeriodic();
   if( func.isperiodic ) {
-    std::string str_min, str_max;
-    (action->getPntrToArgument(0))->getDomain( str_min, str_max );
+    action->getPntrToArgument(0)->getDomain( func.min, func.max );
     for(unsigned i=1; i<action->getNumberOfArguments(); ++i) {
       if( !(action->getPntrToArgument(i))->isPeriodic() ) {
         action->error("cannot mix periodic and non periodic variables when calculating moments");
       }
-      std::string str_min2, str_max2;
-      (action->getPntrToArgument(i))->getDomain( str_min2, str_max2);
-      if( str_min!=str_min2 || str_max!=str_max2 ) {
+      double lower, upper;
+      action->getPntrToArgument(i)->getDomain( lower, upper );
+      if( func.min!=lower || func.max!=upper ) {
         action->error("all input arguments should have same domain when calculating moments");
       }
     }
-    Tools::convert(str_min,func.min);
-    Tools::convert(str_max,func.max);
     func.max_minus_min = func.max - func.min;
     func.inv_max_minus_min = 1 / func.max_minus_min;
     func.pfactor = 2*pi*func.inv_max_minus_min;

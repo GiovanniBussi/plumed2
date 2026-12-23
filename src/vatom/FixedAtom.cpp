@@ -119,6 +119,10 @@ FixedAtom::FixedAtom(const ActionOptions&ao):
 
   parse("SET_MASS",mass);
   parse("SET_CHARGE",charge);
+  setMass(mass);
+  setCharge(charge);
+  getPntrToComponent("mass")->setConstant();
+  getPntrToComponent("charge")->setConstant();
 
   coord[0]=at[0];
   coord[1]=at[1];
@@ -143,8 +147,6 @@ void FixedAtom::calculate() {
   } else {
     setPosition(coord);
   }
-  setMass(mass);
-  setCharge(charge);
   setAtomsDerivatives(deriv);
 // Virial contribution
   if(!scaled_components) {

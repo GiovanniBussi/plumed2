@@ -710,7 +710,7 @@ public:
   inline double calculate(const double distance,double&dfunc) const  {
     double res = 0.0;
     dfunc = 0.0;
-    if(leptonx2) {
+    if(leptonx2 && data.d0==0.0 && distance>=0.0) {
       res= calculateSqr(distance*distance,dfunc);
     } else {
       if(distance<=data.dmax) {
@@ -719,8 +719,13 @@ public:
         if(rdist > 0.0) {
           const unsigned t=OpenMP::getThreadNum();
           plumed_assert(t<expressions.size());
-          std::tie(res,dfunc) = expressions[t](rdist);
-          dfunc *= data.invr0;
+          if( leptonx2 ) {
+            std::tie(res,dfunc) = expressions[t](rdist*rdist);
+            dfunc *= 2*rdist*data.invr0;
+          } else {
+            std::tie(res,dfunc) = expressions[t](rdist);
+            dfunc *= data.invr0;
+          }
           dfunc /= distance;
         }
         res=res*data.stretch+data.shift;
@@ -733,7 +738,7 @@ public:
   double calculateSqr(const double distance2,double&dfunc) const  {
     double result =0.0;
     dfunc=0.0;
-    if(leptonx2) {
+    if(leptonx2 && data.d0==0.0) {
       if(distance2<=data.dmax_2) {
         const unsigned t=OpenMP::getThreadNum();
         const double rdist_2 = distance2*data.invr0_2;

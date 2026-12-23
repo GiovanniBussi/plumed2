@@ -90,23 +90,20 @@ void ContactMatrix::parseInput( AdjacencyMatrixBase<ContactMatrix,myPTM>* action
   // And set the link cell cutoff
   action->log.printf("  switching function cutoff is %s \n",switchingFunction.description().c_str() );
   action->setLinkCellCutoff( true, switchingFunction.get_dmax(), -1.0, true );
+  action->excludeSelfPairs();
 }
 
 void ContactMatrix::calculateWeight( const ContactMatrix& data,
                                      const AdjacencyMatrixInput& input,
                                      MatrixOutput output ) {
   const double mod2 = input.pos.modulo2();
-  if( mod2<epsilon ) {
-    output.val[0]=0;
-    return;  // Atoms can't be bonded to themselves
-  }
   double dfunc;
   output.val[0] = data.switchingFunction.calculateSqr( mod2, dfunc );
   if( fabs(output.val[0])<epsilon ) {
     output.val[0] = 0.0;
     return;
   }
-  if( input.noderiv ) {
+  if( input.noderiv || mod2==0.0 ) {
     return;
   }
   const Vector v { (-dfunc)*input.pos[0],

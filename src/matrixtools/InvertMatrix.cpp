@@ -115,7 +115,16 @@ void InvertMatrix::calculate() {
   // Retrieve the matrix from input
   retrieveFullMatrix( mymatrix );
   // Now invert the matrix
-  Invert( mymatrix, inverse );
+  if( Invert( mymatrix, inverse )!=0 ) {
+    error("cannot invert the input matrix");
+  }
+  for(unsigned i=0; i<inverse.nrows(); ++i) {
+    for(unsigned j=0; j<inverse.ncols(); ++j) {
+      if( !std::isfinite(inverse(i,j)) ) {
+        error("cannot invert the input matrix to finite values");
+      }
+    }
+  }
   // And set the inverse
   unsigned k = 0;
   Value* myval=getPntrToComponent(0);

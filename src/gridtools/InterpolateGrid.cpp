@@ -274,20 +274,12 @@ void InterpolateGrid::performTask( std::size_t task_index,
     View<const double> args(input.inputdata + task_index*input.ranks[0],input.ranks[0]);
     const GridCoordinatesObject & gridobject = actiondata.getGridObject();
     unsigned dimension = gridobject.getDimension();
-    std::vector<double> xfloor(dimension);
-    std::vector<unsigned> indices(dimension), nindices(dimension), ind(dimension);
+    std::vector<unsigned> indices(dimension);
     gridobject.getIndices( args, indices );
-    std::size_t nn=gridobject.getIndex(indices);
-    gridobject.getGridPointCoordinates( nn, nindices, xfloor );
     // the value is y0 + sum_i (y_i - y0) X_i
     output.derivatives[0] = 1;
     for(unsigned i=0; i<dimension; ++i) {
-      int x0=1;
-      if(nindices[i]==indices[i]) {
-        x0=0;
-      }
-      double ddx=gridobject.getGridSpacing()[i];
-      double X = fabs((args[i]-xfloor[i])/ddx-(double)x0);
+      const double X = EvaluateGridFunction::getLinearFraction(gridobject, i, args[i], indices[i]);
       output.derivatives[0] -= X;
       output.derivatives[1+i] = X;
     }

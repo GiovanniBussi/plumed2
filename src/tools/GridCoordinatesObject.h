@@ -80,6 +80,8 @@ public:
 /// Are this grid and other on the same lattice (same spacing and periodicity, and the same lattice set by
 /// setBounds or setLattice, then possibly extended)?
   bool onSameLattice( const GridCoordinatesObject& other ) const ;
+/// Check the lattice used to associate saved values with grid points.
+  bool hasSameCoordinates( const GridCoordinatesObject& other ) const ;
 /// For two grids on the same lattice: point k of other along direction i is point k+shift[i] of this grid
   std::vector<long long> getShiftFrom( const GridCoordinatesObject& other ) const ;
 /// Store the flat grid in a checkpoint (names starting with prefix)

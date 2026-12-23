@@ -25,6 +25,7 @@
 #include "core/ActionSet.h"
 #include "core/Group.h"
 #include "tools/PDB.h"
+#include <set>
 
 namespace PLMD {
 namespace colvar {
@@ -145,13 +146,16 @@ DRMSD::DRMSD( const ActionOptions& ao ):
   // First bit of input for the instantaneous distances
   bool numder;
   parseFlag("NUMERICAL_DERIVATIVES",numder);
-  double fake_unit=0.1;
+  const double pdbScale=0.1/plumed.getUnits().getLength();
   FILE* fp2=fopen(reference.c_str(),"r");
+  if( !fp2 ) {
+    error("could not open reference file " + reference);
+  }
   bool do_read=true;
   unsigned nframes=0;
   while( do_read ) {
     PDB mypdb;
-    do_read=mypdb.readFromFilepointer(fp2,false,fake_unit);
+    do_read=mypdb.readFromFilepointer(fp2,plumed.usingNaturalUnits(),pdbScale);
     if( !do_read && nframes>0 ) {
       break ;
     }
@@ -182,9 +186,10 @@ DRMSD::DRMSD( const ActionOptions& ao ):
   std::string allpairs="";
   std::vector<std::pair<unsigned,unsigned> > upairs;
   std::vector<std::string> refvals;
+  std::vector<AtomNumber> atoms;
   while ( do_read ) {
     PDB mypdb;
-    do_read=mypdb.readFromFilepointer(fp,false,fake_unit);
+    do_read=mypdb.readFromFilepointer(fp,plumed.usingNaturalUnits(),pdbScale);
     if( !do_read && n>0 ) {
       break ;
     }
@@ -193,9 +198,14 @@ DRMSD::DRMSD( const ActionOptions& ao ):
     if( pos.size()==0 ) {
       error("read no atoms from file named " + reference );
     }
+    const auto& frameAtoms = mypdb.getAtomNumbers();
+    const std::set<AtomNumber> identities(frameAtoms.begin(), frameAtoms.end());
+    if( identities.size()!=frameAtoms.size() ) {
+      error("duplicate atom serial in DRMSD reference " + reference);
+    }
     // This is what we do for the first frame
     if( n==0 ) {
-      std::vector<AtomNumber> atoms( mypdb.getAtomNumbers() );
+      atoms = frameAtoms;
       if( drmsd_type=="DRMSD" ) {
         for(unsigned i=0; i<atoms.size()-1; ++i) {
           std::string istr;
@@ -301,6 +311,15 @@ DRMSD::DRMSD( const ActionOptions& ao ):
       }
       // This is for every subsequent frame
     } else {
+      if( frameAtoms.size()!=atoms.size() ) {
+        error("atom serials differ between models in DRMSD reference " + reference);
+      }
+      for(unsigned i=0; i<atoms.size(); ++i) {
+        if( identities.count(atoms[i])==0 ) {
+          error("atom serials differ between models in DRMSD reference " + reference);
+        }
+        pos[i] = mypdb.getPosition(atoms[i]);
+      }
       for(unsigned i=0; i<refvals.size(); ++i) {
         std::string dstr;
         Tools::convert( delta( pos[upairs[i].first], pos[upairs[i].second] ).modulo(), dstr );

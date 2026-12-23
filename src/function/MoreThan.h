@@ -126,7 +126,7 @@ void MoreThan::calc( const MoreThan& func, bool noderiv, const View<const double
     funcout.values[0] = 1.0 - func.switchingFunction.calculate( args[0], d );
   }
   if( !noderiv ) {
-    funcout.derivs[0][0] = -args[0]*d;
+    funcout.derivs[0][0] = -(func.squared ? 0.5 : args[0])*d;
   }
 }
 

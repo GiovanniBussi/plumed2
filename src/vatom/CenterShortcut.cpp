@@ -113,10 +113,10 @@ CenterShortcut::CenterShortcut(const ActionOptions& ao):
   } else {
     parseFlag("PHASES",phases);
   }
+  // Normalize both Cartesian and phase weights with their signed sum.
+  readInputLine( getShortcutLabel() + "_wnorm: SUM PERIODIC=NO ARG=" + wlab );
   // This computes a center in the conventional way
   if( !phases || safe_phases ) {
-    // Calculate the sum of the weights
-    readInputLine( getShortcutLabel() + "_wnorm: SUM PERIODIC=NO ARG=" + wlab );
     // Compute the normalised weights
     readInputLine( getShortcutLabel() + "_weights: CUSTOM ARG=" + wlab + "," + getShortcutLabel() + "_wnorm FUNC=x/y PERIODIC=NO");
     // Get the positions into a multicolvar
@@ -153,9 +153,9 @@ CenterShortcut::CenterShortcut(const ActionOptions& ao):
     readInputLine( getShortcutLabel() + "_sinsumc: SUM ARG=" + getShortcutLabel() + "_sinc PERIODIC=NO");
     readInputLine( getShortcutLabel() + "_cossumc: SUM ARG=" + getShortcutLabel() + "_cosc PERIODIC=NO");
     // And get the final position in fractional coordinates
-    readInputLine( getShortcutLabel() + "_a: CUSTOM ARG=" + getShortcutLabel() + "_sinsuma," + getShortcutLabel() + "_cossuma FUNC=atan2(x,y)/(2*pi) PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_b: CUSTOM ARG=" + getShortcutLabel() + "_sinsumb," + getShortcutLabel() + "_cossumb FUNC=atan2(x,y)/(2*pi) PERIODIC=NO");
-    readInputLine( getShortcutLabel() + "_c: CUSTOM ARG=" + getShortcutLabel() + "_sinsumc," + getShortcutLabel() + "_cossumc FUNC=atan2(x,y)/(2*pi) PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_a: CUSTOM ARG=" + getShortcutLabel() + "_sinsuma," + getShortcutLabel() + "_cossuma," + getShortcutLabel() + "_wnorm FUNC=atan2(x/z,y/z)/(2*pi) PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_b: CUSTOM ARG=" + getShortcutLabel() + "_sinsumb," + getShortcutLabel() + "_cossumb," + getShortcutLabel() + "_wnorm FUNC=atan2(x/z,y/z)/(2*pi) PERIODIC=NO");
+    readInputLine( getShortcutLabel() + "_c: CUSTOM ARG=" + getShortcutLabel() + "_sinsumc," + getShortcutLabel() + "_cossumc," + getShortcutLabel() + "_wnorm FUNC=atan2(x/z,y/z)/(2*pi) PERIODIC=NO");
     // And create the virtual atom
     if( safe_phases ) {
       readInputLine( getShortcutLabel() + ": ARGS2VATOM XPOS=" + getShortcutLabel() + "_a YPOS=" + getShortcutLabel() + "_b ZPOS=" + getShortcutLabel() + "_c "

@@ -116,6 +116,7 @@ private:
 /// True if the matrix elements are exactly zero beyond the link cell cutoff: the
 /// neighbour lists then hold only the atoms within the cutoff
   bool exact_cutoff{false};
+  bool excludeSelfContacts{false};
 /// The same for the third atoms (GROUPC, HYDROGENS, ...): only those within the cutoff of the
 /// central atom are in the lists
   bool exact_three_cutoff{false};
@@ -158,6 +159,11 @@ public:
 /// a third atom further than tcut from the central atom contributes exactly zero,
 /// so the lists of the third atoms hold only the atoms within tcut
   void setLinkCellCutoff( const bool& symmetric, const double& lcut, double tcut=-1.0, const bool exact=false, const bool exactThree=false );
+  void excludeSelfPairs() {
+    auto atoms = getAbsoluteIndexes();
+    Tools::removeDuplicates(atoms);
+    excludeSelfContacts = atoms.size()!=getNumberOfAtoms();
+  }
   static void performTask( std::size_t task_index,
                            const AdjacencyMatrixData<CV>& actiondata,
                            ParallelActionsInput& input,
@@ -480,6 +486,20 @@ void AdjacencyMatrixBase<CV, myPTM>::calculate() {
                                   natoms_per_list,
                                   nlist_v,
                                   exact_cutoff );
+    if( excludeSelfContacts ) {
+      const auto rows = myval->getShape()[0];
+      for(const auto row : pTaskList) {
+        const auto start = rows + row*(1+natoms_per_list);
+        const auto end = start + nlist_v[row];
+        const auto first = nlist_v.begin() + start + 1;
+        const auto last = nlist_v.begin() + end;
+        const auto atom = getAbsoluteIndex(row);
+        const auto kept = std::remove_if(first, last, [&](std::size_t column) {
+          return getAbsoluteIndex(column)==atom;
+        });
+        nlist_v[row] -= last-kept;
+      }
+    }
     if( threeblocks.size()>0 ) {
       std::vector<Vector> ltmp_pos3( threeblocks.size() );
       for(unsigned i=0; i<threeblocks.size(); ++i) {

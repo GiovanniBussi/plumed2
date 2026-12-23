@@ -101,12 +101,14 @@ VStack::VStack(const ActionOptions& ao):
   unsigned nvals=1;
   bool periodic=false;
   std::string smin, smax;
+  double lower=0, upper=0;
   if( getPntrToArgument(0)->getRank()==1 ) {
     nvals = getPntrToArgument(0)->getShape()[0];
   }
   if( getPntrToArgument(0)->isPeriodic() ) {
     periodic=true;
     getPntrToArgument(0)->getDomain( smin, smax );
+    getPntrToArgument(0)->getDomain( lower, upper );
   }
 
   bool derivbool=true;
@@ -125,9 +127,9 @@ VStack::VStack(const ActionOptions& ao):
       if( !getPntrToArgument(i)->isPeriodic() ) {
         error("one argument is periodic but " + getPntrToArgument(i)->getName() + " is not periodic");
       }
-      std::string tmin, tmax;
+      double tmin, tmax;
       getPntrToArgument(i)->getDomain( tmin, tmax );
-      if( tmin!=smin || tmax!=smax ) {
+      if( tmin!=lower || tmax!=upper ) {
         error("domain of argument " + getPntrToArgument(i)->getName() + " is different from domain for all other arguments");
       }
     } else if( getPntrToArgument(i)->isPeriodic() ) {

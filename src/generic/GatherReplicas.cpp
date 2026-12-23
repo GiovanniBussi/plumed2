@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "core/ActionWithValue.h"
 #include "core/ActionWithArguments.h"
+#include "core/ActionWithGrid.h"
 #include "core/ActionRegister.h"
 #include "tools/Communicator.h"
 
@@ -40,6 +41,8 @@ we have tried to separate out these three ways of generating multiple replicas f
 where you take time averages by using [ACCUMULATE](ACCUMULATE.md) or [COLLECT](COLLECT.md).  You take spatial averages by passing
 working the vectors of values.  You then use this action to average over replicas.  The way this works in practise is illustrated by the simple
 example shown below.
+
+To gather a grid, use the same grid coordinates and periodicity on all replicas.
 
 ```plumed
 #SETTINGS NREPLICAS=2
@@ -74,15 +77,20 @@ namespace generic {
 
 class GatherReplicas :
   public ActionWithValue,
-  public ActionWithArguments {
+  public ActionWithArguments,
+  public GridOutput {
 private:
   unsigned nreplicas;
+  const GridOutput* inputGrid=nullptr;
+  void checkGridCoordinates() const;
 public:
   static void registerKeywords( Keywords& keys );
   explicit GatherReplicas( const ActionOptions& );
-  unsigned getNumberOfDerivatives();
-  void calculate();
-  void apply();
+  unsigned getNumberOfDerivatives() override;
+  std::vector<std::string> getGridCoordinateNames() const override;
+  const GridCoordinatesObject& getGridCoordinatesObject() const override;
+  void calculate() override;
+  void apply() override;
 };
 
 PLUMED_REGISTER_ACTION(GatherReplicas,"GATHER_REPLICAS")
@@ -105,6 +113,12 @@ GatherReplicas::GatherReplicas( const ActionOptions& ao ):
   }
 
   std::vector<std::size_t> shape( getPntrToArgument(0)->getShape() );
+  if(!shape.empty() && getPntrToArgument(0)->hasDerivatives()) {
+    inputGrid=dynamic_cast<const GridOutput*>(getPntrToArgument(0)->getPntrToAction());
+    if(!inputGrid) {
+      error("the input grid has no grid coordinates");
+    }
+  }
   std::string min, max;
   nreplicas=getNumberOfReplicas();
   bool periodic=false;
@@ -129,13 +143,62 @@ GatherReplicas::GatherReplicas( const ActionOptions& ao ):
   }
 }
 
+std::vector<std::string> GatherReplicas::getGridCoordinateNames() const {
+  plumed_assert(inputGrid);
+  return inputGrid->getGridCoordinateNames();
+}
+
+const GridCoordinatesObject& GatherReplicas::getGridCoordinatesObject() const {
+  plumed_assert(inputGrid);
+  return inputGrid->getGridCoordinatesObject();
+}
+
+void GatherReplicas::checkGridCoordinates() const {
+  const auto& grid=getGridCoordinatesObject();
+  const bool flat=grid.getGridType()=="flat";
+  std::vector<double> coordinates{static_cast<double>(grid.getNumberOfPoints())};
+  if(flat) {
+    const auto shape=grid.getNbin(true);
+    for(unsigned i=0; i<grid.getDimension(); ++i) {
+      coordinates.insert(coordinates.end(), {static_cast<double>(shape[i]),
+                                             grid.getMinValues()[i],grid.getGridSpacing()[i],
+                                             static_cast<double>(grid.isPeriodic(i))
+                                            });
+    }
+  }
+  int compatible=1;
+  if(comm.Get_rank()==0) {
+    int smallest=coordinates.size(), largest=smallest;
+    multi_sim_comm.Min(smallest);
+    multi_sim_comm.Max(largest);
+    if(smallest!=largest) {
+      compatible=0;
+    } else {
+      std::vector<double> minima=coordinates;
+      multi_sim_comm.Min(minima);
+      multi_sim_comm.Max(coordinates);
+      compatible=coordinates==minima;
+    }
+  }
+  comm.Bcast(compatible,0);
+  if(!compatible) {
+    error("all replica grids must have identical coordinates and periodicity");
+  }
+}
+
 unsigned GatherReplicas::getNumberOfDerivatives() {
   const Value* arg = getPntrToArgument(0);
+  if(inputGrid) {
+    return arg->getNumberOfGridDerivatives();
+  }
   return arg->hasDerivatives() ? arg->getNumberOfDerivatives() : 0;
 }
 
 void GatherReplicas::calculate() {
   Value* myarg = getPntrToArgument(0);
+  if(inputGrid && nreplicas>1) {
+    checkGridCoordinates();
+  }
   std::size_t nvals = myarg->getNumberOfValues(), nder = getNumberOfDerivatives();
   std::vector<double> dval( nvals*(1+nder) ), datap(nreplicas*nvals*(1+nder) );
   for(unsigned i=0; i<nvals; ++i) {
@@ -159,7 +222,10 @@ void GatherReplicas::calculate() {
 
   for(unsigned k=0; k<nreplicas; k++) {
     Value* myout = getPntrToComponent(k);
-    if( myout->hasDerivatives() && myout->getNumberOfDerivatives()!=nder ) {
+    if(inputGrid && myout->getShape()!=myarg->getShape()) {
+      myout->setShape(myarg->getShape());
+    }
+    if( !inputGrid && myout->hasDerivatives() && myout->getNumberOfDerivatives()!=nder ) {
       myout->resizeDerivatives( nder );
     }
     unsigned sstart=k*nvals*(1+nder);
@@ -172,7 +238,7 @@ void GatherReplicas::calculate() {
       } else if( myarg->hasDerivatives() ) {
         // the derivatives of a grid are part of the data gathered from replica k
         for(unsigned j=0; j<nder; ++j) {
-          myout->addGridDerivatives( i, j, datap[sstart+i*(1+nder)+1+j] );
+          myout->setGridDerivatives( i, j, datap[sstart+i*(1+nder)+1+j] );
         }
       }
     }

@@ -79,6 +79,12 @@ void EvaluateGridFunction::read( EvaluateGridFunction& func, ActionWithArguments
   action->log.printf("  generating off grid points using %s interpolation \n", itype.c_str() );
 }
 
+double EvaluateGridFunction::getLinearFraction(const GridCoordinatesObject& grid, unsigned axis,
+    double coordinate, unsigned index) {
+  const double bin = (coordinate-grid.getMinValues()[axis])/grid.getGridSpacing()[axis];
+  return bin-(grid.isPeriodic(axis) ? std::floor(bin) : index);
+}
+
 void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv, const View<const double> args, function::FunctionOutput& funcout ) {
   const GridCoordinatesObject & gridobject = func.getGridObject();
   if( func.set_zero_outside_range && !gridobject.inbounds( args ) ) {
@@ -97,32 +103,34 @@ void EvaluateGridFunction::calc( const EvaluateGridFunction& func, bool noderiv,
       funcout.derivs[0][j] = der[j];
     }
   } else if( func.interpolation_type==linear ) {
-    std::vector<double> xfloor(dimension);
-    std::vector<unsigned> indices(dimension), nindices(dimension), ind(dimension);
+    std::vector<unsigned> indices(dimension);
     gridobject.getIndices( args, indices );
-    std::size_t nn=gridobject.getIndex(args);
-    gridobject.getGridPointCoordinates( nn, nindices, xfloor );
+    const std::size_t nn=gridobject.getIndex(indices);
     double y1 = func.function->get(nn);
     funcout.values[0] = y1;
     for(unsigned i=0; i<args.size(); ++i) {
-      int x0=1;
-      if(nindices[i]==indices[i]) {
-        x0=0;
-      }
-      double ddx=gridobject.getGridSpacing()[i];
-      double X = fabs((args[i]-xfloor[i])/ddx-(double)x0);
-      for(unsigned j=0; j<args.size(); ++j) {
-        ind[j] = indices[j];
-      }
+      const double ddx=gridobject.getGridSpacing()[i];
+      const double X = getLinearFraction(gridobject, i, args[i], indices[i]);
+      auto ind = indices;
       ind[i] = getNextIndex( gridobject, i, ind[i] );
-      if( X<epsilon ) {
+      if( ind[i]==indices[i] ) {
+        // Use the last interval's slope at the endpoint of a nonperiodic axis.
+        if( !noderiv && X<epsilon && indices[i]>0 ) {
+          ind[i] = indices[i]-1;
+          funcout.derivs[0][i] = (y1-func.function->get( gridobject.getIndex(ind) ))/ddx;
+        }
+        continue;
+      }
+      if( noderiv && X<epsilon ) {
         continue ;
       }
-      funcout.values[0] += ( func.function->get( gridobject.getIndex(ind) ) - y1 )*X;
-      if( noderiv ) {
-        continue ;
+      const double dy=func.function->get( gridobject.getIndex(ind) ) - y1;
+      if( X>=epsilon ) {
+        funcout.values[0] += dy*X;
       }
-      funcout.derivs[0][i] = ( func.function->get( gridobject.getIndex(ind) ) - y1 ) / ddx;
+      if( !noderiv ) {
+        funcout.derivs[0][i] = dy/ddx;
+      }
     }
   } else if( func.interpolation_type==floor ) {
     std::vector<unsigned> indices(dimension);

@@ -91,7 +91,13 @@ Flatten::Flatten(const ActionOptions& ao):
   std::vector<std::size_t> shape( 1 );
   shape[0]=inshape[0]*inshape[1];
   addValue( shape );
-  setNotPeriodic();
+  if( getPntrToArgument(0)->isPeriodic() ) {
+    std::string lower, upper;
+    getPntrToArgument(0)->getDomain(lower, upper);
+    setPeriodic(lower, upper);
+  } else {
+    setNotPeriodic();
+  }
 }
 
 void Flatten::calculate() {

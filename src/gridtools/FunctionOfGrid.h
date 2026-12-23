@@ -47,6 +47,7 @@ private:
   unsigned nscalars;
 /// Set equal to one if we are doing EvaluateGridFunction
   unsigned argstart;
+  bool matchGridByIndex=false;
 public:
   static void registerKeywords(Keywords&);
   explicit FunctionOfGrid(const ActionOptions&);
@@ -85,6 +86,7 @@ public:
 template <class T>
 void FunctionOfGrid<T>::registerKeywords(Keywords& keys ) {
   ActionWithGrid::registerKeywords(keys);
+  keys.addFlag("MATCH_GRID_BY_INDEX",false,"combine grids of the same shape by index, even when their coordinate lattices differ");
   std::string name = keys.getDisplayName();
   std::size_t und=name.find("_GRID");
   keys.setDisplayName( name.substr(0,und) );
@@ -108,6 +110,7 @@ FunctionOfGrid<T>::FunctionOfGrid(const ActionOptions&ao):
   taskmanager(this),
   nscalars(0),
   argstart(0) {
+  parseFlag("MATCH_GRID_BY_INDEX",matchGridByIndex);
   if( getNumberOfArguments()==0 ) {
     error("found no arguments");
   }
@@ -183,18 +186,18 @@ void FunctionOfGrid<T>::calculate() {
     }
   }
   const GridCoordinatesObject& mygrid = getGridCoordinatesObject();
-  if( mygrid.getGridType()=="flat" ) {
-    // the sizes of the grids can change at any step (e.g. KDE with GRID_MIN=auto): they are checked at every step
-    std::vector<std::size_t> shape( mygrid.getNbin(true) );
-    for(unsigned i=1; i<getNumberOfArguments(); ++i ) {
-      if( getPntrToArgument(i)->getRank()==0 ) {
-        continue;
-      }
-      std::vector<std::size_t> s( getPntrToArgument(i)->getShape() );
-      for(unsigned j=0; j<shape.size(); ++j) {
-        if( shape[j]!=s[j] ) {
-          error("mismatch between sizes of input grids");
-        }
+  // Grid geometry may change at each step, for example for a KDE with automatic bounds.
+  for(unsigned i=1; i<getNumberOfArguments(); ++i) {
+    if( getPntrToArgument(i)->getRank()==0 ) {
+      continue;
+    }
+    if( getPntrToArgument(i)->getShape()!=getPntrToArgument(0)->getShape() ) {
+      error("mismatch between sizes of input grids");
+    }
+    if( !matchGridByIndex ) {
+      const auto* source=ActionWithGrid::getInputActionWithGrid(getPntrToArgument(i)->getPntrToAction());
+      if( !mygrid.hasSameCoordinates(source->getGridCoordinatesObject()) ) {
+        error("input grids must have identical coordinates and periodicity");
       }
     }
   }

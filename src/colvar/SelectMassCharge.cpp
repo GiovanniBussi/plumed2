@@ -133,11 +133,16 @@ SelectMassCharge::SelectMassCharge(const ActionOptions&ao):
 void SelectMassCharge::calculate() {
   Value* myval = getPntrToComponent(0);
   if( getName()=="CHARGE" ) {
-    if( !chargesWereSet ) {
-      error("cannot determine charges if charges were not set by the MD code");
-    }
     for(unsigned i=0; i<getNumberOfAtoms(); ++i) {
-      myval->set( i, getCharge(i) );
+      const auto indices = getValueIndices(getAbsoluteIndex(i));
+      if( indices.first!=0 ) {
+        myval->set(i, chargev[indices.first]->get(indices.second));
+      } else {
+        if( !chargesWereSet ) {
+          error("cannot determine charges if charges were not set by the MD code");
+        }
+        myval->set(i, getCharge(i));
+      }
     }
   } else {
     for(unsigned i=0; i<getNumberOfAtoms(); ++i) {

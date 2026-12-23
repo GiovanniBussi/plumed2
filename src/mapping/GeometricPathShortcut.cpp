@@ -132,7 +132,7 @@ GeometricPathShortcut::GeometricPathShortcut( const ActionOptions& ao ):
   // Create action that computes the geometric path variablesa
   std::string propstr = getShortcutLabel() + "_ind";
   if( pnames.size()>0 ) {
-    propstr = pnames[0] + "_ref";
+    propstr = getShortcutLabel() + "_" + pnames[0] + "_ref";
   }
   if( argnames.size()>0 ) {
     readInputLine( getShortcutLabel() + ": GEOMETRIC_PATH ARG=" + getShortcutLabel() + "_data " + " PROPERTY=" + propstr + " REFERENCE=" + reference_data + " METRIC={DIFFERENCE}");
@@ -143,7 +143,7 @@ GeometricPathShortcut::GeometricPathShortcut( const ActionOptions& ao ):
     for(unsigned j=1; j<mypdb.getAtomNumbers().size(); ++j ) {
       Tools::convert( mypdb.getOccupancy()[j], num );
       align_str += "," + num;
-      Tools::convert( mypdb.getBeta()[0], num );
+      Tools::convert( mypdb.getBeta()[j], num );
       displace_str += "," + num;
     }
     std::string metric = "RMSD DISPLACEMENT TYPE=" + mtype + " ALIGN=" + align_str + " DISPLACE=" + displace_str;

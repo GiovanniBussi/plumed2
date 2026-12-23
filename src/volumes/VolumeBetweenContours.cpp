@@ -95,6 +95,7 @@ public:
   typedef VolumeOut<precision> VolumeOutput;
   double gvol=0.0;
   double maxs=0.0;
+  double dp2cutoff=0.0;
   std::string kerneltype;
   std::vector<double> bandwidth;
   std::string sfunc_str;
@@ -112,6 +113,7 @@ public:
   VolumeInEnvelope& operator=( const VolumeInEnvelope& m ) {
     gvol=m.gvol;
     maxs=m.maxs;
+    dp2cutoff=m.dp2cutoff;
     kerneltype=m.kerneltype;
     bandwidth=m.bandwidth;
     sfunc_str=m.sfunc_str;
@@ -168,7 +170,6 @@ void VolumeInEnvelope::parseInput( ActionVolume<VolumeInEnvelope>* action ) {
   } else {
     action->error("cannot use kernel other than gaussian");
   }
-  double dp2cutoff;
   action->parse("CUTOFF",dp2cutoff);
   maxs = sqrt(2*dp2cutoff)*bandwidth[0];
   for(unsigned j=1; j<bandwidth.size(); ++j) {
@@ -231,6 +232,10 @@ void VolumeInEnvelope::calculateNumberInside( const VolumeInput& input, const Vo
       der[j] = dist[j]/actioninput.bandwidth[j];
       dval += der[j]*der[j];
       der[j] = der[j] / actioninput.bandwidth[j];
+    }
+    if( dval>2*actioninput.dp2cutoff ) {
+      output.refders[atno][0] = output.refders[atno][1] = output.refders[atno][2] = 0.0;
+      continue;
     }
     value += actioninput.switchingFunction.calculateSqr( dval, dfunc ) / actioninput.gvol;
     double tmp = dfunc / actioninput.gvol;
