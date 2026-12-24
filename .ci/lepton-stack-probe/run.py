@@ -33,7 +33,18 @@ for api in ("explicit", "bound"):
         sys.exit("The original fixture failed for an unexpected reason")
     if run("probed", "guarded", api, "gaussians", 384):
         sys.exit("The original fixture failed even with probing")
-    if run("probed", "guarded", api, "variables", 2048):
-        sys.exit("Probing did not protect the many-variable test")
-    if run("unprobed", "guarded", api, "variables", 2048) != skipped:
+    trials = (
+        (("guarded", 8192), ("guarded", 16384), ("fiber", 8192))
+        if os.name == "nt"
+        else (("guarded", 2048),)
+    )
+    for mode, count in trials:
+        if run("probed", mode, api, "variables", count):
+            sys.exit("Probing did not protect the many-variable test")
+        unprobed_result = run("unprobed", mode, api, "variables", count)
+        if unprobed_result == skipped:
+            break
+        if unprobed_result:
+            sys.exit("The unprobed test failed for an unexpected reason")
+    else:
         sys.exit("The many-variable test did not detect the missing probe")

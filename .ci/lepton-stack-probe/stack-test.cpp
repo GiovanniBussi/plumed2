@@ -31,6 +31,7 @@ struct Evaluation {
   const CompiledExpression* bound;
   const double* values;
   double result = 0;
+  std::size_t stackBytes = 0;
 
   void run() {
     result = bound ? bound->evaluate() : explicitInputs->evaluate(values, nullptr);
@@ -38,15 +39,54 @@ struct Evaluation {
 };
 
 #ifdef _WIN32
+static void evaluateOnWindowsStack(Evaluation& evaluation) {
+  MEMORY_BASIC_INFORMATION memory{};
+  if (VirtualQuery(&memory, &memory, sizeof(memory))) {
+    evaluation.stackBytes = reinterpret_cast<std::uintptr_t>(&memory)
+                            - reinterpret_cast<std::uintptr_t>(memory.BaseAddress);
+  }
+  evaluation.run();
+}
+
 static unsigned __stdcall evaluateThread(void* data) {
-  static_cast<Evaluation*>(data)->run();
+  evaluateOnWindowsStack(*static_cast<Evaluation*>(data));
   return 0;
+}
+
+struct FiberEvaluation {
+  Evaluation& evaluation;
+  void* parent;
+};
+
+static void WINAPI evaluateFiber(void* data) {
+  auto& fiber = *static_cast<FiberEvaluation*>(data);
+  evaluateOnWindowsStack(fiber.evaluation);
+  SwitchToFiber(fiber.parent);
+}
+
+static void runFiber(Evaluation& evaluation) {
+  SYSTEM_INFO info{};
+  GetSystemInfo(&info);
+  void* parent = ConvertThreadToFiber(nullptr);
+  if (!parent) {
+    throw std::runtime_error("Could not convert thread to fiber");
+  }
+  FiberEvaluation data{evaluation, parent};
+  void* fiber = CreateFiberEx(info.dwPageSize, 1024 * 1024, 0, evaluateFiber, &data);
+  if (!fiber) {
+    ConvertFiberToThread();
+    throw std::runtime_error("Could not create fiber with one committed page");
+  }
+  SwitchToFiber(fiber);
+  DeleteFiber(fiber);
+  if (!ConvertFiberToThread()) {
+    throw std::runtime_error("Could not restore the ordinary stack");
+  }
 }
 
 static void runGuarded(Evaluation& evaluation) {
   SYSTEM_INFO info{};
   GetSystemInfo(&info);
-  SetErrorMode(SEM_NOGPFAULTERRORBOX);
   const auto thread = reinterpret_cast<HANDLE>(_beginthreadex(nullptr, info.dwPageSize, evaluateThread, &evaluation, 0, nullptr));
   if (!thread) {
     throw std::runtime_error("Could not start thread with one committed page");
@@ -180,12 +220,15 @@ static std::string balancedSum(const std::vector<std::string>& names, std::size_
 }
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+  SetErrorMode(SEM_NOGPFAULTERRORBOX);
+#endif
   if (argc != 5) {
     throw std::runtime_error("Usage: stack-test plain|guarded explicit|bound gaussians|variables count");
   }
   const std::string mode = argv[1], api = argv[2], fixture = argv[3];
   const auto count = std::stoul(argv[4]);
-  if (!count || (mode != "plain" && mode != "guarded") || (api != "explicit" && api != "bound")) {
+  if (!count || (mode != "plain" && mode != "guarded" && mode != "fiber") || (api != "explicit" && api != "bound")) {
     throw std::runtime_error("Invalid stack test options");
   }
   std::vector<std::string> names;
@@ -241,7 +284,13 @@ int main(int argc, char** argv) {
 #endif
   evaluation.result = std::numeric_limits<double>::quiet_NaN();
   std::cout << mode << ' ' << api << ' ' << fixture << ' ' << count << std::endl;
-  if (mode == "guarded") {
+  if (mode == "fiber") {
+#ifdef _WIN32
+    runFiber(evaluation);
+#else
+    throw std::runtime_error("Fiber test requires Windows");
+#endif
+  } else if (mode == "guarded") {
     runGuarded(evaluation);
   } else {
     std::thread thread([&evaluation] { evaluation.run(); });
@@ -250,5 +299,10 @@ int main(int argc, char** argv) {
   if (!(std::abs(evaluation.result - expected) <= 1e-12 * (1 + std::abs(expected)))) {
     return 4;
   }
+#ifdef _WIN32
+  if (evaluation.stackBytes) {
+    std::cout << evaluation.stackBytes << " committed bytes below the Windows evaluation entry\n";
+  }
+#endif
   std::cout << "Correct result\n";
 }
