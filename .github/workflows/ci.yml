@@ -29,7 +29,6 @@ jobs:
       CXX: ${{ matrix.cxx }}
       PLUMED_NUM_THREADS: 2
       PLUMED_STACK_TRACE: "yes"
-      TIMING_DIR: ${{ runner.temp }}/thread-mpi-timing
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/linux-setup
@@ -37,11 +36,11 @@ jobs:
           mpi: false
           ccache: true
       - name: Build both wait policies
-        run: .ci/thread-mpi-ci-timing.sh build "${{ matrix.variant }}"
+        run: TIMING_DIR="$RUNNER_TEMP/thread-mpi-timing" .ci/thread-mpi-ci-timing.sh build "${{ matrix.variant }}"
       - name: Run both full regression suites on the same runner
-        run: .ci/thread-mpi-ci-timing.sh compare ${{ matrix.order }}
+        run: TIMING_DIR="$RUNNER_TEMP/thread-mpi-timing" .ci/thread-mpi-ci-timing.sh compare ${{ matrix.order }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: thread-mpi-timing-${{ matrix.variant }}
-          path: ${{ env.TIMING_DIR }}/results
+          path: ${{ runner.temp }}/thread-mpi-timing/results
