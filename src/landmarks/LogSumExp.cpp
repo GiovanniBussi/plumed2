@@ -24,9 +24,10 @@
 
 //+PLUMEDOC ANALYSIS LOGSUMEXP
 /*
-This action takes the exponential of a vector of logarithms and divides each element of the vector by the sum of the exponentials.
+This action converts a vector of log weights to linear weights that sum to one.
 
-The log-exp-sum trick is used here
+It subtracts the largest log weight before exponentiating. The shifted exponentials
+are divided directly by their sum, which preserves the normalization at large common offsets.
 
 \par Examples
 
@@ -49,7 +50,7 @@ PLUMED_REGISTER_ACTION(LogSumExp,"LOGSUMEXP")
 void LogSumExp::registerKeywords( Keywords& keys ) {
   ActionShortcut::registerKeywords( keys );
   keys.add("compulsory","ARG","the vector of logweights that you would like to normalise using the logsumexp trick");
-  keys.setValueDescription("the logarithms of the input weights logweights that are computed with the log-sum weights formula");
+  keys.setValueDescription("the normalized linear weights");
   keys.needsAction("HIGHEST");
   keys.needsAction("CUSTOM");
   keys.needsAction("SUM");
