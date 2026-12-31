@@ -35,7 +35,7 @@ jobs:
         with:
           mpi: false
           ccache: true
-      - name: Build both wait policies
+      - name: Build the runtime selector
         run: TIMING_DIR="$RUNNER_TEMP/thread-mpi-timing" .ci/thread-mpi-ci-timing.sh build "${{ matrix.variant }}"
       - name: Run both full regression suites on the same runner
         run: TIMING_DIR="$RUNNER_TEMP/thread-mpi-timing" .ci/thread-mpi-ci-timing.sh compare ${{ matrix.order }}

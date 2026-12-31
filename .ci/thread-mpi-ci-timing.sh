@@ -5,8 +5,8 @@ root=${TIMING_DIR:?}
 results="$root/results"
 mkdir -p "$results"
 
-build_pair() {
-  local mode flags actual
+build_runtime() {
+  local actual
   local -a config
   case "$1" in
     nodlopen) config=(--disable-dlopen) ;;
@@ -27,46 +27,43 @@ build_pair() {
   } | tee "$results/runner.txt"
 
   ccache -s -M 500M
-  for mode in spin yield; do
-    mkdir "$root/$mode"
-    git archive HEAD | tar -xf - -C "$root/$mode"
-    flags=${CPPFLAGS:-}
-    if [[ $mode == yield ]]; then
-      flags="${flags:+$flags }-DTMPI_WAIT_FOR_NO_ONE=1 -DHAVE_SCHED_H"
-    fi
-    (
-      cd "$root/$mode"
-      ./configure CXX="ccache $CXX" CPPFLAGS="$flags" --disable-mpi --enable-thread-mpi \
-        --disable-python --disable-doc --disable-dependency-tracking --enable-modules=all \
-        --prefix="$root/prefix-$mode" "${config[@]}"
-    ) > "$results/$mode-configure.log" 2>&1 || {
-      tail -60 "$results/$mode-configure.log"
-      return 1
-    }
-    (
-      cd "$root/$mode"
-      make -j 4
-      make install
-    ) > "$results/$mode-build.log" 2>&1 || {
-      tail -60 "$results/$mode-build.log"
-      return 1
-    }
-    actual=$(nm -u "$root/$mode/src/thread_mpi/barrier.o" | awk '$NF == "sched_yield" { found = 1 } END { print found + 0 }')
-    if [[ $mode == yield ]]; then
-      test "$actual" -eq 1
-    else
-      test "$actual" -eq 0
-    fi
-  done
+  mkdir "$root/source"
+  git archive HEAD | tar -xf - -C "$root/source"
+  (
+    cd "$root/source"
+    ./configure CXX="ccache $CXX" --disable-mpi --enable-thread-mpi \
+      --disable-python --disable-doc --disable-dependency-tracking --enable-modules=all \
+      --prefix="$root/prefix" "${config[@]}"
+  ) > "$results/runtime-configure.log" 2>&1 || {
+    tail -60 "$results/runtime-configure.log"
+    return 1
+  }
+  (
+    cd "$root/source"
+    make -j 4
+    make install
+  ) > "$results/runtime-build.log" 2>&1 || {
+    tail -60 "$results/runtime-build.log"
+    return 1
+  }
+  test -r "$root/prefix/include/plumed/tools/Communicator.h"
+  test -r "$root/prefix/lib/libplumed.a"
+  actual=$(nm -u "$root/source/src/thread_mpi/barrier.o" | awk '$NF == "sched_yield" { found = 1 } END { print found + 0 }')
+  test "$actual" -eq 1
 }
 
 run_suite() (
   local mode=$1
-  local prefix="$root/prefix-$mode"
+  local prefix="$root/prefix"
   local make_status=0 check_status=0
-  cd "$root/$mode"
+  cd "$root/source"
   export PATH="$prefix/bin:$PATH"
-  export LD_LIBRARY_PATH="$prefix/lib:${LD_LIBRARY_PATH:-}"
+  export CPATH="$prefix/include${CPATH:+:$CPATH}"
+  export INCLUDE="$prefix/include${INCLUDE:+:$INCLUDE}"
+  export LIBRARY_PATH="$prefix/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+  export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export PLUMED_TMPI_WAIT="$mode"
+  find regtest -name report.txt -type f -delete
   unset PLUMED_CLI_PROGRAM_NAME PLUMED_MPIRUN PLUMED_MPI_WRAPPER PLUMED_MPI_WRAPPER_FORCE
   plumed --no-mpi --has-thread-mpi
   if plumed --no-mpi --has-real-mpi; then
@@ -160,7 +157,7 @@ PY
 }
 
 case "$1" in
-  build) build_pair "$2" ;;
+  build) build_runtime "$2" ;;
   compare) shift; compare "$@" ;;
   *) exit 2 ;;
 esac
