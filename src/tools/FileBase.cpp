@@ -106,6 +106,7 @@ bool FileBase::isOpen() {
 void FileBase::close() {
   plumed_assert(!cloned);
   closeBackend();
+  filePlumed.reset();
   eof=false;
   err=false;
   if(fp) {
@@ -118,6 +119,16 @@ void FileBase::close() {
 #endif
   fp=NULL;
   gzfp=NULL;
+}
+
+PlumedMain& FileBase::fileContext() {
+  if(plumed) {
+    return *plumed;
+  }
+  if(!filePlumed) {
+    filePlumed=std::make_unique<PlumedMain>();
+  }
+  return *filePlumed;
 }
 
 FileBase::FileBase():

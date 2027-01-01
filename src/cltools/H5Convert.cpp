@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "CLTool.h"
 #include "core/CLToolRegister.h"
+#include "core/PlumedMain.h"
 #include "tools/H5Table.h"
 #include "tools/FileTools.h"
 #include "tools/IFile.h"
@@ -83,6 +84,7 @@ numbers (with the digits that are in the text file) and the others as strings.
 
 class H5Convert:
   public CLTool {
+  PlumedMain plumed;
 public:
   static void registerKeywords( Keywords& keys );
   explicit H5Convert(const CLToolOptions& co );
@@ -162,14 +164,14 @@ int H5Convert::main(FILE* in, FILE*out,Communicator& pc) {
   if(fromH5 && toH5 && (fromArchive || toArchive)) {
     // an archive into a single HDF5 file, or vice versa, or into an archive with members of
     // a different size: the values are copied as they are
-    h5table::copy(input,output,batch);
+    h5table::getBackend(plumed,input).copy(input,output,batch);
     return 0;
   }
   if(fromH5==toH5) {
     error("one of the two files must be an archive of HDF5 tables (extension .hpa), or one (and only one) a single HDF5 file (extension .h5)");
   }
   if(!toH5) {
-    h5table::Reader reader(input);
+    auto reader=h5table::getBackend(plumed,input).read(input);
     unique_FILE outputFile;
     if(output!="-") {
       outputFile.reset(fopenUTF8(output,"w"));
@@ -177,7 +179,7 @@ int H5Convert::main(FILE* in, FILE*out,Communicator& pc) {
         error("cannot open "+output);
       }
     }
-    writeH5Text(reader,input,outputFile ? outputFile.get() : out);
+    writeH5Text(*reader,input,outputFile ? outputFile.get() : out);
     if(outputFile && std::fclose(outputFile.release())!=0) {
       error("cannot close "+output);
     }
@@ -191,7 +193,7 @@ int H5Convert::main(FILE* in, FILE*out,Communicator& pc) {
   }
   ifile.allowNoEOL();
   std::string line;
-  h5table::Writer writer(output,false,batch);
+  auto writer=h5table::getBackend(plumed,output).write(output,false,batch);
   std::vector<std::string> names;
   std::vector<h5table::Field> constants;
   std::vector<h5table::Field> row;
@@ -214,13 +216,13 @@ int H5Convert::main(FILE* in, FILE*out,Communicator& pc) {
         row[i].name=names[i];
         row[i].value=textValue(words[i]);
       }
-      writer.addRow(row,constants);
+      writer->addRow(row,constants);
     }
   }
   if(std::ferror(ifile.getFILE())) {
     error("cannot read "+input);
   }
-  writer.flush();
+  writer->flush();
   return 0;
 }
 
@@ -249,6 +251,7 @@ exit status; text from preceding files may already have been written.
 
 class H5Cat:
   public CLTool {
+  PlumedMain plumed;
   std::vector<std::string> inputs;
 public:
   static void registerKeywords(Keywords& keys) {
@@ -285,8 +288,8 @@ public:
   }
   int main(FILE* in,FILE* out,Communicator& pc) override {
     for(const auto& input : inputs) {
-      h5table::Reader reader(input);
-      writeH5Text(reader,input,out);
+      auto reader=h5table::getBackend(plumed,input).read(input);
+      writeH5Text(*reader,input,out);
     }
     return 0;
   }

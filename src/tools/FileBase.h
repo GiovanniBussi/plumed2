@@ -22,6 +22,7 @@
 #ifndef __PLUMED_tools_FileBase_h
 #define __PLUMED_tools_FileBase_h
 
+#include <memory>
 #include <string>
 
 namespace PLMD {
@@ -98,6 +99,8 @@ public:
   static std::string appendSuffix(const std::string&path,
                                   const std::string&suffix);
 private:
+/// Keeps modules alive for HDF5 files opened outside an existing PLUMED client.
+  std::unique_ptr<PlumedMain> filePlumed;
 /// Enforced suffix:
   std::string enforcedSuffix;
 /// If true, use enforcedSuffix, else get it from PlumedMain
@@ -122,6 +125,7 @@ public:
 /// Should be used only for explicitly opened files.
   void        close();
 protected:
+  PlumedMain& fileContext();
 /// Called by close(), to close what a derived class opened besides fp (e.g. an HDF5 table)
   virtual void closeBackend() {}
 public:

@@ -19,10 +19,11 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
-#include "H5Table.h"
-#include "Exception.h"
-#include "FileTools.h"
-#include "Tools.h"
+#include "tools/H5TableBackend.h"
+#include "core/PlumedMainInitializer.h"
+#include "tools/Exception.h"
+#include "tools/FileTools.h"
+#include "tools/Tools.h"
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -45,195 +46,17 @@
 #include <unistd.h>
 #endif
 
-#ifdef __PLUMED_HAS_LIBHDF5
 #include <hdf5.h>
+#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR)
+#include <dlfcn.h>
 #endif
 
 namespace PLMD {
-namespace h5table {
+namespace hdf5 {
 
 namespace {
 
-constexpr unsigned long long tarRecord=512;
-
-unsigned tarChecksum(const char* h) {
-  unsigned sum=0;
-  for(unsigned k=0; k<tarRecord; k++) {
-    sum+= (k>=148 && k<156) ? static_cast<unsigned>(' ') : static_cast<unsigned char>(h[k]);
-  }
-  return sum;
-}
-
-bool getOctal(const char* p,unsigned n,unsigned long long& v) {
-  v=0;
-  unsigned k=0;
-  while(k<n && p[k]==' ') {
-    k++;
-  }
-  const unsigned first=k;
-  for(; k<n && p[k]>='0' && p[k]<='7'; k++) {
-    v=v*8+(p[k]-'0');
-  }
-  if(k==first) {
-    return false;
-  }
-  for(; k<n; k++) {
-    if(p[k]!=' ' && p[k]!='\0') {
-      return false;
-    }
-  }
-  return true;
-}
-
-/// a valid ustar header, and the size of its entry
-/// (POSIX ustar, pax and GNU formats; the size in octal, or in base 256 as GNU tar writes large sizes)
-bool validTarHeader(const char* h,unsigned long long& size) {
-  unsigned long long sum=0;
-  if(std::memcmp(h+257,"ustar",5)!=0 || !getOctal(h+148,8,sum) || sum!=tarChecksum(h)) {
-    return false;
-  }
-  if(static_cast<unsigned char>(h[124])&0x80) {
-    size=0;
-    for(unsigned k=125; k<136; k++) {
-      if(size>>56) {
-        return false;
-      }
-      size=(size<<8)|static_cast<unsigned char>(h[k]);
-    }
-    return (static_cast<unsigned char>(h[124])&0x7f)==0;
-  }
-  return getOctal(h+124,12,size);
-}
-
-bool hasArchiveExtension(const std::string& path) {
-  return Tools::extension(path)=="hpa" ||
-         (path.size()>7 && path.compare(path.size()-7,7,".h5.tar")==0);
-}
-
-enum class Content {Unknown,HDF5,Archive};
-
-/// what an existing file contains, from its first bytes
-Content sniff(const std::string& path) {
-  // (opened with fopenUTF8, as all the files that PLUMED opens)
-  unique_FILE in(fopenUTF8(path,"rb"));
-  if(!in) {
-    return Content::Unknown;
-  }
-  char h[tarRecord]= {};
-  const auto n=std::fread(h,1,tarRecord,in.get());
-  static const char signature[8]= {'\x89','H','D','F','\r','\n','\x1a','\n'};
-  if(n>=8 && std::memcmp(h,signature,8)==0) {
-    return Content::HDF5;
-  }
-  unsigned long long size=0;
-  if(n==tarRecord && validTarHeader(h,size)) {
-    return Content::Archive;
-  }
-  return Content::Unknown;
-}
-
-}
-
-bool isArchive(const std::string& path) {
-  // by content: HDF5 would read an archive as its first member (it looks for its
-  // signature also at byte 512), so an archive is recognized before an HDF5 file
-  switch(sniff(path)) {
-  case Content::Archive:
-    return true;
-  case Content::HDF5:
-    return false;
-  default:
-    return hasArchiveExtension(path);
-  }
-}
-
-bool isArchiveName(const std::string& path) {
-  return hasArchiveExtension(path);
-}
-
-bool isH5(const std::string& path) {
-  return Tools::extension(path)=="h5" || hasArchiveExtension(path);
-}
-
-bool isTable(const std::string& path) {
-  return isH5(path) || sniff(path)!=Content::Unknown;
-}
-
-std::string Value::text() const {
-  if(type==String) {
-    return s;
-  }
-  if(type==Int) {
-    return std::to_string(i);
-  }
-  if(std::isnan(d)) {
-    return "nan";
-  }
-  if(std::isinf(d)) {
-    return d>0 ? "inf" : "-inf";
-  }
-  char buf[64];
-  std::snprintf(buf,sizeof(buf),"%.17g",d);
-  return buf;
-}
-
-bool Value::operator==(const Value& v) const {
-  if(type!=v.type) {
-    return false;
-  }
-  if(type==String) {
-    return s==v.s;
-  }
-  if(type==Int) {
-    return i==v.i;
-  }
-  return d==v.d || (std::isnan(d) && std::isnan(v.d));
-}
-
-#ifndef __PLUMED_HAS_LIBHDF5
-
-bool available() {
-  return false;
-}
-
-namespace {
-[[noreturn]] void noHDF5(const std::string& path) {
-  plumed_merror("file "+path+": PLUMED was compiled without libhdf5, files with extension .h5, .hpa or .h5.tar cannot be used (configure PLUMED with --enable-libhdf5)");
-}
-}
-
-struct Writer::Impl {};
-Writer::Writer(const std::string& path,bool,std::size_t) {
-  noHDF5(path);
-}
-Writer::~Writer()=default;
-void Writer::addRow(const std::vector<Field>&,const std::vector<Field>&) {}
-void Writer::flush() {}
-
-struct Reader::Impl {};
-Reader::Reader(const std::string& path) {
-  noHDF5(path);
-}
-Reader::~Reader()=default;
-bool Reader::getline(std::string&) {
-  return false;
-}
-
-void copy(const std::string& input,const std::string&,std::size_t) {
-  noHDF5(input);
-}
-
-unsigned long long trimArchive(const std::string& path,double,const std::string&,bool&,bool&) {
-  noHDF5(path);
-}
-
-#else
-
-bool available() {
-  return true;
-}
-
-namespace {
+using namespace h5table;
 
 /// The HDF5 library is thread safe only if compiled to be so (which is not
 /// possible for static libraries on Windows, as in the Python wheels), and the
@@ -1059,9 +882,26 @@ public:
 /// rows read at once, so that the memory used does not grow with the size of the table
 constexpr unsigned long long readWindow=65536;
 
-}
+class NativeWriter final : public Writer {
+  struct Impl;
+  std::unique_ptr<Impl> impl;
+public:
+  NativeWriter(const std::string& path,bool append,std::size_t batch=4096);
+  ~NativeWriter() override;
+  void addRow(const std::vector<Field>& fields,const std::vector<Field>& constants) override;
+  void flush() override;
+};
 
-struct Writer::Impl {
+class NativeReader final : public Reader {
+  struct Impl;
+  std::unique_ptr<Impl> impl;
+public:
+  explicit NativeReader(const std::string& path);
+  ~NativeReader() override;
+  bool getline(std::string& line) override;
+};
+
+struct NativeWriter::Impl {
   std::string path;
   Id file;
   Id group;
@@ -1130,7 +970,7 @@ struct Writer::Impl {
   }
 };
 
-Writer::Writer(const std::string& path,bool append,std::size_t batch):
+NativeWriter::NativeWriter(const std::string& path,bool append,std::size_t batch) try :
   impl(std::make_unique<Impl>()) {
   Lock lock(hdf5Mutex());
   impl->path=path;
@@ -1138,7 +978,7 @@ Writer::Writer(const std::string& path,bool append,std::size_t batch):
   std::error_code ec;
   const bool exists=append && std::filesystem::exists(pathFromUTF8(path),ec);
   // an existing file is appended to as what it is, a new one is what its name says
-  impl->archive= exists ? isArchive(path) : hasArchiveExtension(path);
+  impl->archive= exists ? isArchive(path) : isArchiveName(path);
   if(impl->archive) {
     if(exists) {
       completeTrim(path);
@@ -1162,9 +1002,11 @@ Writer::Writer(const std::string& path,bool append,std::size_t batch):
     check(impl->file>=0,path,"cannot create the file");
     writeRoot(impl->file,path);
   }
+} catch(...) {
+  rethrowTranslatedException();
 }
 
-Writer::~Writer() {
+NativeWriter::~NativeWriter() {
   Lock lock(hdf5Mutex());
   if(impl->failed) {
     return;
@@ -1180,7 +1022,7 @@ Writer::~Writer() {
   }
 }
 
-void Writer::addRow(const std::vector<Field>& fields,const std::vector<Field>& constants) {
+void NativeWriter::addRow(const std::vector<Field>& fields,const std::vector<Field>& constants) try {
   Lock lock(hdf5Mutex());
   impl->checkWritable();
   Signature s;
@@ -1198,9 +1040,11 @@ void Writer::addRow(const std::vector<Field>& fields,const std::vector<Field>& c
   if(++impl->buffered>=impl->batch) {
     impl->writeBuffer();
   }
+} catch(...) {
+  rethrowTranslatedException();
 }
 
-void Writer::flush() {
+void NativeWriter::flush() try {
   Lock lock(hdf5Mutex());
   try {
     impl->writeBuffer();
@@ -1211,9 +1055,11 @@ void Writer::flush() {
     impl->failed=true;
     throw;
   }
+} catch(...) {
+  rethrowTranslatedException();
 }
 
-struct Reader::Impl {
+struct NativeReader::Impl {
   std::string path;
   std::unique_ptr<Files> files;
   /// the next file (member of an archive) to read
@@ -1270,7 +1116,7 @@ struct Reader::Impl {
   }
 };
 
-Reader::Reader(const std::string& path):
+NativeReader::NativeReader(const std::string& path) try :
   impl(std::make_unique<Impl>()) {
   Lock lock(hdf5Mutex());
   impl->path=path;
@@ -1281,14 +1127,16 @@ Reader::Reader(const std::string& path):
     impl->nblocks=countBlocks(impl->file);
     impl->next=1;
   }
+} catch(...) {
+  rethrowTranslatedException();
 }
 
-Reader::~Reader() {
+NativeReader::~NativeReader() {
   Lock lock(hdf5Mutex());
   impl.reset();
 }
 
-bool Reader::getline(std::string& line) {
+bool NativeReader::getline(std::string& line) try {
   Lock lock(hdf5Mutex());
   while(true) {
     if(!impl->pending.empty()) {
@@ -1311,9 +1159,10 @@ bool Reader::getline(std::string& line) {
       return false;
     }
   }
+} catch(...) {
+  rethrowTranslatedException();
 }
 
-namespace {
 /// call f(file,signature,columns,rows) for every block of every file of a table, with the columns open
 template<class F>
 void forEachBlock(Files& files,const std::string& path,const F& f,std::size_t from=0) {
@@ -1367,7 +1216,7 @@ unsigned long long cutArchive(const std::string& path,Files& files,std::size_t k
     if(n>kept) {
       if(backup.length()>0) {
         if(!out) {
-          out=std::make_unique<Writer>(backup,false);
+          out=std::make_unique<NativeWriter>(backup,false);
         }
         copyRows(*out,sig,cols,kept,n,path);
       }
@@ -1407,9 +1256,8 @@ bool timeColumn(const Signature& sig,std::vector<Column>& cols,unsigned long lon
   }
   return false;
 }
-}
 
-unsigned long long trimArchive(const std::string& path,double tcut,const std::string& backup,bool& hasTime,bool& increasing) {
+unsigned long long trimArchive(const std::string& path,double tcut,const std::string& backup,bool& hasTime,bool& increasing) try {
   Lock lock(hdf5Mutex());
   completeTrim(path);
   Files files(path);
@@ -1475,22 +1323,59 @@ unsigned long long trimArchive(const std::string& path,double tcut,const std::st
     return 0;
   }
   return cutArchive(path,files,k,r,backup);
+} catch(...) {
+  rethrowTranslatedException();
 }
 
-void copy(const std::string& input,const std::string& output,std::size_t batch) {
+void copy(const std::string& input,const std::string& output,std::size_t batch) try {
   Lock lock(hdf5Mutex());
   std::error_code ec;
   check(!std::filesystem::equivalent(pathFromUTF8(input),pathFromUTF8(output),ec),input,
         "input and output refer to the same file");
   Files files(input);
-  Writer out(output,false,batch);
+  NativeWriter out(output,false,batch);
   forEachBlock(files,input,[&](std::size_t,const Signature& sig,std::vector<Column>& cols,unsigned long long n) {
     copyRows(out,sig,cols,0,n,input);
   });
   out.flush();
+} catch(...) {
+  rethrowTranslatedException();
 }
 
+const Backend& backend() try {
+#if defined(__PLUMED_HAS_DLOPEN) && defined(__PLUMED_HAS_DLADDR) && defined(RTLD_NODELETE)
+  // Thread-safe shared HDF5 can run callbacks after the last PLUMED client
+  // is destroyed. Retain the HDF5 library without retaining its PLUMED user.
+  static const bool retained=[] {
+    Dl_info hdf5Image, providerImage;
+    plumed_assert(dladdr(reinterpret_cast<const void*>(&H5get_libversion),&hdf5Image)
+                  && dladdr(reinterpret_cast<const void*>(&backend),&providerImage));
+    if(hdf5Image.dli_fbase!=providerImage.dli_fbase) {
+      auto* handle=dlopen(hdf5Image.dli_fname,RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE);
+      plumed_assert(handle)<<"Cannot retain the HDF5 runtime: "<<dlerror();
+      dlclose(handle);
+    }
+    return true;
+  }();
+  (void)retained;
 #endif
+  static const Backend operations {
+    [](const std::string& path) -> std::unique_ptr<Reader> {
+      return std::make_unique<NativeReader>(path);
+    },
+    [](const std::string& path,bool append,std::size_t batch) -> std::unique_ptr<Writer> {
+      return std::make_unique<NativeWriter>(path,append,batch);
+    },
+    copy,
+    trimArchive
+  };
+  return operations;
+} catch(...) {
+  rethrowTranslatedException();
+}
 
+ServiceRegister<Backend>::Registration registration(backendRegister(),"hdf5",backend);
+
+}
 }
 }

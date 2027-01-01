@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #ifndef __PLUMED_tools_H5Table_h
 #define __PLUMED_tools_H5Table_h
+// PLUMED_HEADER_ONLY (the shared helpers are in H5TableInterface.cpp)
 
 #include <cstddef>
 #include <memory>
@@ -28,6 +29,8 @@
 #include <vector>
 
 namespace PLMD {
+class PlumedMain;
+
 /// (not "h5": libraries such as ITensor use a global namespace h5)
 namespace h5table {
 
@@ -67,9 +70,6 @@ an interruption. Existing files are recognized by their content (an archive befo
 HDF5 would read an archive as its first member).
 */
 
-/// True if PLUMED was compiled with libhdf5
-bool available();
-
 /// True if the file is an HDF5 table (by its extension, .h5) or an archive of tables (.hpa or .h5.tar):
 /// for the files that are written
 bool isH5(const std::string& path);
@@ -103,43 +103,32 @@ struct Field {
 
 /// Writes a table: rows are buffered and written in chunks (flush() writes them all)
 class Writer {
-  struct Impl;
-  std::unique_ptr<Impl> impl;
 public:
-/// Create the file, or open it to append to it (append, only for an archive); rows are written
-/// every batch rows (in an archive, a member every batch rows at most)
-  Writer(const std::string& path,bool append,std::size_t batch=4096);
-  ~Writer();
-  Writer(const Writer&)=delete;
-  Writer& operator=(const Writer&)=delete;
+  virtual ~Writer() = default;
 /// Add a row with these fields and constants (a new block starts if they changed)
-  void addRow(const std::vector<Field>& fields,const std::vector<Field>& constants);
+  virtual void addRow(const std::vector<Field>& fields,const std::vector<Field>& constants) = 0;
 /// Write the buffered rows and flush the file
-  void flush();
+  virtual void flush() = 0;
 };
 
 /// Reads a table as the lines of the equivalent text file
 class Reader {
-  struct Impl;
-  std::unique_ptr<Impl> impl;
 public:
-  explicit Reader(const std::string& path);
-  ~Reader();
-  Reader(const Reader&)=delete;
-  Reader& operator=(const Reader&)=delete;
+  virtual ~Reader() = default;
 /// The next line; false at the end of the table
-  bool getline(std::string& line);
+  virtual bool getline(std::string& line) = 0;
 };
 
-/// Copy a table (or archive) into a new table (or archive), with the values as they are
-/// (an archive with members of batch rows at most)
-void copy(const std::string& input,const std::string& output,std::size_t batch=4096);
+struct Backend {
+  std::unique_ptr<Reader> (*read)(const std::string&);
+  std::unique_ptr<Writer> (*write)(const std::string&,bool,std::size_t);
+  void (*copy)(const std::string&,const std::string&,std::size_t);
+  unsigned long long (*trimArchive)(const std::string&,double,const std::string&,bool&,bool&);
+};
 
-/// Trim an archive at a restart: remove the rows from the last one with time<tcut on, moving them to
-/// backup (if not empty). Only the members after that row are read and rewritten. Nothing is done if
-/// there is no time field (hasTime), or if the times of the rows removed would not be increasing.
-/// Returns the number of rows removed.
-unsigned long long trimArchive(const std::string& path,double tcut,const std::string& backup,bool& hasTime,bool& increasing);
+/// Find the table backend on first use. PlumedMain owns the module and must
+/// outlive all readers and writers created from the backend.
+const Backend& getBackend(PlumedMain& plumed,const std::string& path);
 
 }
 }

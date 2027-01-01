@@ -1,3 +1,4 @@
+#include "plumed/core/PlumedMain.h"
 #include "plumed/tools/H5Table.h"
 #include "plumed/tools/FileBase.h"
 #include <filesystem>
@@ -38,32 +39,32 @@ std::string bytes(const std::string& path) {
   std::ifstream file(path,std::ios::binary);
   return {std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
 }
-unsigned count(const std::string& path) {
-  Reader reader(path);
+unsigned count(const Backend& backend,const std::string& path) {
+  auto reader=backend.read(path);
   std::string line;
   unsigned n=0;
-  while(reader.getline(line)) {
+  while(reader->getline(line)) {
     if(!line.empty() && line[0]!='#') {
       n++;
     }
   }
   return n;
 }
-void create(const std::string& path,unsigned n) {
-  Writer writer(path,false,10);
+void create(const Backend& backend,const std::string& path,unsigned n) {
+  auto writer=backend.write(path,false,10);
   for(unsigned i=0; i<n; i++) {
-    row(writer,i);
+    row(*writer,i);
   }
-  writer.flush();
+  writer->flush();
 }
-void ioFailure(const std::string& path) {
+void ioFailure(const Backend& backend,const std::string& path) {
 #ifndef _WIN32
   {
-    Writer writer(path,false);
+    auto writer=backend.write(path,false,4096);
     for(unsigned i=0; i<10; i++) {
-      row(writer,i);
+      row(*writer,i);
     }
-    writer.flush();
+    writer->flush();
     // A real short write, not a mocked return value. Restore the resource limit
     // before retrying: the writer must remember the failure after space returns.
     struct Limit {
@@ -86,29 +87,30 @@ void ioFailure(const std::string& path) {
       }
     } limit(path);
     for(unsigned i=10; i<20; i++) {
-      row(writer,i);
+      row(*writer,i);
     }
-    rejects([&] { writer.flush(); });
+    rejects([&] { writer->flush(); });
     limit.restore();
-    rejects([&] { writer.flush(); });
-    rejects([&] { row(writer,20); });
+    rejects([&] { writer->flush(); });
+    rejects([&] { row(*writer,20); });
   }
-  require(count(path)==10,"short write lost the published prefix");
+  require(count(backend,path)==10,"short write lost the published prefix");
   {
-    Writer writer(path,true);
-    row(writer,20);
-    writer.flush();
+    auto writer=backend.write(path,true,4096);
+    row(*writer,20);
+    writer->flush();
   }
-  require(count(path)==11,"reopening did not recover the published prefix");
+  require(count(backend,path)==11,"reopening did not recover the published prefix");
 #else
+  (void)backend;
   (void)path;
   std::cerr<<"short-write resource-limit probe is POSIX only\n";
 #endif
 }
-void directoryFailure(const std::string& path) {
+void directoryFailure(const Backend& backend,const std::string& path) {
   const auto parent=std::filesystem::path(path).parent_path();
   std::filesystem::create_directories(parent);
-  create(path,30);
+  create(backend,path,30);
   const auto original=bytes(path);
   bool hasTime=false,increasing=false;
 #ifndef _WIN32
@@ -119,7 +121,7 @@ void directoryFailure(const std::string& path) {
     std::filesystem::permissions(parent,std::filesystem::perms::owner_write|std::filesystem::perms::owner_exec);
     bool failed=false;
     try {
-      trimArchive(path,25,"",hasTime,increasing);
+      backend.trimArchive(path,25,"",hasTime,increasing);
     } catch(const std::exception&) {
       failed=true;
     }
@@ -127,19 +129,19 @@ void directoryFailure(const std::string& path) {
     require(failed,"trim did not report directory synchronization failure");
     require(bytes(path)==original,"archive changed before its recovery name was durable");
     require(std::filesystem::exists(path+".plumed-trim"),"missing published recovery record");
-    require(count(path)==25,"reader did not apply the pending trim record");
+    require(count(backend,path)==25,"reader did not apply the pending trim record");
     {
-      Writer writer(path,true);
-      writer.flush();
+      auto writer=backend.write(path,true,4096);
+      writer->flush();
     }
     require(!std::filesystem::exists(path+".plumed-trim"),"completed trim record was not retired");
-    require(count(path)==25,"writer did not replay the pending trim");
+    require(count(backend,path)==25,"writer did not replay the pending trim");
     return;
   }
   std::cerr<<"directory permission fault requires an unprivileged POSIX user\n";
 #endif
-  require(trimArchive(path,25,"",hasTime,increasing)==5,"boundary trim failed");
-  require(count(path)==25,"wrong number of retained rows");
+  require(backend.trimArchive(path,25,"",hasTime,increasing)==5,"boundary trim failed");
+  require(count(backend,path)==25,"wrong number of retained rows");
 }
 
 int main(int argc,char** argv) {
@@ -149,27 +151,29 @@ int main(int argc,char** argv) {
   try {
     require(argc==3,"expected mode and path");
     const std::string mode=argv[1],path=argv[2];
+    PLMD::PlumedMain plumed;
+    const auto& backend=getBackend(plumed,path);
     if(mode=="create") {
-      create(path,30);
+      create(backend,path,30);
     } else if(mode=="suffix") {
       require(PLMD::FileBase::appendSuffix("COLVAR.hpa",".2")=="COLVAR.2.hpa","wrong .hpa replica suffix");
       require(PLMD::FileBase::appendSuffix("COLVAR.h5.tar",".2")=="COLVAR.2.h5.tar","wrong .h5.tar replica suffix");
     } else if(mode=="create25") {
-      create(path,25);
+      create(backend,path,25);
     } else if(mode=="copy") {
       const auto original=bytes(path);
-      rejects([&] { copy(path,path); });
+      rejects([&] { backend.copy(path,path,4096); });
       require(bytes(path)==original,"typed copy modified its input");
     } else if(mode=="iofailure") {
-      ioFailure(path);
+      ioFailure(backend,path);
     } else if(mode=="directory") {
-      directoryFailure(path);
+      directoryFailure(backend,path);
     } else if(mode=="resume") {
-      Writer writer(path,true);
-      row(writer,30);
-      writer.flush();
+      auto writer=backend.write(path,true,4096);
+      row(*writer,30);
+      writer->flush();
     } else if(mode=="read") {
-      std::cout<<count(path)<<"\n";
+      std::cout<<count(backend,path)<<"\n";
     } else {
       throw std::runtime_error("unknown mode");
     }
