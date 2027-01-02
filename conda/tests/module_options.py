@@ -357,11 +357,24 @@ class ModuleOptions(unittest.TestCase):
             len(catalog["modules"]["pycv"]["conda"]["variants"]["python"]), 5
         )
         tests = regression_selection(catalog)["tests"]
-        self.assertEqual(len(tests), 10)
+        self.assertEqual(len(tests), 13)
         hdf5_tests = [case for case in tests if case["module"] == "hdf5"]
         self.assertEqual(len(hdf5_tests), 4)
         self.assertTrue(
             all(case["packages"] == ["plumed-ext-hdf5"] for case in hdf5_tests)
+        )
+        zlib_tests = {
+            case["regtest"]: case["packages"]
+            for case in tests
+            if case["module"] == "zlib"
+        }
+        self.assertEqual(
+            zlib_tests,
+            {
+                "basic/rt-make-ifile-getline": ["plumed-ext-zlib"],
+                "basic/rt-read-periodic-domain-gz": ["plumed-ext-zlib"],
+                "basic/rt-restart-trim-gz": ["plumed-ext-zlib"],
+            },
         )
         fourier = next(case for case in tests if case["module"] == "fourier")
         self.assertNotIn("plumed-ext-symfunc", fourier["packages"])
