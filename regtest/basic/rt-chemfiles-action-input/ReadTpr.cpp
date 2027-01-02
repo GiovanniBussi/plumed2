@@ -1,6 +1,8 @@
+#include "cltools/CLTool.h"
 #include "config/Config.h"
 #include "core/ActionRegister.h"
 #include "core/ActionSetup.h"
+#include "core/CLToolRegister.h"
 #include "core/ModuleLoader.h"
 #include "tools/DLLoader.h"
 #include "tools/PDB.h"
@@ -35,9 +37,15 @@ public:
 
 PLUMED_REGISTER_ACTION(ReadTprForTest,"READ_TPR_FOR_TEST")
 
-class CheckTrajectoryLifetime : public ActionSetup {
+class CheckTrajectoryLifetime : public CLTool {
 public:
-  explicit CheckTrajectoryLifetime(const ActionOptions& options): Action(options), ActionSetup(options) {
+  explicit CheckTrajectoryLifetime(const CLToolOptions& options): CLTool(options) {
+    inputdata=inputType::commandline;
+  }
+  std::string description() const override {
+    return "test that a trajectory keeps its backend after a module snapshot is destroyed";
+  }
+  int main(FILE*,FILE*,Communicator&) override {
     const auto modules=config::getBuiltInModules();
     const bool builtin=std::find(modules.begin(),modules.end(),"chemfiles")!=modules.end();
     for(int repeat=0; repeat<2; ++repeat) {
@@ -46,7 +54,9 @@ public:
         ModuleLoader::Lifetime lifetime;
         DLLoader loader;
         ModuleLoader::load("chemfiles",loader);
+        // The default context exposes the module without lending its loader.
         const ModuleLoader::Context context(loader);
+        plumed_massert(!ModuleLoader::Context::loader(),"the snapshot borrowed a loader");
         const auto failure=parser.init("traj","trajectory.xyz");
         plumed_massert(!failure,failure.value_or(""));
       }
@@ -77,11 +87,11 @@ public:
       failure=parser.readHeader(frame);
       plumed_massert(!failure,failure.value_or(""));
     }
-    checkRead();
+    return 0;
   }
 };
 
-PLUMED_REGISTER_ACTION(CheckTrajectoryLifetime,"CHECK_TRAJECTORY_LIFETIME")
+PLUMED_REGISTER_CLTOOL(CheckTrajectoryLifetime,"check_chemfiles_lifetime")
 
 }
 }

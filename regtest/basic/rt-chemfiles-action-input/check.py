@@ -59,7 +59,11 @@ else:
         )
         run(*action, mode="0")
 
-Path("plumed.dat").write_text("LOAD FILE=ReadTpr.cpp\nCHECK_TRAJECTORY_LIFETIME\n")
-run(*action, mode="0")
+test_library = next(
+    path.resolve()
+    for path in Path(".").glob("ReadTpr.*")
+    if path.suffix in {".dylib", ".so"}
+)
+run(f"--load={test_library}", "check_chemfiles_lifetime", mode="0")
 
 print("Chemfiles command and action-input policies: OK")

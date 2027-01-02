@@ -94,12 +94,17 @@ ChemfilesOperations ChemfilesBackend::resolve(const std::string& context) {
                   " With PLUMED_AUTOLOAD=0, use LOAD MODULE=chemfiles or --load-module=chemfiles.");
   }
   const auto& selected=registry.get(handles,backendName);
-  if(scopedLoader) {
+  if(scopedLoader || ModuleLoader::Context::hasImages()) {
     // A trajectory can outlast the command or action-construction scope.
     // Built-in registrations have no library path and need no extra handle.
-    const std::string path=registry.getFullPath(handles,backendName);
-    if(!path.empty()) {
-      loader.load(path);
+    bool retained;
+    {
+      const ModuleLoader::Context ownContext(loader);
+      const auto& owned=loader.getHandles();
+      retained=registry.check(owned,backendName) && &registry.get(owned,backendName)==&selected;
+    }
+    if(!retained) {
+      loader.load(registry.getFullPath(handles,backendName));
     }
   }
   return selected;

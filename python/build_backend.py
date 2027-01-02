@@ -345,21 +345,28 @@ def _drop_dependency_paths(paths: list[Path]) -> None:
     dependencies = _dependencies()
     if dependencies is None:
         return
+    dependency_path = str(dependencies)
     for path in paths:
         if not path.is_file():
             continue
         lines = []
         for line in path.read_text().splitlines():
-            words = []
-            for word in line.split(" "):
-                if str(dependencies) in word:
-                    # also as the first value of a variable (CPPFLAGS=-I...)
-                    key, equal, _ = word.partition("=")
-                    if not equal or str(dependencies) in key:
-                        continue
-                    word = key + equal
-                words.append(word)
-            lines.append(" ".join(words))
+            assignment = re.match(r"^([a-zA-Z_]\w*=)(.*)$", line)
+            name, value = assignment.groups() if assignment else ("", line)
+            # Shell assignments quote the entire flag list. The first or
+            # last token can be a private path, so preserve the delimiters.
+            quote = ""
+            if (
+                assignment
+                and len(value) >= 2
+                and value[0] in "'\""
+                and value[-1] == value[0]
+            ):
+                quote, value = value[0], value[1:-1]
+            flags = " ".join(
+                word for word in value.split(" ") if dependency_path not in word
+            )
+            lines.append(f"{name}{quote}{flags}{quote}")
         path.write_text("\n".join(lines) + "\n")
 
 
@@ -543,9 +550,8 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
             configure += [
                 "--enable-zlib",
                 "--enable-libhdf5",
-                "--with-module-placement=hdf5=kernel",
                 "--enable-libchemfiles",
-                "--with-module-placement=chemfiles=kernel",
+                "--with-module-placement=hdf5=kernel,chemfiles=kernel",
                 "CPPFLAGS="
                 + (
                     os.environ.get("CPPFLAGS", "") + f" -I{dependencies / 'include'}"
