@@ -101,10 +101,10 @@ const Operations& File::resolve(const std::string& path,PlumedMain* plumed) {
 
   const auto& selected=registry.get(handles,name);
   const auto* command=ModuleLoader::Context::loader();
-  if(&owner!=&loader || (command && command!=&owner && !command->getHandles().empty())) {
+  if(&owner!=&loader || (command!=&owner && ModuleLoader::Context::hasImages())) {
     bool retained;
     {
-      // Ignore the command's borrowed registrations while checking the owner.
+      // Ignore the ambient registrations while checking the owner.
       const ModuleLoader::Context ownContext(owner);
       const auto& ownedHandles=owner.getHandles();
       retained=registry.check(ownedHandles,name) && &registry.get(ownedHandles,name)==&selected;

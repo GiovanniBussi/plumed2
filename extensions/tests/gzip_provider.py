@@ -106,6 +106,14 @@ def check(plumed, work, native_catalog):
     assert (work / "plain.txt").read_text() == "text\n"
     assert gzip.decompress((work / "init.gz").read_bytes()) == b"init\ncalculate\n"
     assert gzip.decompress((work / "calculate.gz").read_bytes()) == b"standalone\n"
+    if not built_in:
+        driver(
+            f"LOAD FILE=action.cpp\np: ZLIB_REGRESSION_PROBE SNAPSHOT_LIBRARY={{{library}}}\n"
+        )
+        assert (
+            gzip.decompress((work / "snapshot.gz").read_bytes())
+            == b"retained after snapshot\n"
+        )
 
 
 if __name__ == "__main__":

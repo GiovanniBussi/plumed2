@@ -219,7 +219,7 @@ const BackendOperations& resolveBackend(const std::string& path,DLLoader& loader
   const auto& operations=registry.get(handles,backendName);
   auto& owner=standalone ? *standalone : loader;
   const auto* commandLoader=ModuleLoader::Context::loader();
-  if(&owner!=&loader || (commandLoader && commandLoader!=&owner && !commandLoader->getHandles().empty())) {
+  if(&owner!=&loader || (commandLoader!=&owner && ModuleLoader::Context::hasImages())) {
     bool retained;
     {
       // Temporarily hide the ambient command while checking what this owner
@@ -290,8 +290,8 @@ Writer::Writer(const std::string& path,bool append,std::size_t batch,DLLoader* c
   open(path,append,batch);
 }
 
-Writer::Writer(const std::string& path,PlumedMain* plumed):
-  impl(std::make_unique<Impl>(path,plumed)) {}
+Writer::Writer(const std::string& path,PlumedMain* plumed,DLLoader* commandLoader):
+  impl(std::make_unique<Impl>(path,plumed,commandLoader)) {}
 
 Writer::~Writer() = default;
 
