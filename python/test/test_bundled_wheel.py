@@ -326,6 +326,7 @@ def check_optional_libraries(bundled, executable):
     assert (licenses / "hdf5" / "COPYING_LBNL_HDF5").is_file()
     assert (licenses / "private-io-notices.txt").is_file()
     config = (resource_root() / "src" / "config" / "config.txt").read_text()
+    assert not re.search(r"^has libopenblas on\b", config, re.MULTILINE)
     for entry in (
         "has libhdf5 on",
         "has libchemfiles on",

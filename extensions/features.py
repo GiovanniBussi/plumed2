@@ -61,6 +61,14 @@ int main(){metatomic_torch::version(); metatensor_torch::version(); mts_version(
         ],
         "includes": ["include/torch/csrc/api/include"],
     },
+    "LIBOPENBLAS": {
+        "source": """extern "C" char* openblas_get_config();
+extern "C" void dsyevr_();
+void (*volatile lapack_symbol)() = &dsyevr_;
+int main(){return !lapack_symbol || !openblas_get_config();}
+""",
+        "libraries": ["openblas"],
+    },
     "LIBHDF5": {
         "source": "#include <hdf5.h>\nint main(){unsigned a,b,c; return H5get_libversion(&a,&b,&c);}",
         "libraries": ["hdf5"],
@@ -112,6 +120,12 @@ class FeatureProbes:
         ]
         includes += definition.get("flags", [])
         native = ["-l" + name for name in definition["libraries"]]
+        if feature == "LIBOPENBLAS":
+            for soname in ("libopenblas.so.0", "libopenblas.0.dylib"):
+                library = self.prefix / "lib" / soname
+                if library.is_file():
+                    native = [str(library)]
+                    break
         configured = self.resolved.get(feature)
         if configured:
             includes += configured[0]

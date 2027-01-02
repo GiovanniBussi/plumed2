@@ -430,7 +430,9 @@ template <typename T> int Linalg::diagMatRange( const Matrix<T>& A, unsigned fir
   int liwork=-1;
   int m;
   int info=0;
-  const bool partial=supportsPartialEigenpairs();
+  const auto& implementation=selectedBackend();
+  const auto& routines=implementation.routines<T>();
+  const bool partial=implementation.partialEigenpairs;
   // dsyevr numbers the eigenvalues from 1, in ascending order
   const unsigned offset=( partial ? first : 0 );
   int il=offset+1;
@@ -441,9 +443,9 @@ template <typename T> int Linalg::diagMatRange( const Matrix<T>& A, unsigned fir
   T vl, vu, abstol=0.0;
   std::vector<int> isup(2*nev);
   std::vector<T> evecs(static_cast<std::size_t>(A.cl)*nev);
-  lapack<T>().syevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
-                    &abstol, &m, evals.data(), evecs.data(), &n,
-                    isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
+  routines.syevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
+                 &abstol, &m, evals.data(), evecs.data(), &n,
+                 isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if (info!=0) {
     return info;
   }
@@ -454,9 +456,9 @@ template <typename T> int Linalg::diagMatRange( const Matrix<T>& A, unsigned fir
   lwork=static_cast<int>( work[0] );
   work.resize(lwork);
 
-  lapack<T>().syevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
-                    &abstol, &m, evals.data(), evecs.data(), &n,
-                    isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
+  routines.syevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
+                 &abstol, &m, evals.data(), evecs.data(), &n,
+                 isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if (info!=0) {
     return info;
   }
@@ -530,11 +532,12 @@ template <typename T> int Linalg::pseudoInvert( const Matrix<T>& A, Matrix<T>& p
   std::vector<int> iwork(8*nsv);
 
   // This optimizes the size of the work array used in lapack singular value decomposition
+  const auto& routines=lapack<T>();
   int lwork=-1;
   std::vector<T> work(1);
-  lapack<T>().gesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
-                     U.data(), &nr, VT.data(), &nc, work.data(),
-                     &lwork, iwork.data(), &info );
+  routines.gesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
+                  U.data(), &nr, VT.data(), &nc, work.data(),
+                  &lwork, iwork.data(), &info );
   if(info!=0) {
     return info;
   }
@@ -544,9 +547,9 @@ template <typename T> int Linalg::pseudoInvert( const Matrix<T>& A, Matrix<T>& p
   work.resize(lwork);
 
   // This does the singular value decomposition
-  lapack<T>().gesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
-                     U.data(), &nr, VT.data(), &nc, work.data(),
-                     &lwork, iwork.data(), &info );
+  routines.gesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
+                  U.data(), &nr, VT.data(), &nc, work.data(),
+                  &lwork, iwork.data(), &info );
   if(info!=0) {
     return info;
   }
@@ -613,21 +616,22 @@ template <typename T> int Linalg::invert( const Matrix<T>& A, Matrix<T>& inverse
       for(unsigned j=0; j<A.rw; ++j) {
         da[k++]=static_cast<T>( A(j,i) );
       }
-    lapack<T>().getrf(&n,&n,da.data(),&n,ipiv.data(),&info);
+    const auto& routines=lapack<T>();
+    routines.getrf(&n,&n,da.data(),&n,ipiv.data(),&info);
     if(info!=0) {
       return info;
     }
 
     int lwork=-1;
     std::vector<T> work(A.cl);
-    lapack<T>().getri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
+    routines.getri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
     if(info!=0) {
       return info;
     }
 
     lwork=static_cast<int>( work[0] );
     work.resize(lwork);
-    lapack<T>().getri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
+    routines.getri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
     if(info!=0) {
       return info;
     }
@@ -728,15 +732,16 @@ template <typename T> int Linalg::logdet( const Matrix<T>& M, T& ldet ) const {
   int liwork=-1;
   int info=0;
   int m;
+  const auto& routines=lapack<T>();
   int one=1;
   std::vector<T> work(M.rw);
   std::vector<int> iwork(M.rw);
   T vl, vu, abstol=0.0;
   std::vector<int> isup(2*M.rw);
   std::vector<T> evecs(M.sz);
-  lapack<T>().syevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
-                    &abstol, &m, evals.data(), evecs.data(), &n,
-                    isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
+  routines.syevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
+                 &abstol, &m, evals.data(), evecs.data(), &n,
+                 isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if (info!=0) {
     return info;
   }
@@ -746,9 +751,9 @@ template <typename T> int Linalg::logdet( const Matrix<T>& M, T& ldet ) const {
   work.resize(lwork);
   liwork=iwork[0];
   iwork.resize(liwork);
-  lapack<T>().syevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
-                    &abstol, &m, evals.data(), evecs.data(), &n,
-                    isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
+  routines.syevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
+                 &abstol, &m, evals.data(), evecs.data(), &n,
+                 isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if (info!=0) {
     return info;
   }

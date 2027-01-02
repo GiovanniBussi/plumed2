@@ -666,6 +666,7 @@ OPENMP_CXXFLAGS
 EGREP
 GREP
 CXXCPP
+OPENBLAS_LIBS
 disable_dependency_tracking
 ac_ct_FC
 FCFLAGS
@@ -820,6 +821,7 @@ CC
 CFLAGS
 FC
 FCFLAGS
+OPENBLAS_LIBS
 CXXCPP
 EXTENSION_PYTHON
 NVCXX
@@ -1525,11 +1527,13 @@ Optional Features:
                           enable OpenMP (default: auto, when the compiler and
                           runtime support it); yes requires it
   --enable-external-lapack[=auto|yes|no]
-                          search for external LAPACK (default: auto, fall back
-                          to the bundled copy); yes requires it
+                          search for LAPACK in the optional OpenBLAS module
+                          (default: auto, fall back to the bundled copy); yes
+                          requires it
   --enable-external-blas[=auto|yes|no]
-                          search for external BLAS (default: auto, fall back
-                          to the bundled copy); yes requires it
+                          search for BLAS in the optional OpenBLAS module
+                          (default: auto, fall back to the bundled copy); yes
+                          requires it
   --enable-zlib[=auto|yes|no]
                           search for zlib (default: auto, always probe); yes
                           requires it
@@ -1653,6 +1657,8 @@ Some influential environment variables:
   CFLAGS      C compiler flags
   FC          Fortran compiler command
   FCFLAGS     Fortran compiler flags
+  OPENBLAS_LIBS
+              link flags for a single LP64 OpenBLAS provider
   CXXCPP      C++ preprocessor
   EXTENSION_PYTHON
               Python 3.8 or newer for building separate extensions
@@ -6164,730 +6170,84 @@ then
 fi
 
 
-# Then check for blas. This is a bit complicated because we want to allow
-# either the version with underscore or the one without
-blas_found=
-lapack_found=
+# BLAS and LAPACK are always bundled. Probe OpenBLAS for the optional
+# backend without selecting a BLAS and a LAPACK from different providers.
 
-# first look for blas
-if test "$enable_external_blas" != no ; then
-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether dgemv_ can be linked with no library" >&5
-$as_echo_n "checking whether dgemv_ can be linked with no library... " >&6; }
+if test "$enable_external_blas" = no || test "$enable_external_lapack" = no; then
+  if test "$enable_external_blas" = yes || test "$enable_external_lapack" = yes; then
+    as_fn_error $? "external BLAS and LAPACK must be enabled together" "$LINENO" 5
+  fi
+  OPENBLAS_LIBS=
+else
+  test -n "$OPENBLAS_LIBS" || OPENBLAS_LIBS=-lopenblas
+  openblas_saved_LIBS="$LIBS"
+  LIBS="$OPENBLAS_LIBS $LIBS"
+  { $as_echo "$as_me:${as_lineno-$LINENO}: checking for LP64 OpenBLAS with LAPACK" >&5
+$as_echo_n "checking for LP64 OpenBLAS with LAPACK... " >&6; }
+
+  if test "$cross_compiling" = yes; then :
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dgemv_ ();
-int
-main ()
-{
-return dgemv_ ();
-  ;
-  return 0;
+#include <cstring>
+extern "C" char* openblas_get_config();
+extern "C" void dsyevr_();
+void (*volatile lapack_symbol)() = &dsyevr_;
+int main() {
+  const char* config=openblas_get_config();
+  return !lapack_symbol || !config || !std::strstr(config,"OpenBLAS") ||
+         std::strstr(config,"USE64BITINT");
 }
+
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
-
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-    blas_found=underscore
-
+  plumed_openblas=yes
 else
-
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether dgemv_ can be linked with no library" >&5
-$as_echo_n "checking whether dgemv_ can be linked with no library... " >&6; }
-    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dgemv ();
-int
-main ()
-{
-return dgemv ();
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_cxx_try_link "$LINENO"; then :
-
-      { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-      blas_found=nounderscore
-
-else
-
-      { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
-
-  if test "${libsearch}" = true ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking for library containing dgemv_" >&5
-$as_echo_n "checking for library containing dgemv_... " >&6; }
-if ${ac_cv_search_dgemv_+:} false; then :
-  $as_echo_n "(cached) " >&6
-else
-  ac_func_search_save_LIBS=$LIBS
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dgemv_ ();
-int
-main ()
-{
-return dgemv_ ();
-  ;
-  return 0;
-}
-_ACEOF
-for ac_lib in '' blas; do
-  if test -z "$ac_lib"; then
-    ac_res="none required"
-  else
-    ac_res=-l$ac_lib
-    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
-  fi
-  if ac_fn_cxx_try_link "$LINENO"; then :
-  ac_cv_search_dgemv_=$ac_res
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext
-  if ${ac_cv_search_dgemv_+:} false; then :
-  break
-fi
-done
-if ${ac_cv_search_dgemv_+:} false; then :
-
-else
-  ac_cv_search_dgemv_=no
-fi
-rm conftest.$ac_ext
-LIBS=$ac_func_search_save_LIBS
-fi
-{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_search_dgemv_" >&5
-$as_echo "$ac_cv_search_dgemv_" >&6; }
-ac_res=$ac_cv_search_dgemv_
-if test "$ac_res" != no; then :
-  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-  blas_found=underscore
-else
-
-
-  if test "${libsearch}" = true ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking for library containing dgemv" >&5
-$as_echo_n "checking for library containing dgemv... " >&6; }
-if ${ac_cv_search_dgemv+:} false; then :
-  $as_echo_n "(cached) " >&6
-else
-  ac_func_search_save_LIBS=$LIBS
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dgemv ();
-int
-main ()
-{
-return dgemv ();
-  ;
-  return 0;
-}
-_ACEOF
-for ac_lib in '' blas; do
-  if test -z "$ac_lib"; then
-    ac_res="none required"
-  else
-    ac_res=-l$ac_lib
-    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
-  fi
-  if ac_fn_cxx_try_link "$LINENO"; then :
-  ac_cv_search_dgemv=$ac_res
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext
-  if ${ac_cv_search_dgemv+:} false; then :
-  break
-fi
-done
-if ${ac_cv_search_dgemv+:} false; then :
-
-else
-  ac_cv_search_dgemv=no
-fi
-rm conftest.$ac_ext
-LIBS=$ac_func_search_save_LIBS
-fi
-{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_search_dgemv" >&5
-$as_echo "$ac_cv_search_dgemv" >&6; }
-ac_res=$ac_cv_search_dgemv
-if test "$ac_res" != no; then :
-  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-  blas_found=nounderscore
-fi
-
-  else
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking for library containing dgemv" >&5
-$as_echo_n "checking for library containing dgemv... " >&6; }
-if ${ac_cv_search_dgemv+:} false; then :
-  $as_echo_n "(cached) " >&6
-else
-  ac_func_search_save_LIBS=$LIBS
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dgemv ();
-int
-main ()
-{
-return dgemv ();
-  ;
-  return 0;
-}
-_ACEOF
-for ac_lib in '' ; do
-  if test -z "$ac_lib"; then
-    ac_res="none required"
-  else
-    ac_res=-l$ac_lib
-    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
-  fi
-  if ac_fn_cxx_try_link "$LINENO"; then :
-  ac_cv_search_dgemv=$ac_res
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext
-  if ${ac_cv_search_dgemv+:} false; then :
-  break
-fi
-done
-if ${ac_cv_search_dgemv+:} false; then :
-
-else
-  ac_cv_search_dgemv=no
-fi
-rm conftest.$ac_ext
-LIBS=$ac_func_search_save_LIBS
-fi
-{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_search_dgemv" >&5
-$as_echo "$ac_cv_search_dgemv" >&6; }
-ac_res=$ac_cv_search_dgemv
-if test "$ac_res" != no; then :
-  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-  blas_found=nounderscore
-fi
-
-  fi
-
-
-fi
-
-  else
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking for library containing dgemv_" >&5
-$as_echo_n "checking for library containing dgemv_... " >&6; }
-if ${ac_cv_search_dgemv_+:} false; then :
-  $as_echo_n "(cached) " >&6
-else
-  ac_func_search_save_LIBS=$LIBS
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dgemv_ ();
-int
-main ()
-{
-return dgemv_ ();
-  ;
-  return 0;
-}
-_ACEOF
-for ac_lib in '' ; do
-  if test -z "$ac_lib"; then
-    ac_res="none required"
-  else
-    ac_res=-l$ac_lib
-    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
-  fi
-  if ac_fn_cxx_try_link "$LINENO"; then :
-  ac_cv_search_dgemv_=$ac_res
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext
-  if ${ac_cv_search_dgemv_+:} false; then :
-  break
-fi
-done
-if ${ac_cv_search_dgemv_+:} false; then :
-
-else
-  ac_cv_search_dgemv_=no
-fi
-rm conftest.$ac_ext
-LIBS=$ac_func_search_save_LIBS
-fi
-{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_search_dgemv_" >&5
-$as_echo "$ac_cv_search_dgemv_" >&6; }
-ac_res=$ac_cv_search_dgemv_
-if test "$ac_res" != no; then :
-  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-  blas_found=underscore
-else
-
-
-  if test "${libsearch}" = true ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking for library containing dgemv" >&5
-$as_echo_n "checking for library containing dgemv... " >&6; }
-if ${ac_cv_search_dgemv+:} false; then :
-  $as_echo_n "(cached) " >&6
-else
-  ac_func_search_save_LIBS=$LIBS
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dgemv ();
-int
-main ()
-{
-return dgemv ();
-  ;
-  return 0;
-}
-_ACEOF
-for ac_lib in '' blas; do
-  if test -z "$ac_lib"; then
-    ac_res="none required"
-  else
-    ac_res=-l$ac_lib
-    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
-  fi
-  if ac_fn_cxx_try_link "$LINENO"; then :
-  ac_cv_search_dgemv=$ac_res
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext
-  if ${ac_cv_search_dgemv+:} false; then :
-  break
-fi
-done
-if ${ac_cv_search_dgemv+:} false; then :
-
-else
-  ac_cv_search_dgemv=no
-fi
-rm conftest.$ac_ext
-LIBS=$ac_func_search_save_LIBS
-fi
-{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_search_dgemv" >&5
-$as_echo "$ac_cv_search_dgemv" >&6; }
-ac_res=$ac_cv_search_dgemv
-if test "$ac_res" != no; then :
-  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-  blas_found=nounderscore
-fi
-
-  else
-    { $as_echo "$as_me:${as_lineno-$LINENO}: checking for library containing dgemv" >&5
-$as_echo_n "checking for library containing dgemv... " >&6; }
-if ${ac_cv_search_dgemv+:} false; then :
-  $as_echo_n "(cached) " >&6
-else
-  ac_func_search_save_LIBS=$LIBS
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dgemv ();
-int
-main ()
-{
-return dgemv ();
-  ;
-  return 0;
-}
-_ACEOF
-for ac_lib in '' ; do
-  if test -z "$ac_lib"; then
-    ac_res="none required"
-  else
-    ac_res=-l$ac_lib
-    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
-  fi
-  if ac_fn_cxx_try_link "$LINENO"; then :
-  ac_cv_search_dgemv=$ac_res
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext
-  if ${ac_cv_search_dgemv+:} false; then :
-  break
-fi
-done
-if ${ac_cv_search_dgemv+:} false; then :
-
-else
-  ac_cv_search_dgemv=no
-fi
-rm conftest.$ac_ext
-LIBS=$ac_func_search_save_LIBS
-fi
-{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_search_dgemv" >&5
-$as_echo "$ac_cv_search_dgemv" >&6; }
-ac_res=$ac_cv_search_dgemv
-if test "$ac_res" != no; then :
-  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-  blas_found=nounderscore
-fi
-
-  fi
-
-
-fi
-
-  fi
-
-
+  plumed_openblas=no
 fi
 rm -f core conftest.err conftest.$ac_objext \
     conftest$ac_exeext conftest.$ac_ext
-
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext conftest.$ac_ext
-fi
-
-# if not found, then use internal lapack and blas
-if test -z "$blas_found" ; then
-  if test "$enable_external_blas" = yes ; then
-    as_fn_error $? "--enable-external-blas=yes requires a usable external BLAS library. See config.log for probe details." "$LINENO" 5
-  fi
-  if test "$enable_external_lapack" = yes ; then
-    as_fn_error $? "--enable-external-lapack=yes requires a usable external BLAS library as well as external LAPACK." "$LINENO" 5
-  fi
-  { $as_echo "$as_me:${as_lineno-$LINENO}: Using bundled BLAS and LAPACK" >&5
-$as_echo "$as_me: Using bundled BLAS and LAPACK" >&6;}
-fi
-
-# if found, also look for external lapack
-if test -n "$blas_found" ; then
-
-$as_echo "#define __PLUMED_HAS_EXTERNAL_BLAS 1" >>confdefs.h
-
-
-if test "$enable_external_lapack" != no ; then
-# Then we look for lapack using same underscoring
-case "$blas_found" in
-(underscore) search_for=dsyevr_ ;;
-(nounderscore) search_for=dsyevr ;;
-esac
-
-  if test "${libsearch}" = true ; then
-    as_ac_Search=`$as_echo "ac_cv_search_$search_for" | $as_tr_sh`
-{ $as_echo "$as_me:${as_lineno-$LINENO}: checking for library containing $search_for" >&5
-$as_echo_n "checking for library containing $search_for... " >&6; }
-if eval \${$as_ac_Search+:} false; then :
-  $as_echo_n "(cached) " >&6
-else
-  ac_func_search_save_LIBS=$LIBS
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char $search_for ();
-int
-main ()
-{
-return $search_for ();
-  ;
-  return 0;
-}
-_ACEOF
-for ac_lib in '' lapack; do
-  if test -z "$ac_lib"; then
-    ac_res="none required"
-  else
-    ac_res=-l$ac_lib
-    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
-  fi
-  if ac_fn_cxx_try_link "$LINENO"; then :
-  eval "$as_ac_Search=\$ac_res"
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext
-  if eval \${$as_ac_Search+:} false; then :
-  break
-fi
-done
-if eval \${$as_ac_Search+:} false; then :
-
-else
-  eval "$as_ac_Search=no"
-fi
-rm conftest.$ac_ext
-LIBS=$ac_func_search_save_LIBS
-fi
-eval ac_res=\$$as_ac_Search
-	       { $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
-$as_echo "$ac_res" >&6; }
-eval ac_res=\$$as_ac_Search
-if test "$ac_res" != no; then :
-  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-  lapack_found=yes
-fi
-
-  else
-    as_ac_Search=`$as_echo "ac_cv_search_$search_for" | $as_tr_sh`
-{ $as_echo "$as_me:${as_lineno-$LINENO}: checking for library containing $search_for" >&5
-$as_echo_n "checking for library containing $search_for... " >&6; }
-if eval \${$as_ac_Search+:} false; then :
-  $as_echo_n "(cached) " >&6
-else
-  ac_func_search_save_LIBS=$LIBS
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char $search_for ();
-int
-main ()
-{
-return $search_for ();
-  ;
-  return 0;
-}
-_ACEOF
-for ac_lib in '' ; do
-  if test -z "$ac_lib"; then
-    ac_res="none required"
-  else
-    ac_res=-l$ac_lib
-    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
-  fi
-  if ac_fn_cxx_try_link "$LINENO"; then :
-  eval "$as_ac_Search=\$ac_res"
-fi
-rm -f core conftest.err conftest.$ac_objext \
-    conftest$ac_exeext
-  if eval \${$as_ac_Search+:} false; then :
-  break
-fi
-done
-if eval \${$as_ac_Search+:} false; then :
-
-else
-  eval "$as_ac_Search=no"
-fi
-rm conftest.$ac_ext
-LIBS=$ac_func_search_save_LIBS
-fi
-eval ac_res=\$$as_ac_Search
-	       { $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
-$as_echo "$ac_res" >&6; }
-eval ac_res=\$$as_ac_Search
-if test "$ac_res" != no; then :
-  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
-  lapack_found=yes
-fi
-
-  fi
-
-fi
-
-# if not found, then use internal lapack with external blas
-if test -z "$lapack_found" ; then
-  if test "$enable_external_lapack" = yes ; then
-    as_fn_error $? "--enable-external-lapack=yes requires a usable external LAPACK library. See config.log for probe details." "$LINENO" 5
-  fi
-  { $as_echo "$as_me:${as_lineno-$LINENO}: Using bundled LAPACK" >&5
-$as_echo "$as_me: Using bundled LAPACK" >&6;}
-else
-$as_echo "#define __PLUMED_HAS_EXTERNAL_LAPACK 1" >>confdefs.h
-
-fi
-
-fi
-
-# in case external blas have been found, take note of their underscoring
-# notice that this applies also when external blas are used with internal lapack
-# in the latter case, also (internal) lapack names will be underscored consistently
-if test "$blas_found" = nounderscore
-then
-  $as_echo "#define F77_NO_UNDERSCORE 1" >>confdefs.h
-
-fi
-
-if test -n "$blas_found" ; then
-
-
-
-
-{ $as_echo "$as_me:${as_lineno-$LINENO}: checking whether sdot returns float" >&5
-$as_echo_n "checking whether sdot returns float... " >&6; }
-if test "$cross_compiling" = yes; then :
-   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not checked (cross compiling)" >&5
-$as_echo "not checked (cross compiling)" >&6; }
-
 else
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-#if ! defined(F77_NO_UNDERSCORE)
-#define sdot sdot_
-#endif
-extern "C"{
-float sdot(int *n, float *dx, int *incx, float *dy, int *incy);
-}
-
-int main(){
-  int size=5;
-// notice that [] is required to cheat autoconf
-  float af[5],bf[5];
-  for(unsigned i=0;i<size;i++){
-    af[i]=size;
-    bf[i]=size-i;
-  }
-  int inca=1;
-  int incb=1;
-  float f=sdot(&size,af,&inca,bf,&incb)-75;
-  if(f*f<1e-10) return 0;
-  else return 1;
+#include <cstring>
+extern "C" char* openblas_get_config();
+extern "C" void dsyevr_();
+void (*volatile lapack_symbol)() = &dsyevr_;
+int main() {
+  const char* config=openblas_get_config();
+  return !lapack_symbol || !config || !std::strstr(config,"OpenBLAS") ||
+         std::strstr(config,"USE64BITINT");
 }
 
 _ACEOF
 if ac_fn_cxx_try_run "$LINENO"; then :
-   sdot_returns_float=yes ; { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
+  plumed_openblas=yes
 else
-   sdot_returns_float=no ;  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
+  plumed_openblas=no
 fi
 rm -f core *.core core.conftest.* gmon.out bb.out conftest$ac_exeext \
   conftest.$ac_objext conftest.beam conftest.$ac_ext
 fi
 
 
-if test "$sdot_returns_float" = no ;
-then
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: $plumed_openblas" >&5
+$as_echo "$plumed_openblas" >&6; }
+  if test "$plumed_openblas" = yes; then
+    $as_echo "#define __PLUMED_HAS_LIBOPENBLAS 1" >>confdefs.h
 
-{ $as_echo "$as_me:${as_lineno-$LINENO}: checking whether sdot returns double" >&5
-$as_echo_n "checking whether sdot returns double... " >&6; }
-if test "$cross_compiling" = yes; then :
-   { $as_echo "$as_me:${as_lineno-$LINENO}: result: not checked (cross compiling)" >&5
-$as_echo "not checked (cross compiling)" >&6; }
-
-else
-  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-#if ! defined(F77_NO_UNDERSCORE)
-#define sdot sdot_
-#endif
-extern "C"{
-double sdot(int *n, float *dx, int *incx, float *dy, int *incy);
-}
-
-int main(){
-  int size=5;
-// notice that [] is required to cheat autoconf
-  float af[5],bf[5];
-  for(unsigned i=0;i<size;i++){
-    af[i]=size;
-    bf[i]=size-i;
-  }
-  int inca=1;
-  int incb=1;
-  double f=sdot(&size,af,&inca,bf,&incb)-75;
-  if(f*f<1e-10) return 0;
-  else return 1;
-}
-
-_ACEOF
-if ac_fn_cxx_try_run "$LINENO"; then :
-   sdot_returns_double=yes ; { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-$as_echo "yes" >&6; }
-else
-   sdot_returns_double=no ;  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
-$as_echo "no" >&6; }
-fi
-rm -f core *.core core.conftest.* gmon.out bb.out conftest$ac_exeext \
-  conftest.$ac_objext conftest.beam conftest.$ac_ext
-fi
-
-
-fi
-
-if test "$sdot_returns_double" = yes ; then
-  { $as_echo "$as_me:${as_lineno-$LINENO}: Setting workaround for blas float functions returning double" >&5
-$as_echo "$as_me: Setting workaround for blas float functions returning double" >&6;}
-  $as_echo "#define __PLUMED_BLAS_RETURNS_FLOAT double" >>confdefs.h
-
-  if test -n "$lapack_found" ; then
-    { $as_echo "$as_me:${as_lineno-$LINENO}: Setting workaround for lapack float functions returning double" >&5
-$as_echo "$as_me: Setting workaround for lapack float functions returning double" >&6;}
-    $as_echo "#define __PLUMED_LAPACK_RETURNS_FLOAT double" >>confdefs.h
-
+  else
+    LIBS="$openblas_saved_LIBS"
+    OPENBLAS_LIBS=
+    if test "$enable_external_blas" = yes || test "$enable_external_lapack" = yes; then
+      as_fn_error $? "external BLAS/LAPACK requires a usable LP64 OpenBLAS library with LAPACK. See config.log." "$LINENO" 5
+    fi
   fi
-else if test "$sdot_returns_float" = no && test "$sdot_returns_double" = no ;
-then
-  { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: There is a problem with your blas implementation" >&5
-$as_echo "$as_me: WARNING: There is a problem with your blas implementation" >&2;}
 fi
 
-fi
-
-fi
+{ $as_echo "$as_me:${as_lineno-$LINENO}: Using bundled BLAS and LAPACK in the base kernel" >&5
+$as_echo "$as_me: Using bundled BLAS and LAPACK in the base kernel" >&6;}
 
 #### End of compulsory libraries ####
 
@@ -11378,6 +10738,7 @@ rm -f core conftest.err conftest.$ac_objext \
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
 remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
+remove_non_kernel_feature LIBOPENBLAS "$OPENBLAS_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

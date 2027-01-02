@@ -150,6 +150,11 @@ the other objects.
 The C++ interface that is used by the files you LOAD changes between versions of PLUMED.
 If a file that you wrote for an older version does not compile, the following changes are usually enough:
 
+- `Matrix.h` no longer includes the low-level BLAS/LAPACK declarations. Use
+  `plumed.linalg` for operations that should follow the current PLUMED client's
+  backend. The existing free matrix functions still compile and use the bundled
+  backend. Code that explicitly uses the legacy PLUMED-prefixed declarations
+  must include `lapack/lapack.h` or `blas/blas.h`.
 - `#include "core/Atoms.h"` and `plumed.getAtoms()`: the Atoms class was removed in PLUMED 2.10.
   The include is removed automatically by `plumed mklib` (with a warning). Use the methods of the action instead:
   `getKBoltzmann()` instead of `plumed.getAtoms().getKBoltzmann()`, `getkBT()` instead of `plumed.getAtoms().getKbT()`

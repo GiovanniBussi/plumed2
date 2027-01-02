@@ -337,7 +337,8 @@ void position_linear_proj::kabsch_rot_mat() {
   // This optimizes the size of the work array used in lapack singular value decomposition
   int lwork=-1;
   std::vector<double> work(1);
-  plumed.linalg.lapack<double>().gesdd( "A", &nrows, &ncols, da.data(), &nrows, S.data(), U.data(), &nrows, VT.data(), &ncols, work.data(), &lwork, iwork.data(), &info );
+  const auto& routines=plumed.linalg.lapack<double>();
+  routines.gesdd( "A", &nrows, &ncols, da.data(), &nrows, S.data(), U.data(), &nrows, VT.data(), &ncols, work.data(), &lwork, iwork.data(), &info );
   if(info!=0) {
     log.printf("info: %d\n", info);
   }
@@ -347,7 +348,7 @@ void position_linear_proj::kabsch_rot_mat() {
   work.resize(lwork);
 
   // This does the singular value decomposition
-  plumed.linalg.lapack<double>().gesdd( "A", &nrows, &ncols, da.data(), &nrows, S.data(), U.data(), &nrows, VT.data(), &ncols, work.data(), &lwork, iwork.data(), &info );
+  routines.gesdd( "A", &nrows, &ncols, da.data(), &nrows, S.data(), U.data(), &nrows, VT.data(), &ncols, work.data(), &lwork, iwork.data(), &info );
   if(info!=0) {
     log.printf("info: %d\n", info);
   }

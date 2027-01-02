@@ -25,6 +25,7 @@ assert {
     "drr",
     "fourier",
     "hdf5",
+    "linalg",
     "isdb-pytorch",
     "metatomic",
     "pytorch",
@@ -50,7 +51,14 @@ assert all(
 assert {"spec": "chemfiles-lib 0.10.*"} in base["host"]
 assert base["host"].count({"spec": "zlib"}) == 1
 assert all(entry["spec"].split()[0] not in {"zlib", "libzlib"} for entry in base["run"])
-assert base["host"].count({"spec": "libopenblas"}) == 1
+assert all(
+    entry["spec"].split()[0] != "libopenblas"
+    for entries in base.values()
+    for entry in entries
+)
+assert "linalg" in grouped_conda_extensions(modules)
+assert {"spec": "libopenblas"} in modules["linalg"]["conda"]["host"]
+assert {"spec": "libopenblas"} in modules["linalg"]["conda"]["run"]
 
 changed = copy.deepcopy(modules)
 changed["ves"]["shortcut_needs"] = ["metatomic"]

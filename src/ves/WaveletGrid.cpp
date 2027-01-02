@@ -150,14 +150,15 @@ std::vector<double> WaveletGrid::getEigenvector(const Matrix<double> &A, const d
   // This optimizes the size of the work array used in lapack singular value decomposition
   int lwork=-1;
   std::vector<double> work(1);
-  linalg.lapack<double>().gesdd( "A", &N, &N, da.data(), &N, S.data(), U.data(), &N, VT.data(), &N, work.data(), &lwork, iwork.data(), &info );
+  const auto& routines=linalg.lapack<double>();
+  routines.gesdd( "A", &N, &N, da.data(), &N, S.data(), U.data(), &N, VT.data(), &N, work.data(), &lwork, iwork.data(), &info );
 
   // Retrieve correct sizes for work and reallocate
   lwork=static_cast<int>(work[0]);
   work.resize(lwork);
 
   // This does the singular value decomposition
-  linalg.lapack<double>().gesdd( "A", &N, &N, da.data(), &N, S.data(), U.data(), &N, VT.data(), &N, work.data(), &lwork, iwork.data(), &info );
+  routines.gesdd( "A", &N, &N, da.data(), &N, S.data(), U.data(), &N, VT.data(), &N, work.data(), &lwork, iwork.data(), &info );
 
   // fill eigenvector with last column of VT
   std::vector<double> eigenvector(N);

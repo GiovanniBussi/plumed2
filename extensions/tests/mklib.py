@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix="plumed-mklib-test-") as scratch:
         "Changed compiler flags reused stale code"
     )
 
-    # A later translation unit can be the only one importing native BLAS.
+    # Existing external actions can still use the explicitly included BLAS header.
     # Include a space in its filename to exercise object-array quoting too.
     (work / "numeric-entry.cpp").write_text(
         'extern "C" double mklib_dot_helper();\n'
@@ -120,9 +120,14 @@ with tempfile.TemporaryDirectory(prefix="plumed-mklib-test-") as scratch:
     )
     (work / "numeric helper.cpp").write_text(
         '#include "blas/blas.h"\n'
+        '#include "tools/Matrix.h"\n'
         'extern "C" double mklib_dot_helper() {\n'
         "  using namespace PLMD::blas;\n"
         "  int n=2, stride=1; double x[2]={1,2}, y[2]={3,4};\n"
+        "  PLMD::Matrix<double> matrix(2,2), vectors;\n"
+        "  matrix=0; matrix(0,0)=2; matrix(1,1)=3;\n"
+        "  std::vector<double> values;\n"
+        "  if (diagMat(matrix, values, vectors)!=0 || values[1]!=3.0) return -1;\n"
         "  return PLUMED_BLAS_F77_FUNC(ddot, DDOT)(&n,x,&stride,y,&stride);\n"
         "}\n"
     )

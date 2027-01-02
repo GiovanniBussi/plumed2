@@ -1,0 +1,44 @@
+type=driver
+arg="--parse-only --natoms 1 --plumed plumed.dat"
+plumed_needs="linalg:libopenblas tools:dlopen"
+export PLUMED_AUTOLOAD=AUTO
+export OPENBLAS_NUM_THREADS=1
+export PLUMED_STACK_TRACE=no
+
+function plumed_regtest_after() {
+  local fallback=internal library
+  if PLUMED_AUTOLOAD=0 $plumed_nompi config -q module linalg; then
+    fallback=openblas
+  fi
+  cat > disabled.dat <<INPUT
+LOAD FILE=LinalgProbe.cpp
+LINALG_PROBE BACKEND=$fallback
+INPUT
+  PLUMED_AUTOLOAD=0 $plumed_nompi driver --parse-only --natoms 1 --plumed disabled.dat > disabled.log 2>&1 || return 1
+
+  cat > named.dat <<'INPUT'
+LOAD MODULE=linalg
+LOAD FILE=LinalgProbe.cpp
+LINALG_PROBE BACKEND=openblas
+INPUT
+  PLUMED_AUTOLOAD=0 $plumed_nompi driver --parse-only --natoms 1 --plumed named.dat > named.log 2>&1 || return 1
+  PLUMED_AUTOLOAD=1 $plumed_nompi driver --parse-only --natoms 1 --plumed plumed.dat > eager.log 2>&1 || return 1
+
+  cat > late.dat <<INPUT
+LOAD FILE=LinalgProbe.cpp
+LINALG_PROBE BACKEND=$fallback
+LOAD MODULE=linalg
+LINALG_PROBE BACKEND=$fallback
+INPUT
+  PLUMED_AUTOLOAD=0 $plumed_nompi driver --parse-only --natoms 1 --plumed late.dat > late.log 2>&1 || return 1
+
+  if [[ "$fallback" == internal ]]; then
+    library=$(PLUMED_AUTOLOAD=0 $plumed_nompi --load-module=linalg modules --library linalg) || return 1
+    printf 'LOAD FILE={%s}\n' "$library" > filename.dat
+    cat plumed.dat >> filename.dat
+    PLUMED_AUTOLOAD=0 $plumed_nompi driver --parse-only --natoms 1 --plumed filename.dat > filename.log 2>&1 || return 1
+    printf 'LOAD FILE=LinalgProbe.cpp\nLINALG_PROBE BACKEND=internal SNAPSHOT={%s}\n' "$library" > snapshot.dat
+    PLUMED_AUTOLOAD=0 $plumed_nompi driver --parse-only --natoms 1 --plumed snapshot.dat > snapshot.log 2>&1 || return 1
+  fi
+  printf 'OK\n' > modes
+}

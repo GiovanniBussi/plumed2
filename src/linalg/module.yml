@@ -1,0 +1,12 @@
+name: linalg
+type: default-on
+placement: extension
+use: [tools]
+requires: [LIBOPENBLAS]
+description: Optimized BLAS and LAPACK using LP64 OpenBLAS
+
+# Packaging options: see conda/module-options.md.
+conda:
+  requirements:
+    host: [libopenblas]
+    run: [libopenblas]

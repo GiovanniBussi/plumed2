@@ -635,29 +635,37 @@ void diagMatSym(const TensorTyped<precision,n,n>&mat,VectorTyped<precision,m>&ev
   // temporary data, on stack so as to avoid allocations
   std::array<int,10*n> iwork;
   std::array<precision,(6+bs)*n> work;
-  std::array<int,2*m> isup;
+  std::array<int,2*n> isup;
+  // Bundled xSYEVR requires space for the full eigenbasis.
+  std::array<precision,(n==m ? 0 : n*n)> allEigenvectors;
+  auto* eigenvectors=n==m ? evec.data() : allEigenvectors.data();
   // documentation says that "matrix is destroyed" !!!
   auto mat_copy=mat;
   // documentation says this is size n (even if m<n)
   std::array<precision,n> evals_tmp;
   int nn=n;              // dimension of matrix
   precision vl=0.0, vu=1.0; // ranges - not used
-  int one=1,mm=m;        // minimum and maximum index
+  int one=1,mm=n;        // minimum and maximum index
   precision abstol=0.0;     // tolerance
   int mout=0;            // number of eigenvalues found (same as mm)
   int info=0;            // result
   int liwork=iwork.size();
   int lwork=work.size();
-  TensorGenericAux::local_xsyevr("V", (n==m?"A":"I"), "U", &nn, mat_copy.data(), &nn, &vl, &vu, &one, &mm,
-                                 &abstol, &mout, evals_tmp.data(), evec.data(), &nn,
+  TensorGenericAux::local_xsyevr("V", "A", "U", &nn, mat_copy.data(), &nn, &vl, &vu, &one, &mm,
+                                 &abstol, &mout, evals_tmp.data(), eigenvectors, &nn,
                                  isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if(info!=0)
     plumed_error()<<"Error diagonalizing matrix\n"
                   <<"Matrix:\n"<<mat<<"\n"
                   <<"Info: "<<info<<"\n";
-  plumed_assert(mout==m);
+  plumed_assert(mout==n);
   for(unsigned i=0; i<m; i++) {
     evals[i]=evals_tmp[i];
+    if constexpr (m<n) {
+      for(unsigned j=0; j<n; ++j) {
+        evec(i,j)=allEigenvectors[i*n+j];
+      }
+    }
   }
   // This changes eigenvectors so that the first non-null element
   // of each of them is positive

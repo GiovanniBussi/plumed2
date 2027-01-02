@@ -22,12 +22,18 @@
 #ifndef __PLUMED_tools_Linalg_h
 #define __PLUMED_tools_Linalg_h
 
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
 namespace PLMD {
 
 template <typename T> class Matrix;
+class DLLoader;
 
 namespace linalg {
 
@@ -47,6 +53,17 @@ struct Backend {
   Lapack<double> doublePrecision;
   Lapack<float> singlePrecision;
   bool partialEigenpairs;
+  const char* name;
+
+  template <typename T> const Lapack<T>& routines() const {
+    static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>,
+                  "LAPACK is supported for float and double");
+    if constexpr (std::is_same_v<T,double>) {
+      return doublePrecision;
+    } else {
+      return singlePrecision;
+    }
+  }
 };
 
 }
@@ -54,23 +71,26 @@ struct Backend {
 /// Linear algebra for one PLUMED client or standalone calculation.
 class Linalg {
 public:
-  Linalg();
+  enum class Preference { automatic, internal };
 
-  /// Backend for the context-free matrix API.
+  /// A standalone client owns its selected backend. Automatic access follows PLUMED_AUTOLOAD.
+  explicit Linalg(Preference preference=Preference::automatic);
+  /// Select a backend from an explicit extension filename.
+  explicit Linalg(const std::string& moduleFile);
+  /// For a PLUMED client. The loader must outlive this object.
+  Linalg(DLLoader& loader, bool onDemand);
+  ~Linalg();
+
+  /// Context-free callers always use the bundled routines.
   static const Linalg& standalone();
 
   template <typename T> const linalg::Lapack<T>& lapack() const {
-    static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>,
-                  "LAPACK is supported for float and double");
-    if constexpr (std::is_same_v<T,double>) {
-      return backend->doublePrecision;
-    } else {
-      return backend->singlePrecision;
-    }
+    return selectedBackend().routines<T>();
   }
 
-  bool supportsPartialEigenpairs() const {
-    return backend->partialEigenpairs;
+  /// Report the backend, selecting it first if necessary.
+  std::string_view backendName() const {
+    return selectedBackend().name;
   }
 
   /// Eigenvectors are stored as rows in ascending eigenvalue order.
@@ -83,7 +103,18 @@ public:
   template <typename T> int logdet(const Matrix<T>&, T&) const;
 
 private:
-  const linalg::Backend* backend;
+  struct Standalone;
+  mutable std::atomic<const linalg::Backend*> backend{nullptr};
+  mutable std::mutex selectionMutex;
+  mutable std::unique_ptr<Standalone> owner;
+  DLLoader* const clientLoader;
+  const bool onDemand;
+
+  const linalg::Backend& resolveBackend() const;
+  const linalg::Backend& selectedBackend() const {
+    const auto* selected=backend.load(std::memory_order_acquire);
+    return selected ? *selected : resolveBackend();
+  }
 };
 
 }

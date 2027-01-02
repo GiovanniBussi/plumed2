@@ -26,6 +26,9 @@ without rebuilding PLUMED. Chemfiles is linked statically into the kernel
 with private symbols. The recipes use the same Chemfiles version across
 platforms, including Linux aarch64.
 
+For optional optimized BLAS/LAPACK, install `plumed-ext-linalg`. The base
+package includes the bundled BLAS and LAPACK routines.
+
 For HDF5 table I/O, install `plumed-ext-hdf5` when upgrading to PLUMED 2.12.
 Conda selects its HDF5 1.14 or 2.x build to match the environment. Both builds
 use the same base kernel and load on first HDF5 use with default autoload.

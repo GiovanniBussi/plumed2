@@ -168,7 +168,7 @@ private:
 
 public:
   /// Numerical backend associated with this PLUMED client.
-  Linalg linalg;
+  Linalg linalg{dlloader,autoloadModules};
 
 private:
 

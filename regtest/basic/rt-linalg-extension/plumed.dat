@@ -1,0 +1,2 @@
+LOAD FILE=LinalgProbe.cpp
+LINALG_PROBE BACKEND=openblas

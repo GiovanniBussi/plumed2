@@ -38,16 +38,9 @@ if [[ $(uname) == "Darwin" ]]; then
   export STATIC_LIBS="-Wl,-rpath,$PREFIX/lib -L$PREFIX/lib"
 fi
 
-# libraries are explicitly listed here due to --disable-libsearch
-# Link the actual provider SONAME, not a switchable BLAS/LAPACK symlink.
-if [[ $(uname) == Darwin ]]; then
-  blas_library="$PREFIX/lib/libopenblas.0.dylib"
-else
-  blas_library="$PREFIX/lib/libopenblas.so.0"
-fi
 io_libraries=$(python conda/plumed/private_io.py --link-libraries)
 # Resolve zlib references from PLUMED and the Chemfiles archive via Conda's dylib/DSO.
-export LIBS="$io_libraries $PREFIX/lib/libz$SHLIB_EXT $blas_library $LIBS"
+export LIBS="$io_libraries $PREFIX/lib/libz$SHLIB_EXT $LIBS"
 
 # python is disabled since it should be provided as a separate package
 # --disable-libsearch forces to link only explicitely requested libraries
@@ -56,7 +49,7 @@ export LIBS="$io_libraries $PREFIX/lib/libz$SHLIB_EXT $blas_library $LIBS"
 # --disable-basic-warnings deactive the warning, compiling with the current compiler version (today is 28/10/2025) shows some false positives in ActionPilot
 # --enable-libchemfiles reads more trajectory formats in the driver (--itraj)
 BASH_COMPLETION_DIR="$PREFIX/share/bash-completion/completions" \
-python extensions/conda_config.py --module kernel -- ./configure --prefix=$PREFIX --disable-mpi --disable-python --disable-fftw --enable-zlib --disable-libhdf5 --disable-libsearch --disable-static-patch --disable-static-archive --disable-basic-warnings || { cat config.log; exit 1; }
+python extensions/conda_config.py --module kernel -- ./configure --prefix=$PREFIX --disable-mpi --disable-python --disable-fftw --disable-external-blas --disable-external-lapack --enable-zlib --disable-libhdf5 --disable-libsearch --disable-static-patch --disable-static-archive --disable-basic-warnings || { cat config.log; exit 1; }
 
 python conda/plumed/private_io.py --configure-kernel
 python extensions/conda_config.py --module kernel -- make -j${CPU_COUNT}

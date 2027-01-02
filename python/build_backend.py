@@ -656,6 +656,7 @@ def _cmake_dependencies() -> list[str]:
     return [
         "-DPLUMED_ENABLE_ZLIB=ON",
         "-DPLUMED_ENABLE_HDF5=ON",
+        "-DPLUMED_ENABLE_OPENBLAS=OFF",
         "-DPLUMED_ENABLE_CHEMFILES=ON",
         f"-DCMAKE_PREFIX_PATH={dependencies.as_posix()}",
     ]

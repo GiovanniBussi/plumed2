@@ -634,8 +634,8 @@ if test "$enable_thread_mpi" = yes; then
   fi
   mpi=false
 fi
-PLUMED_CONFIG_LIBRARY([external-lapack],[external LAPACK],[fall back to the bundled copy])
-PLUMED_CONFIG_LIBRARY([external-blas],[external BLAS],[fall back to the bundled copy])
+PLUMED_CONFIG_LIBRARY([external-lapack],[LAPACK in the optional OpenBLAS module],[fall back to the bundled copy])
+PLUMED_CONFIG_LIBRARY([external-blas],[BLAS in the optional OpenBLAS module],[fall back to the bundled copy])
 PLUMED_CONFIG_LIBRARY([zlib],[zlib],[always probe])
 PLUMED_CONFIG_FEATURE([dlopen], [enable dynamic library loading], [when dlopen is usable])
 PLUMED_CONFIG_FEATURE([dladdr], [enable library path discovery], [when dladdr is usable])
@@ -883,138 +883,48 @@ then
 fi
 
 
-# Then check for blas. This is a bit complicated because we want to allow
-# either the version with underscore or the one without
-blas_found=
-lapack_found=
-
-# first look for blas
-if test "$enable_external_blas" != no ; then
-  AC_MSG_CHECKING([whether dgemv_ can be linked with no library])
-  AC_LINK_IFELSE([AC_LANG_CALL([], [dgemv_])],[
-    AC_MSG_RESULT([yes])
-    blas_found=underscore
-    ],[
-    AC_MSG_RESULT([no])
-    AC_MSG_CHECKING([whether dgemv_ can be linked with no library])
-    AC_LINK_IFELSE([AC_LANG_CALL([], [dgemv])],[
-      AC_MSG_RESULT([yes])
-      blas_found=nounderscore
-    ],[
-      AC_MSG_RESULT([no])
-      PLUMED_SEARCH_LIBS([dgemv_],[blas],[blas_found=underscore],[
-        PLUMED_SEARCH_LIBS([dgemv],[blas],[blas_found=nounderscore])
-      ])
-    ])
-  ])
-fi
-
-# if not found, then use internal lapack and blas
-if test -z "$blas_found" ; then
-  if test "$enable_external_blas" = yes ; then
-    AC_MSG_ERROR([--enable-external-blas=yes requires a usable external BLAS library. See config.log for probe details.])
+# BLAS and LAPACK are always bundled. Probe OpenBLAS for the optional
+# backend without selecting a BLAS and a LAPACK from different providers.
+AC_ARG_VAR([OPENBLAS_LIBS],[link flags for a single LP64 OpenBLAS provider])
+if test "$enable_external_blas" = no || test "$enable_external_lapack" = no; then
+  if test "$enable_external_blas" = yes || test "$enable_external_lapack" = yes; then
+    AC_MSG_ERROR([external BLAS and LAPACK must be enabled together])
   fi
-  if test "$enable_external_lapack" = yes ; then
-    AC_MSG_ERROR([--enable-external-lapack=yes requires a usable external BLAS library as well as external LAPACK.])
-  fi
-  AC_MSG_NOTICE([Using bundled BLAS and LAPACK])
-fi
-
-# if found, also look for external lapack
-if test -n "$blas_found" ; then
-
-AC_DEFINE([__PLUMED_HAS_EXTERNAL_BLAS])
-
-if test "$enable_external_lapack" != no ; then
-# Then we look for lapack using same underscoring
-case "$blas_found" in
-(underscore) search_for=dsyevr_ ;;
-(nounderscore) search_for=dsyevr ;;
-esac
-PLUMED_SEARCH_LIBS( [$search_for],[lapack],[lapack_found=yes])
-fi
-
-# if not found, then use internal lapack with external blas
-if test -z "$lapack_found" ; then
-  if test "$enable_external_lapack" = yes ; then
-    AC_MSG_ERROR([--enable-external-lapack=yes requires a usable external LAPACK library. See config.log for probe details.])
-  fi
-  AC_MSG_NOTICE([Using bundled LAPACK])
+  OPENBLAS_LIBS=
 else
-AC_DEFINE([__PLUMED_HAS_EXTERNAL_LAPACK])
-fi
-
-fi
-
-# in case external blas have been found, take note of their underscoring
-# notice that this applies also when external blas are used with internal lapack
-# in the latter case, also (internal) lapack names will be underscored consistently
-if test "$blas_found" = nounderscore
-then
-  AC_DEFINE([F77_NO_UNDERSCORE])
-fi
-
-if test -n "$blas_found" ; then
-
-AC_DEFUN([PLUMED_TEST_SDOT],[
-#if ! defined(F77_NO_UNDERSCORE)
-#define sdot sdot_
-#endif
-extern "C"{
-$1 sdot(int *n, float *dx, int *incx, float *dy, int *incy);
+  test -n "$OPENBLAS_LIBS" || OPENBLAS_LIBS=-lopenblas
+  openblas_saved_LIBS="$LIBS"
+  LIBS="$OPENBLAS_LIBS $LIBS"
+  AC_MSG_CHECKING([for LP64 OpenBLAS with LAPACK])
+  m4_pushdef([PLUMED_OPENBLAS_LINK_SOURCE], [[
+#include <cstring>
+extern "C" char* openblas_get_config();
+extern "C" void dsyevr_();
+void (*volatile lapack_symbol)() = &dsyevr_;
+int main() {
+  const char* config=openblas_get_config();
+  return !lapack_symbol || !config || !std::strstr(config,"OpenBLAS") ||
+         std::strstr(config,"USE64BITINT");
 }
-
-int main(){
-  int size=5;
-// notice that [[]] is required to cheat autoconf
-  float af[[5]],bf[[5]];
-  for(unsigned i=0;i<size;i++){
-    af[[i]]=size;
-    bf[[i]]=size-i;
-  }
-  int inca=1;
-  int incb=1;
-  $1 f=sdot(&size,af,&inca,bf,&incb)-75;
-  if(f*f<1e-10) return 0;
-  else return 1;
-}
-])
-
-
-AC_MSG_CHECKING([whether sdot returns float])
-AC_RUN_IFELSE([AC_LANG_SOURCE([PLUMED_TEST_SDOT([float])])],
-  [ sdot_returns_float=yes ; AC_MSG_RESULT([yes]) ],
-  [ sdot_returns_float=no ;  AC_MSG_RESULT([no]) ],
-  [ AC_MSG_RESULT([not checked (cross compiling)]) ]
-)
-
-if test "$sdot_returns_float" = no ;
-then
-
-AC_MSG_CHECKING([whether sdot returns double])
-AC_RUN_IFELSE([AC_LANG_SOURCE([PLUMED_TEST_SDOT([double])])],
-  [ sdot_returns_double=yes ; AC_MSG_RESULT([yes]) ],
-  [ sdot_returns_double=no ;  AC_MSG_RESULT([no]) ],
-  [ AC_MSG_RESULT([not checked (cross compiling)]) ]
-)
-
-fi
-
-if test "$sdot_returns_double" = yes ; then
-  AC_MSG_NOTICE([Setting workaround for blas float functions returning double])
-  AC_DEFINE(__PLUMED_BLAS_RETURNS_FLOAT,double)
-  if test -n "$lapack_found" ; then
-    AC_MSG_NOTICE([Setting workaround for lapack float functions returning double])
-    AC_DEFINE(__PLUMED_LAPACK_RETURNS_FLOAT,double)
+  ]])
+  AC_RUN_IFELSE([AC_LANG_SOURCE(PLUMED_OPENBLAS_LINK_SOURCE)],
+    [plumed_openblas=yes],[plumed_openblas=no],
+    [AC_LINK_IFELSE([AC_LANG_SOURCE(PLUMED_OPENBLAS_LINK_SOURCE)],
+      [plumed_openblas=yes],[plumed_openblas=no])])
+  m4_popdef([PLUMED_OPENBLAS_LINK_SOURCE])
+  AC_MSG_RESULT([$plumed_openblas])
+  if test "$plumed_openblas" = yes; then
+    AC_DEFINE([__PLUMED_HAS_LIBOPENBLAS])
+  else
+    LIBS="$openblas_saved_LIBS"
+    OPENBLAS_LIBS=
+    if test "$enable_external_blas" = yes || test "$enable_external_lapack" = yes; then
+      AC_MSG_ERROR([external BLAS/LAPACK requires a usable LP64 OpenBLAS library with LAPACK. See config.log.])
+    fi
   fi
-else if test "$sdot_returns_float" = no && test "$sdot_returns_double" = no ;
-then
-  AC_MSG_WARN([There is a problem with your blas implementation])
 fi
-
-fi
-
-fi
+AC_SUBST([OPENBLAS_LIBS])
+AC_MSG_NOTICE([Using bundled BLAS and LAPACK in the base kernel])
 
 #### End of compulsory libraries ####
 
@@ -2167,6 +2077,7 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
 remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
+remove_non_kernel_feature LIBOPENBLAS "$OPENBLAS_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

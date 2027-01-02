@@ -18,11 +18,8 @@ searchterm: ""
 # Always an extension in conda: one multi-target library (gpu,host) on the GPU-independent base.
 # NVHPC is an external build tool, never a dependency of the main kernel.
 # The recipe statically links its runtime and includes the vendor notices.
-# OpenBLAS supplies the directly imported LAPACK routines and its own SONAME.
 conda:
   requirements:
-    host: [libopenblas]
-    run: [libopenblas]
     test: [python]
   unavailable_libraries: [NVHPC]
   platforms: [linux-64]

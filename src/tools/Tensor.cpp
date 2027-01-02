@@ -20,18 +20,17 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "Tensor.h"
-#include "Exception.h"
-
-#include "Linalg.h"
+#include "lapack/lapack.h"
 
 namespace PLMD {
 
+// Fixed-size tensors always use the bundled eigensolver.
 void TensorGenericAux::local_xsyevr(const char *jobz, const char *range, const char *uplo, int *n,
                                     double *a, int *lda, double *vl, double *vu, int *
                                     il, int *iu, double *abstol, int *m, double *w,
                                     double *z__, int *ldz, int *isuppz, double *work,
                                     int *lwork, int *iwork, int *liwork, int *info) {
-  Linalg::standalone().lapack<double>().syevr(jobz,range,uplo,n,a,lda,vl,vu,il,iu,abstol,m,w,z__,ldz,isuppz,work,lwork,iwork,liwork,info);
+  plumed_lapack_dsyevr(jobz,range,uplo,n,a,lda,vl,vu,il,iu,abstol,m,w,z__,ldz,isuppz,work,lwork,iwork,liwork,info);
 }
 
 
@@ -40,7 +39,7 @@ void TensorGenericAux::local_xsyevr(const char *jobz, const char *range, const c
                                     il, int *iu, float *abstol, int *m, float *w,
                                     float *z__, int *ldz, int *isuppz, float *work,
                                     int *lwork, int *iwork, int *liwork, int *info) {
-  Linalg::standalone().lapack<float>().syevr(jobz,range,uplo,n,a,lda,vl,vu,il,iu,abstol,m,w,z__,ldz,isuppz,work,lwork,iwork,liwork,info);
-}
+  plumed_lapack_ssyevr(jobz,range,uplo,n,a,lda,vl,vu,il,iu,abstol,m,w,z__,ldz,isuppz,work,lwork,iwork,liwork,info);
 }
 
+}

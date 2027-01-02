@@ -24,7 +24,6 @@ if {${subport} eq ${name}} {
                          port:python314
     depends_lib-append   port:chemfiles \
                          port:libomp \
-                         port:OpenBLAS \
                          port:zlib
 
     configure.args      --disable-doc \
@@ -35,8 +34,8 @@ if {${subport} eq ${name}} {
                         --enable-openmp \
                         --disable-python \
                         --disable-fftw \
-                        --enable-external-blas \
-                        --enable-external-lapack \
+                        --disable-external-blas \
+                        --disable-external-lapack \
                         --enable-libchemfiles \
                         --disable-libhdf5 \
                         --enable-zlib \
@@ -50,7 +49,7 @@ if {${subport} eq ${name}} {
     }
     configure.ldflags-append -L${prefix}/lib/libomp
     configure.env-append EXTENSION_PYTHON=${prefix}/bin/python3.14 \
-                        "LIBS=-lomp -lchemfiles -lz ${prefix}/lib/libopenblas.dylib"
+                        "LIBS=-lomp -lchemfiles -lz"
 
     test.run            yes
     test.target         check

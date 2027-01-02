@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "plumed/tools/Matrix.h"
+#include "plumed/tools/Tensor.h"
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -67,6 +68,20 @@ void checkNumerics(const Linalg& linalg) {
       near(dot,i==j ? T(1) : T(0));
     }
   }
+
+  TensorTyped<T,3,3> fixed;
+  for(unsigned i=0; i<3; ++i) {
+    for(unsigned j=0; j<3; ++j) {
+      fixed(i,j)=symmetric(i,j);
+    }
+  }
+  VectorTyped<T,1> lowest;
+  TensorTyped<T,1,3> fixedVector;
+  diagMatSym(fixed,lowest,fixedVector);
+  near(lowest[0],T(1));
+  near(fixedVector(0,0),std::sqrt(T(0.5)));
+  near(fixedVector(0,1),-fixedVector(0,0));
+  near(fixedVector(0,2),T(0));
 
   Matrix<T> rectangular(3,2), inverse;
   rectangular=0;

@@ -43,6 +43,7 @@ jobs:
       run: |
         python3 -m pip install -r extensions/requirements.txt
         python3 extensions/tests/kernel_requirements.py
+        python3 extensions/tests/linalg_audit.py
         python3 extensions/tests/configure_selection.py
         python3 extensions/tests/cmake_selection.py
         python3 extensions/tests/module_metadata.py

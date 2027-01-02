@@ -27,6 +27,7 @@ REQUIREMENTS = {
     "FFTW": ("fftw-3",),
     "KENREF": "no packaged KEnRef core",
     "LIBHDF5": ("hdf5",),
+    "LIBOPENBLAS": ("OpenBLAS",),
     "LIBITENSOR": "no compatible ITensor C++ port",
     "LIBMETATOMIC": "no metatomic C++ port",
     "LIBTORCH": "MacPorts PyTorch must share libomp with the kernel",
