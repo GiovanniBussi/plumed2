@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "FlexibleBin.h"
+#include "PlumedMain.h"
 #include "ActionWithArguments.h"
 #include <cmath>
 #include <vector>
@@ -269,7 +270,7 @@ std::vector<double> FlexibleBin::getInverseMatrix() const {
   std::vector<double> eigenvals(ncv);
 
   //eigenvecs: first is eigenvec number, second is eigenvec component
-  if(diagMat( matrix, eigenvals, eigenvecs )!=0) {
+  if(paction->plumed.linalg.diagMat( matrix, eigenvals, eigenvecs )!=0) {
     plumed_merror("diagonalization in FlexibleBin failed! This matrix is weird\n");
   };
 
@@ -324,7 +325,7 @@ std::vector<double> FlexibleBin::getInverseMatrix() const {
 #else
   // get the inverted matrix
   Matrix<double> invmatrix(ncv,ncv);
-  Invert(matrix,invmatrix);
+  paction->plumed.linalg.invert(matrix,invmatrix);
   std::vector<double> uppervec(ncv*(ncv+1)/2);
   // upper diagonal of the inverted matrix (that is symmetric)
   k=0;

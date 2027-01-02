@@ -20,6 +20,7 @@
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "MetaDHills.h"
+#include "core/PlumedMain.h"
 #include "tools/H5Table.h"
 #include "tools/Checkpoint.h"
 #include "MetaDGrid.h"
@@ -462,7 +463,7 @@ bool MetaDHillsFiles::scanOneHill(IFile* ifile, std::vector<Value>& tmpvalues, s
       Matrix<double> invmatrix(ncv,ncv);
       mult(lower,upper,mymult);
       // now invert and get the sigmas
-      Invert(mymult,invmatrix);
+      action_.plumed.linalg.invert(mymult,invmatrix);
       // put the sigmas in the usual order: upper diagonal (this time in normal form and not in band form)
       unsigned k=0;
       for(unsigned i=0; i<ncv; i++) {
@@ -515,7 +516,7 @@ void MetaDHillsFiles::write(OFile& file, double time, const MetaDGaussian& hill,
     }
     // invert it
     Matrix<double> invmatrix(ncv,ncv);
-    Invert(mymatrix,invmatrix);
+    action_.plumed.linalg.invert(mymatrix,invmatrix);
     // enforce symmetry
     for(unsigned i=0; i<ncv; i++) {
       for(unsigned j=i; j<ncv; j++) {
@@ -566,7 +567,7 @@ void MetaDDiffusionRestart::add(const std::string& file, double time, bool multi
 unsigned MetaDDiffusionRestart::compute(double tol, double now, unsigned blocksize, unsigned offset, double decay, double updatetime,
                                         const std::function<double(unsigned,double,double)>& difference,
                                         const std::function<double(unsigned,double)>& bringBackInPbc,
-                                        std::vector<double>& average, std::vector<double>& variance, double& lasttime) const {
+                                        std::vector<double>& average, std::vector<double>& variance, double& lasttime, const Linalg& linalg) const {
   // the hills of this walker
   std::vector<unsigned> own;
   for(unsigned k=0; k<time_.size();) {
@@ -618,7 +619,7 @@ unsigned MetaDDiffusionRestart::compute(double tol, double now, unsigned blocksi
     }
   }
   Matrix<double> mycov(ncv,ncv);
-  Invert(mymatrix,mycov);
+  linalg.invert(mymatrix,mycov);
   variance.resize(ncv*(ncv+1)/2);
   k=0;
   for(unsigned i=0; i<ncv; i++) {

@@ -64,7 +64,7 @@ private:
 
 public:
   BasisFunc();
-  BasisFunc(std::pair<double, double> dom, int nbasis, double w, bool kernel, double dx);
+  BasisFunc(std::pair<double, double> dom, int nbasis, double w, bool kernel, double dx, const Linalg& linalg=Linalg::standalone());
   // Evaluate Fourier basis function phi_pos(x) (1-indexed, not convolved).
   double fourier(double x, int pos) const;
   // Evaluate kernel basis function phi_pos(x) (1-indexed, not convolved).

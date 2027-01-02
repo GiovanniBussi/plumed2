@@ -33,9 +33,13 @@ namespace PLMD {
 namespace ves {
 
 
+std::unique_ptr<Grid> WaveletGrid::setupGrid(unsigned order, unsigned gridsize, bool use_mother_wavelet, Type type) {
+  return setupGrid(order, gridsize, use_mother_wavelet, type, Linalg::standalone());
+}
+
 // construction of Wavelet grid according to the Daubechies-Lagarias method
 // see Strang, Nguyen "Wavelets and Filter Banks" chapter 6.3
-std::unique_ptr<Grid> WaveletGrid::setupGrid(const unsigned order, unsigned gridsize, const bool use_mother_wavelet, const Type type) {
+std::unique_ptr<Grid> WaveletGrid::setupGrid(const unsigned order, unsigned gridsize, const bool use_mother_wavelet, const Type type, const Linalg& linalg) {
   plumed_assert(order>=1) << "Wavelet order has to be a positive integer";
   // calculate the grid properties of the scaling grid
   // the range of the grid is from 0 to maxsupport
@@ -56,8 +60,8 @@ std::unique_ptr<Grid> WaveletGrid::setupGrid(const unsigned order, unsigned grid
   std::vector<Matrix<double>> g_Matvec; // only filled if needed for wavelet
 
   // get the values at integers
-  std::vector<double> values_at_integers = calcIntegerValues(h_Matvec[0], 0);
-  std::vector<double> derivs_at_integers = calcIntegerValues(h_Matvec[0], 1);
+  std::vector<double> values_at_integers = calcIntegerValues(h_Matvec[0], 0, linalg);
+  std::vector<double> derivs_at_integers = calcIntegerValues(h_Matvec[0], 1, linalg);
 
   std::string gridvarname; // stores the name of the grid variable
   if (use_mother_wavelet) { // get the highpass filter coefficients as well
@@ -102,10 +106,10 @@ std::vector<Matrix<double>> WaveletGrid::setupMatrices(const std::vector<double>
 }
 
 
-std::vector<double> WaveletGrid::calcIntegerValues(const Matrix<double> &M, const int deriv) {
+std::vector<double> WaveletGrid::calcIntegerValues(const Matrix<double> &M, const int deriv, const Linalg& linalg) {
   // corresponding eigenvalue of the matrix
   double eigenvalue = std::pow(0.5, deriv);
-  std::vector<double> values = getEigenvector(M, eigenvalue);
+  std::vector<double> values = getEigenvector(M, eigenvalue, linalg);
 
   // normalization of the eigenvector
   double normfactor = 0.;
@@ -125,7 +129,7 @@ std::vector<double> WaveletGrid::calcIntegerValues(const Matrix<double> &M, cons
 // maybe move this to the tools/matrix.h file?
 // this works reliably only for singular eigenvalues
 //
-std::vector<double> WaveletGrid::getEigenvector(const Matrix<double> &A, const double eigenvalue) {
+std::vector<double> WaveletGrid::getEigenvector(const Matrix<double> &A, const double eigenvalue, const Linalg& linalg) {
   // mostly copied from tools/matrix.h
   int info, N = A.ncols(); // ncols == nrows
   std::vector<double> da(static_cast<std::size_t>(N)*N);
@@ -146,14 +150,14 @@ std::vector<double> WaveletGrid::getEigenvector(const Matrix<double> &A, const d
   // This optimizes the size of the work array used in lapack singular value decomposition
   int lwork=-1;
   std::vector<double> work(1);
-  plumed_lapack_dgesdd( "A", &N, &N, da.data(), &N, S.data(), U.data(), &N, VT.data(), &N, work.data(), &lwork, iwork.data(), &info );
+  linalg.lapack<double>().gesdd( "A", &N, &N, da.data(), &N, S.data(), U.data(), &N, VT.data(), &N, work.data(), &lwork, iwork.data(), &info );
 
   // Retrieve correct sizes for work and reallocate
   lwork=static_cast<int>(work[0]);
   work.resize(lwork);
 
   // This does the singular value decomposition
-  plumed_lapack_dgesdd( "A", &N, &N, da.data(), &N, S.data(), U.data(), &N, VT.data(), &N, work.data(), &lwork, iwork.data(), &info );
+  linalg.lapack<double>().gesdd( "A", &N, &N, da.data(), &N, S.data(), U.data(), &N, VT.data(), &N, work.data(), &lwork, iwork.data(), &info );
 
   // fill eigenvector with last column of VT
   std::vector<double> eigenvector(N);

@@ -29,7 +29,7 @@ BasisFunc::BasisFunc()
   : dom_(std::make_pair(0.0, 0.0)), nbasis_(0), L_(0.0), shift_(0.0), inv_L_(0.0), sqrt_inv_L_(0.0), inv_sqrt_2L_(0.0), w_(0.0), kernel_(false), dx_(0.0),
     gramCondition_(1.0), gramDropped_(0) {}
 
-BasisFunc::BasisFunc(std::pair<double, double> dom, int nbasis, double w, bool kernel, double dx)
+BasisFunc::BasisFunc(std::pair<double, double> dom, int nbasis, double w, bool kernel, double dx, const Linalg& linalg)
   : dom_(dom), nbasis_(nbasis), L_((dom.second - dom.first) * 0.5), shift_((dom.second + dom.first) * 0.5),
     inv_L_(2.0 / (dom.second - dom.first)), sqrt_inv_L_(sqrt(2.0 / (dom.second - dom.first))),
     inv_sqrt_2L_(sqrt(1.0 / (dom.second - dom.first))),
@@ -93,7 +93,7 @@ BasisFunc::BasisFunc(std::pair<double, double> dom, int nbasis, double w, bool k
     // the bias depend on the machine at the percent level.
     std::vector<double> eval;
     Matrix<double> evec; // eigenvectors are the rows
-    if(diagMat(this->gram_, eval, evec) != 0) {
+    if(linalg.diagMat(this->gram_, eval, evec) != 0) {
       plumed_merror("diagonalization of the Gram matrix of the kernel basis failed");
     }
     const double lmax = eval[nbasis - 1];

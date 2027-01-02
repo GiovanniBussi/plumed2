@@ -193,12 +193,12 @@ void KDEGpuTaskManager<T>::setupKernels( const KDEKernelList& list, const std::s
           View<double> p( params.data()+nparams*t, nparams );
           unsigned* range = ranges.data()+2*ndim*t;
           // an else and not a continue, with which the Intel compiler (icpx 2026.3) never ends
-          if( !K::setKernelAndCheckHeight( p, ndim, argval ) ) {
+          if( !K::setKernelAndCheckHeight( p, ndim, argval, action->plumed.linalg ) ) {
             // this kernel is not used
             std::fill( range, range+2*ndim, 0 );
           } else {
             if( !func.fixed_width ) {
-              G::getDiscreteSupport( func.g, func.kernelsum.params, View<const double>( p.data()+ndim, K::getNumberOfShapeParameters(ndim) ), nneigh, gridobject );
+              G::getDiscreteSupport( func.g, func.kernelsum.params, View<const double>( p.data()+ndim, K::getNumberOfShapeParameters(ndim) ), nneigh, gridobject, action->plumed.linalg );
             }
             std::copy( p.data(), p.data()+ndim, center.begin() );
             getKDERanges( static_cast<const P&>( func.kernelsum.params ), center, gridobject, nneigh, range );

@@ -163,7 +163,7 @@ double KernelFunctions::getCutoff(const double baseWidth) const {
   return 0.0;
 }
 
-std::vector<double> KernelFunctions::getContinuousSupport( ) const {
+std::vector<double> KernelFunctions::getContinuousSupport( const Linalg& linalg ) const {
   unsigned ncv=ndim();
   std::vector<double> support( ncv );
   if(dtype==matrixType::diagonal) {
@@ -172,10 +172,10 @@ std::vector<double> KernelFunctions::getContinuousSupport( ) const {
     }
   } else if(dtype==matrixType::multi) {
     Matrix<double> mymatrix( getMatrix() ), myinv( ncv,ncv );
-    Invert(mymatrix,myinv);
+    linalg.invert(mymatrix,myinv);
     Matrix<double> myautovec(ncv,ncv);
     std::vector<double> myautoval(ncv);
-    diagMat(myinv,myautoval,myautovec);
+    linalg.diagMat(myinv,myautoval,myautovec);
     double maxautoval=0.;
     unsigned ind_maxautoval=0;
     for (unsigned i=0; i<ncv; i++) {
@@ -194,10 +194,10 @@ std::vector<double> KernelFunctions::getContinuousSupport( ) const {
   return support;
 }
 
-std::vector<unsigned> KernelFunctions::getSupport( const std::vector<double>& dx ) const {
+std::vector<unsigned> KernelFunctions::getSupport( const std::vector<double>& dx, const Linalg& linalg ) const {
   plumed_assert( ndim()==dx.size() );
   std::vector<unsigned> support( dx.size() );
-  std::vector<double> vv=getContinuousSupport( );
+  std::vector<double> vv=getContinuousSupport( linalg );
   for(unsigned i=0; i<dx.size(); ++i) {
     support[i]=static_cast<unsigned>(ceil( vv[i]/dx[i] ));
   }
@@ -357,7 +357,7 @@ bool KernelFunctions::getSeparableGaussian(double & h, double & a, double & b, d
 
 std::unique_ptr<KernelFunctions> KernelFunctions::read( IFile* ifile,
     const bool& cholesky,
-    const std::vector<std::string>& valnames ) {
+    const std::vector<std::string>& valnames, const Linalg& linalg ) {
   double h;
   if( !ifile->scanField("height",h) ) {
     return NULL;
@@ -408,7 +408,7 @@ std::unique_ptr<KernelFunctions> KernelFunctions::read( IFile* ifile,
   if( cholesky ) {
     mult(lower,upper,mymult);
   }
-  Invert( mymult, invmatrix );
+  linalg.invert( mymult, invmatrix );
   unsigned k=0;
   for(unsigned i=0; i<ncv; i++) {
     for(unsigned j=i; j<ncv; j++) {

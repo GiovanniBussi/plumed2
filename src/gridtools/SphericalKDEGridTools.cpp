@@ -62,7 +62,7 @@ void SphericalKDEGridTools::readGridParameters( SphericalKDEGridTools& g, Action
   shape[1]=shape[2]=1;
 }
 
-void SphericalKDEGridTools::getDiscreteSupport( const SphericalKDEGridTools& g, const UniversalVonMisses& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject ) {
+void SphericalKDEGridTools::getDiscreteSupport( const SphericalKDEGridTools& g, const UniversalVonMisses& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject, const Linalg& ) {
   plumed_assert( nneigh.size()==gridobject.getDimension() );
   std::vector<bool> ipbc( 3, false );
   double fib_cutoff = std::log( epsilon / (shape[0]/(4*pi*sinh(shape[0]))) ) / shape[0];   // The shape here is the concentration of the fisher kernel

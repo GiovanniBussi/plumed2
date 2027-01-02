@@ -959,7 +959,7 @@ void EDS::calc_lm_step_size() {
 
   // "step_size_vec" = 2*inv(covar*covar+ lambda diag(covar*covar))*covar*(mean-center)
   mult(covar_, differences_, alpha_vector_);
-  Invert(covar2_, lm_inv_);
+  plumed.linalg.invert(covar2_, lm_inv_);
   mult(lm_inv_, alpha_vector_, alpha_vector_2_);
 
   for (unsigned int i = 0; i < ncvs_; ++i) {

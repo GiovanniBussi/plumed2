@@ -106,6 +106,7 @@ class MetaDKernel {
   std::vector<double> invperiod_;
   double stretchA_=1.0;
   double stretchB_=0.0;
+  const Linalg* linalg_=&Linalg::standalone();
   bool interval_=false;
   double lower_=-1;
   double upper_=-1;
@@ -119,7 +120,8 @@ public:
     s=Tools::pbc(s);
     return s*period_[i];
   }
-  void setArguments(const std::vector<Value*>& args) {
+  void setArguments(const std::vector<Value*>& args, const Linalg& linalg=Linalg::standalone()) {
+    linalg_=&linalg;
     periodic_.resize(args.size());
     period_.assign(args.size(),0.0);
     invperiod_.assign(args.size(),0.0);
@@ -327,7 +329,7 @@ std::vector<double> MetaDKernel::getCutoff(const MetaDGaussian& hill) const {
     }
     // the covariance matrix is the inverse of the matrix stored in the hill
     Matrix<double> mycov(ncv,ncv);
-    Invert(mymatrix,mycov);
+    linalg_->invert(mymatrix,mycov);
     // the hill is truncated on the ellipsoid 0.5*d^T*mymatrix*d = dp2cutoff,
     // whose bounding box has half-width sqrt(2*dp2cutoff*cov_ii) along CV i
     for(unsigned i=0; i<ncv; i++) {
@@ -413,7 +415,7 @@ double MetaDKernel::getVariance(const MetaDGaussian& hill, unsigned i) const {
     }
   }
   Matrix<double> mycov(ncv,ncv);
-  Invert(mymatrix,mycov);
+  linalg_->invert(mymatrix,mycov);
   return mycov(i,i);
 }
 

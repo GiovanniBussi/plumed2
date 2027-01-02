@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "core/PlumedMain.h"
 #include "MatrixOperationBase.h"
 #include "core/ActionSetup.h"
 #include "core/ActionRegister.h"
@@ -115,7 +116,7 @@ void InvertMatrix::calculate() {
   // Retrieve the matrix from input
   retrieveFullMatrix( mymatrix );
   // Now invert the matrix
-  Invert( mymatrix, inverse );
+  plumed.linalg.invert( mymatrix, inverse );
   // And set the inverse
   unsigned k = 0;
   Value* myval=getPntrToComponent(0);

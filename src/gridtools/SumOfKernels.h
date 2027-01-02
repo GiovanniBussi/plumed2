@@ -43,10 +43,10 @@ public:
   }
   static bool bandwidthIsConstant( std::size_t ndim, const std::vector<Value*>& args );
   static bool bandwidthsAllSame( std::size_t ndim, const std::vector<Value*>& args );
-  static bool setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& args );
+  static bool setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& args, const Linalg& linalg );
   PLUMED_HOST_DEVICE static std::size_t getNumberOfParameters( const std::size_t& nargs );
   static std::size_t getNumberOfShapeParameters( const std::size_t& nargs );
-  static void getSigmaProjections( const View<const double>& shape, std::vector<double>& support );
+  static void getSigmaProjections( const View<const double>& shape, std::vector<double>& support, const Linalg& linalg );
 /// P is the RegularKernel
   template <class P>
   PLUMED_HOST_DEVICE static double evaluateR2( const P& p, const DiagonalKernelParams& kp, View<const double> x, View<double> paramderivs );
@@ -84,10 +84,10 @@ public:
   }
   static bool bandwidthIsConstant( std::size_t ndim, const std::vector<Value*>& args );
   static bool bandwidthsAllSame( std::size_t ndim, const std::vector<Value*>& args );
-  static bool setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& args );
+  static bool setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& args, const Linalg& linalg );
   PLUMED_HOST_DEVICE static std::size_t getNumberOfParameters( const std::size_t& nargs );
   static std::size_t getNumberOfShapeParameters( const std::size_t& nargs );
-  static void getSigmaProjections( const View<const double>& shape, std::vector<double>& support );
+  static void getSigmaProjections( const View<const double>& shape, std::vector<double>& support, const Linalg& linalg );
 /// P is the RegularKernel
   template <class P>
   PLUMED_HOST_DEVICE static double evaluateR2( const P& p, const NonDiagonalKernelParams& kp, View<const double> x, View<double> paramderivs );
@@ -122,7 +122,7 @@ public:
   static void registerKeywords( Keywords& keys ) {}
   static void read( DiscreteKernel& p, ActionWithArguments* action, const std::vector<Value*>& args ) {}
   static void setArgumentDomain( const unsigned& i, DiscreteKernel& params, const double& spacing, const bool isp, const std::string& min1, const std::string& max1 ) {}
-  static void getSupport( DiscreteKernel& params, const View<const double>& shape, std::vector<double>& support ) {}
+  static void getSupport( DiscreteKernel& params, const View<const double>& shape, std::vector<double>& support, const Linalg& ) {}
 #pragma acc routine seq
   PLUMED_HOST_DEVICE static double calc( const DiscreteKernel& params, const DiagonalKernelParams& kp, View<const double> x, View<double> der, View<double> paramderivs );
   void update() {}
@@ -153,7 +153,7 @@ public:
   static void registerKeywords( Keywords& keys );
   static void read( HistogramBeadKernel& p, ActionWithArguments* action, const std::vector<Value*>& args );
   static void setArgumentDomain( const unsigned& i, HistogramBeadKernel& params, const double& spacing, const bool isp, const std::string& min1, const std::string& max1 );
-  static void getSupport( HistogramBeadKernel& params, const View<const double>& shape, std::vector<double>& support );
+  static void getSupport( HistogramBeadKernel& params, const View<const double>& shape, std::vector<double>& support, const Linalg& );
 #pragma acc routine seq
   PLUMED_HOST_DEVICE static double calc( const HistogramBeadKernel& params, const DiagonalKernelParams& kp, View<const double> x, View<double> der, View<double> paramderivs );
   void update() {
@@ -223,7 +223,7 @@ public:
   static void read( RegularKernel& p, ActionWithArguments* action, const std::vector<Value*>& args );
   static void setArgumentDomain( const unsigned& i, RegularKernel& params, const double& spacing, const bool isp, const std::string& min1, const std::string& max1 );
   PLUMED_HOST_DEVICE static double difference( const RegularKernel& params, unsigned i, const double& val1, const double& val2 );
-  static void getSupport( const RegularKernel& params, const View<const double>& shape, std::vector<double>& support );
+  static void getSupport( const RegularKernel& params, const View<const double>& shape, std::vector<double>& support, const Linalg& linalg );
   PLUMED_HOST_DEVICE static double calc( const RegularKernel& params, const K& kp, View<const double> x, View<double> der, View<double> paramderivs );
   void update() {
     periodic = periodic_v.data();
@@ -305,8 +305,8 @@ PLUMED_HOST_DEVICE double RegularKernel<K,SF>::difference( const RegularKernel& 
 }
 
 template <class K, class SF>
-void RegularKernel<K,SF>::getSupport( const RegularKernel& params, const View<const double>& shape, std::vector<double>& support ) {
-  K::getSigmaProjections( shape, support );
+void RegularKernel<K,SF>::getSupport( const RegularKernel& params, const View<const double>& shape, std::vector<double>& support, const Linalg& linalg ) {
+  K::getSigmaProjections( shape, support, linalg );
   for(unsigned i=0; i<support.size(); ++i) {
     support[i] = params.cutoff*support[i];
   }
@@ -344,7 +344,7 @@ public:
   }
   static bool bandwidthIsConstant( std::size_t ndim, const std::vector<Value*>& args );
   static bool bandwidthsAllSame( std::size_t ndim, const std::vector<Value*>& args );
-  static bool setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& argval );
+  static bool setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& argval, const Linalg& linalg );
   PLUMED_HOST_DEVICE static std::size_t getNumberOfParameters( const std::size_t& nargs );
   static std::size_t getNumberOfShapeParameters( const std::size_t& nargs );
 };

@@ -74,9 +74,9 @@ public:
 /// Get the position of the center
   std::vector<double> getCenter() const;
 /// Get the support
-  std::vector<unsigned> getSupport( const std::vector<double>& dx ) const;
+  std::vector<unsigned> getSupport( const std::vector<double>& dx, const Linalg& linalg=Linalg::standalone() ) const;
 /// get it in continuous form
-  std::vector<double> getContinuousSupport( ) const;
+  std::vector<double> getContinuousSupport( const Linalg& linalg=Linalg::standalone() ) const;
 /// Evaluate the kernel function with constant intervals
   double evaluate( const std::vector<Value*>& pos,
                    std::vector<double>& derivatives,
@@ -91,7 +91,7 @@ public:
 /// Read a kernel function from a file
   static std::unique_ptr<KernelFunctions> read( IFile* ifile,
       const bool& cholesky,
-      const std::vector<std::string>& valnames );
+      const std::vector<std::string>& valnames, const Linalg& linalg=Linalg::standalone() );
 };
 
 inline

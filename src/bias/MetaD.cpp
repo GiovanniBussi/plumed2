@@ -914,7 +914,7 @@ MetaD::MetaD(const ActionOptions& ao):
   cv_(getNumberOfArguments()),
   derivatives_(getNumberOfArguments()) {
   fromCheckpoint_=getRestart() && plumed.checkpointing.isRestartingFromCheckpoint();
-  kernel_.setArguments(getArguments());
+  kernel_.setArguments(getArguments(), plumed.linalg);
   if(!dp2cutoffNoStretch()) {
     kernel_.setStretch(dp2cutoffA,dp2cutoffB);
   }
@@ -2147,7 +2147,7 @@ void MetaD::initializeDiffusionStatistics() {
   [&](unsigned i,double x) {
     return bringBackInPbc(i,x);
   },
-  average,variance,lasttime);
+  average,variance,lasttime,plumed.linalg);
   diffrestart_.clear();
   if(n==0) {
     log.printf("  ADAPTIVE=DIFF: no hills available, the statistics for the hills width start from scratch\n");

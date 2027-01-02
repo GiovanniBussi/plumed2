@@ -33,6 +33,7 @@ template <typename T>
 class Matrix;
 
 class Grid;
+class Linalg;
 
 namespace ves {
 
@@ -55,9 +56,9 @@ private:
   // Fills the coefficient matrices needed for the cascade algorithm
   static std::vector<Matrix<double>> setupMatrices(const std::vector<double>& h);
   // calculates the values of the Wavelet or its derivatives at the Integer points
-  static std::vector<double> calcIntegerValues(const Matrix<double>& M, int deriv);
+  static std::vector<double> calcIntegerValues(const Matrix<double>& M, int deriv, const Linalg& linalg);
   // get eigenvector of square matrix A corresponding to some eigenvalue via SVD decomposition
-  static std::vector<double> getEigenvector(const Matrix<double>& A, double eigenvalue);
+  static std::vector<double> getEigenvector(const Matrix<double>& A, double eigenvalue, const Linalg& linalg);
   // calculate the values of the Wavelet or its derivative via the vector cascade algorithm
   static BinaryMap cascade(std::vector<Matrix<double>>& h_Matvec, std::vector<Matrix<double>>& g_Matvec,
                            const std::vector<double>& values_at_integers, unsigned recursion_number,
@@ -67,6 +68,7 @@ private:
 public:
   // construct either a grid with the scaling function or the wavelet function, and its first derivative
   static std::unique_ptr<Grid> setupGrid(unsigned order, unsigned gridsize, bool use_mother_wavelet, Type type);
+  static std::unique_ptr<Grid> setupGrid(unsigned order, unsigned gridsize, bool use_mother_wavelet, Type type, const Linalg& linalg);
 };
 
 

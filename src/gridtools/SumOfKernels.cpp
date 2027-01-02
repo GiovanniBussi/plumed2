@@ -47,7 +47,7 @@ void HistogramBeadKernel::setArgumentDomain( const unsigned& i, HistogramBeadKer
   }
 }
 
-void HistogramBeadKernel::getSupport( HistogramBeadKernel& params, const View<const double>& shape, std::vector<double>& support ) {
+void HistogramBeadKernel::getSupport( HistogramBeadKernel& params, const View<const double>& shape, std::vector<double>& support, const Linalg& ) {
   HistogramBead mybead( params.kerneltype, 0, 1, 0.5 );
   for(unsigned i=0; i<support.size(); ++i) {
     if( params.periodic[i] ) {
@@ -60,7 +60,7 @@ void HistogramBeadKernel::getSupport( HistogramBeadKernel& params, const View<co
   }
 }
 
-bool DiagonalKernelParams::setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& argval ) {
+bool DiagonalKernelParams::setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& argval, const Linalg& ) {
   View<double> loc( params.data(), ndim );
   if( argval.size()==ndim+1 ) {
     for(unsigned i=0; i<ndim; ++i) {
@@ -101,13 +101,13 @@ std::size_t DiagonalKernelParams::getNumberOfShapeParameters( const std::size_t&
   return nargs;
 }
 
-void DiagonalKernelParams::getSigmaProjections( const View<const double>& shape, std::vector<double>& support ) {
+void DiagonalKernelParams::getSigmaProjections( const View<const double>& shape, std::vector<double>& support, const Linalg& ) {
   for(unsigned i=0; i<support.size(); ++i) {
     support[i] = shape[i];
   }
 }
 
-bool NonDiagonalKernelParams::setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& argval ) {
+bool NonDiagonalKernelParams::setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& argval, const Linalg& linalg ) {
   // centers (ndim), covariance matrix (ndim*ndim) and height
   plumed_assert( argval.size()==ndim*(ndim+1)+1 );
   View<double> loc( params.data(), ndim );
@@ -118,7 +118,7 @@ bool NonDiagonalKernelParams::setKernelAndCheckHeight( View<double>& params, std
       sigma[i][j] = argval[ndim + i*ndim + j];
     }
   }
-  Invert( sigma, metric );
+  linalg.invert( sigma, metric );
   View2D<double> met( params.data() + ndim, ndim, ndim );
   for(unsigned i=0; i<ndim; ++i) {
     for(unsigned j=0; j<ndim; ++j) {
@@ -142,7 +142,7 @@ std::size_t NonDiagonalKernelParams::getNumberOfShapeParameters( const std::size
   return nargs*nargs;
 }
 
-void NonDiagonalKernelParams::getSigmaProjections( const View<const double>& shape, std::vector<double>& support ) {
+void NonDiagonalKernelParams::getSigmaProjections( const View<const double>& shape, std::vector<double>& support, const Linalg& linalg ) {
   // shape holds the metric M, i.e. the inverse of the covariance matrix C. The kernel is cut
   // where (x-a)^T M (x-a) reaches the cutoff, and the smallest box containing that ellipsoid
   // has half-widths proportional to sqrt(C_ii) (the same as sigma_i for a diagonal kernel).
@@ -153,7 +153,7 @@ void NonDiagonalKernelParams::getSigmaProjections( const View<const double>& sha
       metric[i][j] = shape[i*n + j];
     }
   }
-  Invert( metric, covar );
+  linalg.invert( metric, covar );
   for(unsigned i=0; i<n; i++) {
     support[i] = sqrt( covar[i][i] );
   }
@@ -167,7 +167,7 @@ bool VonMissesKernelParams::bandwidthsAllSame( std::size_t ndim, const std::vect
   return args[3]->allElementsEqual();
 }
 
-bool VonMissesKernelParams::setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& argval ) {
+bool VonMissesKernelParams::setKernelAndCheckHeight( View<double>& params, std::size_t ndim, const std::vector<double>& argval, const Linalg& ) {
   plumed_dbg_assert( argval.size()==5 );
   View<double,3> loc( params.data() );
   loc[0] = argval[0];

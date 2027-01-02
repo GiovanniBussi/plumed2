@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "core/PlumedMain.h"
 #include "core/ActionWithValue.h"
 #include "core/ActionWithArguments.h"
 #include "core/ActionRegister.h"
@@ -617,7 +618,7 @@ void ArrangePoints::optimize( std::vector<double>& pos ) {
 
     for(unsigned i=0; i<maxiter; ++i) {
       // Optimise using smacof and current weights
-      mysmacof.optimize( smacof_tol, maxiter, pos );
+      mysmacof.optimize( smacof_tol, maxiter, pos, plumed.linalg );
       // Recalculate weights matrix and sigma
       double newsig = recalculateSmacofWeights( pos, mysmacof );
       // Test whether or not the algorithm has converged

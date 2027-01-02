@@ -262,7 +262,7 @@ BF_Wavelets::BF_Wavelets(const ActionOptions& ao):
     addKeywordToList("MIN_GRID_SIZE",min_grid_size);
   }
 
-  waveletGrid_ = WaveletGrid::setupGrid(getOrder(), min_grid_size, use_mother_wavelet, WaveletGrid::stringToType(wavelet_type_str));
+  waveletGrid_ = WaveletGrid::setupGrid(getOrder(), min_grid_size, use_mother_wavelet, WaveletGrid::stringToType(wavelet_type_str), plumed.linalg);
   bool dump_wavelet_grid=false;
   parseFlag("DUMP_WAVELET_GRID", dump_wavelet_grid);
   if (dump_wavelet_grid) {

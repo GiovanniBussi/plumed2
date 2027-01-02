@@ -25,6 +25,7 @@
 #include "WithCmd.h"
 #include "ModuleLoader.h"
 #include "tools/ForwardDecl.h"
+#include "tools/Linalg.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -164,6 +165,12 @@ private:
   ForwardDecl<DLLoader> dlloader_fwd;
   DLLoader& dlloader=*dlloader_fwd;
   const bool autoloadModules=ModuleLoader::onDemand();
+
+public:
+  /// Numerical backend associated with this PLUMED client.
+  Linalg linalg;
+
+private:
 
   std::unique_ptr<WithCmd> cltool;
 

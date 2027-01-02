@@ -35,7 +35,7 @@ private:
   double calculateSigma( const Matrix<double>& InitialZ, Matrix<double>& dists );
 public:
   explicit SMACOF( const Value* mysquaredists );
-  void optimize( const double& tol, const unsigned& maxloops, std::vector<double>& proj);
+  void optimize( const double& tol, const unsigned& maxloops, std::vector<double>& proj, const Linalg& linalg=Linalg::standalone());
   double getDistance( const unsigned& i, const unsigned& j ) const ;
   void setWeight( const unsigned& i, const unsigned& j, const double& ww );
 };

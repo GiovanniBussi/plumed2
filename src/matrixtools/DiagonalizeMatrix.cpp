@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "core/PlumedMain.h"
 #include "MatrixOperationBase.h"
 #include "core/ActionRegister.h"
 
@@ -178,9 +179,9 @@ void DiagonalizeMatrix::calculate() {
   // when only a few of the largest eigenvalues are requested (e.g. VECTORS=1)
   if( doNotCalculateDerivatives() ) {
     const unsigned maxvec=*std::max_element( desired_vectors.begin(), desired_vectors.end() );
-    diagMatRange( mymatrix, nvals-maxvec, nvals-1, eigvals, eigvecs );
+    plumed.linalg.diagMatRange( mymatrix, nvals-maxvec, nvals-1, eigvals, eigvecs );
   } else {
-    diagMat( mymatrix, eigvals, eigvecs );
+    plumed.linalg.diagMat( mymatrix, eigvals, eigvecs );
   }
   // And set the eigenvalues and eigenvectors
   for(unsigned i=0; i<desired_vectors.size(); ++i) {

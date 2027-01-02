@@ -88,11 +88,11 @@ public:
 /// fixedwidth is true if it is known that all the kernels have the same bandwidth
   static bool extendGridBounds( KDEGridTools<K,P>& g, P& p, const bool fixedwidth, GridCoordinatesObject& gridobject, const std::vector<Value*>& args, Value* myval, Action& action );
 /// the range of the kernels with a non-zero height along each argument (centers plus and minus the support); false if there are none
-  static bool getKernelsRange( P& p, const bool fixedwidth, const std::vector<Value*>& args, std::size_t ndim, std::vector<double>& lower, std::vector<double>& upper );
+  static bool getKernelsRange( P& p, const bool fixedwidth, const std::vector<Value*>& args, std::size_t ndim, std::vector<double>& lower, std::vector<double>& upper, const Linalg& linalg );
   static bool hasCheckpointState( const KDEGridTools<K,P>& g );
   static void writeCheckpoint( const KDEGridTools<K,P>& g, const GridCoordinatesObject& gridobject, CheckpointWriter& w );
   static void readCheckpoint( KDEGridTools<K,P>& g, GridCoordinatesObject& gridobject, Value* myval, CheckpointReader& r );
-  static void getDiscreteSupport( const KDEGridTools<K,P>& g, P& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject );
+  static void getDiscreteSupport( const KDEGridTools<K,P>& g, P& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject, const Linalg& linalg );
   static void getNeighbors( const P& p, View<double> at, const GridCoordinatesObject& gridobject, const std::vector<unsigned>& nneigh, std::size_t& num_neighbors, std::vector<std::size_t>& neighbors );
 };
 
@@ -360,7 +360,7 @@ void KDEGridTools<K,P>::setupGridBounds( KDEGridTools<K,P>& g, P& p, const Tenso
 }
 
 template <class K, class P>
-bool KDEGridTools<K,P>::getKernelsRange( P& p, const bool fixedwidth, const std::vector<Value*>& args, std::size_t ndim, std::vector<double>& lower, std::vector<double>& upper ) {
+bool KDEGridTools<K,P>::getKernelsRange( P& p, const bool fixedwidth, const std::vector<Value*>& args, std::size_t ndim, std::vector<double>& lower, std::vector<double>& upper, const Linalg& linalg ) {
   lower.assign( ndim, std::numeric_limits<double>::max() );
   upper.assign( ndim, -std::numeric_limits<double>::max() );
   const KDEKernelList kernels( args );
@@ -382,12 +382,12 @@ bool KDEGridTools<K,P>::getKernelsRange( P& p, const bool fixedwidth, const std:
         const std::size_t ncols = kernels.getRowLength(i);
         for(std::size_t j=0; j<ncols; ++j) {
           kernels.getArguments( i, j, argval );
-          if( !K::setKernelAndCheckHeight( kview, ndim, argval ) ) {
+          if( !K::setKernelAndCheckHeight( kview, ndim, argval, linalg ) ) {
             continue;
           }
           if( !havesupport ) {
             std::fill( support.begin(), support.end(), 0.0 );
-            P::getSupport( p, View<const double>( kparams.data()+ndim, K::getNumberOfShapeParameters(ndim) ), support );
+            P::getSupport( p, View<const double>( kparams.data()+ndim, K::getNumberOfShapeParameters(ndim) ), support, linalg );
             havesupport=samewidth;
           }
           for(unsigned k=0; k<ndim; ++k) {
@@ -423,7 +423,7 @@ bool KDEGridTools<K,P>::extendGridBounds( KDEGridTools<K,P>& g, P& p, const bool
   }
   const std::size_t ndim = gridobject.getDimension();
   std::vector<double> lower, upper;
-  if( !getKernelsRange( p, fixedwidth, args, ndim, lower, upper ) ) {
+  if( !getKernelsRange( p, fixedwidth, args, ndim, lower, upper, action.plumed.linalg ) ) {
     // no kernels with a non-zero height: nothing to fit in the grid
     return false;
   }
@@ -554,16 +554,16 @@ void KDEGridTools<K,P>::readCheckpoint( KDEGridTools<K,P>& g, GridCoordinatesObj
 }
 
 template <> inline
-void KDEGridTools<DiagonalKernelParams,DiscreteKernel>::getDiscreteSupport( const KDEGridTools<DiagonalKernelParams,DiscreteKernel>& g, DiscreteKernel& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject ) {
+void KDEGridTools<DiagonalKernelParams,DiscreteKernel>::getDiscreteSupport( const KDEGridTools<DiagonalKernelParams,DiscreteKernel>& g, DiscreteKernel& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject, const Linalg& linalg ) {
   return;
 }
 
 template <class K, class P>
-void KDEGridTools<K, P>::getDiscreteSupport( const KDEGridTools<K,P>& g, P& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject ) {
+void KDEGridTools<K, P>::getDiscreteSupport( const KDEGridTools<K,P>& g, P& p, const View<const double>& shape, std::vector<unsigned>& nneigh, GridCoordinatesObject& gridobject, const Linalg& linalg ) {
   std::size_t ng = gridobject.getDimension();
   plumed_assert( nneigh.size()==ng );
   std::vector<double> support( ng );
-  P::getSupport( p, shape, support );
+  P::getSupport( p, shape, support, linalg );
   for(unsigned i=0; i<ng; ++i) {
     nneigh[i] = static_cast<unsigned>( ceil( support[i]/gridobject.getGridSpacing()[i] ));
   }

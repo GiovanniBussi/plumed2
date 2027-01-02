@@ -14,6 +14,7 @@ GNU Lesser General Public License for more details.
 You should have received a copy of the GNU Lesser General Public License
 along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "core/PlumedMain.h"
 #include "colvar/Colvar.h"
 #include "core/ActionRegister.h"
 #include "tools/Pbc.h"
@@ -304,7 +305,7 @@ void position_maha_dist::kabsch_rot_mat() {
   // This optimizes the size of the work array used in lapack singular value decomposition
   int lwork=-1;
   std::vector<double> work(1);
-  plumed_lapack_dgesdd( "A", &nrows, &ncols, da.data(), &nrows, S.data(), U.data(), &nrows, VT.data(), &ncols, work.data(), &lwork, iwork.data(), &info );
+  plumed.linalg.lapack<double>().gesdd( "A", &nrows, &ncols, da.data(), &nrows, S.data(), U.data(), &nrows, VT.data(), &ncols, work.data(), &lwork, iwork.data(), &info );
   if(info!=0) {
     log.printf("info: %d\n", info);
   }
@@ -314,7 +315,7 @@ void position_maha_dist::kabsch_rot_mat() {
   work.resize(lwork);
 
   // This does the singular value decomposition
-  plumed_lapack_dgesdd( "A", &nrows, &ncols, da.data(), &nrows, S.data(), U.data(), &nrows, VT.data(), &ncols, work.data(), &lwork, iwork.data(), &info );
+  plumed.linalg.lapack<double>().gesdd( "A", &nrows, &ncols, da.data(), &nrows, S.data(), U.data(), &nrows, VT.data(), &ncols, work.data(), &lwork, iwork.data(), &info );
   if(info!=0) {
     log.printf("info: %d\n", info);
   }

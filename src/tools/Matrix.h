@@ -29,7 +29,7 @@
 #include "MatrixSquareBracketsAccess.h"
 #include "Tools.h"
 #include "Log.h"
-#include "lapack/lapack.h"
+#include "Linalg.h"
 #include "HostDevice.h"
 
 namespace PLMD {
@@ -71,16 +71,7 @@ class Matrix:
   template <typename U> friend Log& operator<<(Log&, const Matrix<U>& );
   /// Output the Matrix in matrix form
   template <typename U> friend void matrixOut( Log&, const Matrix<U>& );
-  /// Diagonalize a symmetric matrix - returns zero if diagonalization worked
-  template <typename U> friend int diagMat( const Matrix<U>&, std::vector<U>&, Matrix<U>& );
-  /// Diagonalize a symmetric matrix computing only the eigenpairs from first to last (0-based, ascending eigenvalues) - returns zero if diagonalization worked
-  template <typename U> friend int diagMatRange( const Matrix<U>&, unsigned, unsigned, std::vector<U>&, Matrix<U>& );
-  /// Calculate the Moore-Penrose Pseudoinverse of a matrix
-  template <typename U> friend int pseudoInvert( const Matrix<U>&, Matrix<U>& );
-  /// Calculate the logarithm of the determinant of a symmetric matrix - returns zero if successful
-  template <typename U> friend int logdet( const Matrix<U>&, U& );
-  /// Invert a matrix (works for both symmetric and asymmetric matrices) - returns zero if sucesfull
-  template <typename U> friend int Invert( const Matrix<U>&, Matrix<U>& );
+  friend class Linalg;
   /// Do a cholesky decomposition of a matrix
   template <typename U> friend void cholesky( const Matrix<U>&, Matrix<U>& );
   /// Solve a system of equations using the cholesky decomposition
@@ -410,7 +401,7 @@ template <typename T> bool choleskyInvert( const Matrix<T>& A, Matrix<T>& invers
   return true;
 }
 
-template <typename T> int diagMatRange( const Matrix<T>& A, unsigned first, unsigned last, std::vector<T>& eigenvals, Matrix<T>& eigenvecs ) {
+template <typename T> int Linalg::diagMatRange( const Matrix<T>& A, unsigned first, unsigned last, std::vector<T>& eigenvals, Matrix<T>& eigenvecs ) const {
 
   // Check matrix is square and symmetric
   plumed_assert( A.rw==A.cl );
@@ -439,13 +430,7 @@ template <typename T> int diagMatRange( const Matrix<T>& A, unsigned first, unsi
   int liwork=-1;
   int m;
   int info=0;
-#ifdef __PLUMED_HAS_EXTERNAL_LAPACK
-  const bool partial=true;
-#else
-  // The internal dsyevr reads out of bounds when only a subset of the eigenpairs is
-  // requested, so all of them are computed and then the requested ones are copied
-  const bool partial=false;
-#endif
+  const bool partial=supportsPartialEigenpairs();
   // dsyevr numbers the eigenvalues from 1, in ascending order
   const unsigned offset=( partial ? first : 0 );
   int il=offset+1;
@@ -456,17 +441,9 @@ template <typename T> int diagMatRange( const Matrix<T>& A, unsigned first, unsi
   T vl, vu, abstol=0.0;
   std::vector<int> isup(2*nev);
   std::vector<T> evecs(static_cast<std::size_t>(A.cl)*nev);
-  if constexpr (std::is_same_v<T,double>) {
-    plumed_lapack_dsyevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
-                         &abstol, &m, evals.data(), evecs.data(), &n,
-                         isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
-  } else if constexpr (std::is_same_v<T,float>) {
-    plumed_lapack_ssyevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
-                         &abstol, &m, evals.data(), evecs.data(), &n,
-                         isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
-  } else {
-    static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "diagMat is only compatible with float and double");
-  }
+  lapack<T>().syevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
+                    &abstol, &m, evals.data(), evecs.data(), &n,
+                    isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if (info!=0) {
     return info;
   }
@@ -477,17 +454,9 @@ template <typename T> int diagMatRange( const Matrix<T>& A, unsigned first, unsi
   lwork=static_cast<int>( work[0] );
   work.resize(lwork);
 
-  if constexpr (std::is_same_v<T,double>) {
-    plumed_lapack_dsyevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
-                         &abstol, &m, evals.data(), evecs.data(), &n,
-                         isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
-  } else if constexpr (std::is_same_v<T,float>) {
-    plumed_lapack_ssyevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
-                         &abstol, &m, evals.data(), evecs.data(), &n,
-                         isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
-  } else {
-    static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "diagMat is only compatible with float and double");
-  }
+  lapack<T>().syevr("V", "I", "U", &n, da.data(), &n, &vl, &vu, &il, &iu,
+                    &abstol, &m, evals.data(), evecs.data(), &n,
+                    isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if (info!=0) {
     return info;
   }
@@ -522,14 +491,14 @@ template <typename T> int diagMatRange( const Matrix<T>& A, unsigned first, unsi
   return 0;
 }
 
-template <typename T> int diagMat( const Matrix<T>& A, std::vector<T>& eigenvals, Matrix<T>& eigenvecs ) {
+template <typename T> int Linalg::diagMat( const Matrix<T>& A, std::vector<T>& eigenvals, Matrix<T>& eigenvecs ) const {
   if( A.cl==0 ) {
     return diagMatRange( A, 0, 0, eigenvals, eigenvecs );
   }
   return diagMatRange( A, 0, A.cl-1, eigenvals, eigenvecs );
 }
 
-template <typename T> int pseudoInvert( const Matrix<T>& A, Matrix<T>& pseudoinverse ) {
+template <typename T> int Linalg::pseudoInvert( const Matrix<T>& A, Matrix<T>& pseudoinverse ) const {
   const unsigned nrows=A.rw, ncols=A.cl;
   const unsigned nsv=std::min(nrows,ncols);
   if( pseudoinverse.rw!=ncols || pseudoinverse.cl!=nrows ) {
@@ -563,17 +532,9 @@ template <typename T> int pseudoInvert( const Matrix<T>& A, Matrix<T>& pseudoinv
   // This optimizes the size of the work array used in lapack singular value decomposition
   int lwork=-1;
   std::vector<T> work(1);
-  if constexpr (std::is_same_v<T,double> ) {
-    plumed_lapack_dgesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
-                          U.data(), &nr, VT.data(), &nc, work.data(),
-                          &lwork, iwork.data(), &info );
-  } else if constexpr (std::is_same_v<T,float>) {
-    plumed_lapack_sgesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
-                          U.data(), &nr, VT.data(), &nc, work.data(),
-                          &lwork, iwork.data(), &info );
-  } else {
-    static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "pseudoInvert works only for float and double");
-  }
+  lapack<T>().gesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
+                     U.data(), &nr, VT.data(), &nc, work.data(),
+                     &lwork, iwork.data(), &info );
   if(info!=0) {
     return info;
   }
@@ -583,17 +544,9 @@ template <typename T> int pseudoInvert( const Matrix<T>& A, Matrix<T>& pseudoinv
   work.resize(lwork);
 
   // This does the singular value decomposition
-  if constexpr (std::is_same_v<T,double> ) {
-    plumed_lapack_dgesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
-                          U.data(), &nr, VT.data(), &nc, work.data(),
-                          &lwork, iwork.data(), &info );
-  } else if constexpr (std::is_same_v<T,float>) {
-    plumed_lapack_sgesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
-                          U.data(), &nr, VT.data(), &nc, work.data(),
-                          &lwork, iwork.data(), &info );
-  } else {
-    static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "pseudoInvert works only for float and double");
-  }
+  lapack<T>().gesdd( "A", &nr, &nc, da.data(), &nr, S.data(),
+                     U.data(), &nr, VT.data(), &nc, work.data(),
+                     &lwork, iwork.data(), &info );
   if(info!=0) {
     return info;
   }
@@ -627,7 +580,7 @@ template <typename T> int pseudoInvert( const Matrix<T>& A, Matrix<T>& pseudoinv
   return 0;
 }
 
-template <typename T> int Invert( const Matrix<T>& A, Matrix<T>& inverse ) {
+template <typename T> int Linalg::invert( const Matrix<T>& A, Matrix<T>& inverse ) const {
 
   if( A.isSymmetric()==1 ) {
     // Symmetric positive definite matrices (e.g. covariance and metric matrices) are inverted
@@ -660,39 +613,21 @@ template <typename T> int Invert( const Matrix<T>& A, Matrix<T>& inverse ) {
       for(unsigned j=0; j<A.rw; ++j) {
         da[k++]=static_cast<T>( A(j,i) );
       }
-    if constexpr (std::is_same_v<T,double> ) {
-      plumed_lapack_dgetrf(&n,&n,da.data(),&n,ipiv.data(),&info);
-    } else if constexpr (std::is_same_v<T,float>) {
-      plumed_lapack_sgetrf(&n,&n,da.data(),&n,ipiv.data(),&info);
-    } else {
-      static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "Invert works only for float and double");
-    }
+    lapack<T>().getrf(&n,&n,da.data(),&n,ipiv.data(),&info);
     if(info!=0) {
       return info;
     }
 
     int lwork=-1;
     std::vector<T> work(A.cl);
-    if constexpr (std::is_same_v<T,double> ) {
-      plumed_lapack_dgetri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
-    } else if constexpr (std::is_same_v<T,float>) {
-      plumed_lapack_sgetri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
-    } else {
-      static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "Invert works only for float and double");
-    }
+    lapack<T>().getri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
     if(info!=0) {
       return info;
     }
 
     lwork=static_cast<int>( work[0] );
     work.resize(lwork);
-    if constexpr (std::is_same_v<T,double> ) {
-      plumed_lapack_dgetri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
-    } else if constexpr (std::is_same_v<T,float>) {
-      plumed_lapack_sgetri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
-    } else {
-      static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "Invert works only for float and double");
-    }
+    lapack<T>().getri(&n,da.data(),&n,ipiv.data(),work.data(),&lwork,&info);
     if(info!=0) {
       return info;
     }
@@ -763,7 +698,7 @@ template <typename T> void chol_elsolve( const Matrix<T>& M, const std::vector<T
   }
 }
 
-template <typename T> int logdet( const Matrix<T>& M, T& ldet ) {
+template <typename T> int Linalg::logdet( const Matrix<T>& M, T& ldet ) const {
   // Check matrix is square and symmetric
   plumed_assert( M.rw==M.cl || M.isSymmetric() );
 
@@ -799,17 +734,9 @@ template <typename T> int logdet( const Matrix<T>& M, T& ldet ) {
   T vl, vu, abstol=0.0;
   std::vector<int> isup(2*M.rw);
   std::vector<T> evecs(M.sz);
-  if constexpr (std::is_same_v<T,double> ) {
-    plumed_lapack_dsyevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
-                         &abstol, &m, evals.data(), evecs.data(), &n,
-                         isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
-  } else if constexpr (std::is_same_v<T,float>) {
-    plumed_lapack_ssyevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
-                         &abstol, &m, evals.data(), evecs.data(), &n,
-                         isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
-  } else {
-    static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "logdet works only for float and double");
-  }
+  lapack<T>().syevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
+                    &abstol, &m, evals.data(), evecs.data(), &n,
+                    isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if (info!=0) {
     return info;
   }
@@ -819,17 +746,9 @@ template <typename T> int logdet( const Matrix<T>& M, T& ldet ) {
   work.resize(lwork);
   liwork=iwork[0];
   iwork.resize(liwork);
-  if constexpr (std::is_same_v<T,double> ) {
-    plumed_lapack_dsyevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
-                         &abstol, &m, evals.data(), evecs.data(), &n,
-                         isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
-  } else if constexpr (std::is_same_v<T,float>) {
-    plumed_lapack_ssyevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
-                         &abstol, &m, evals.data(), evecs.data(), &n,
-                         isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
-  } else {
-    static_assert(std::is_same_v<T,double> || std::is_same_v<T,float>, "logdet works only for float and double");
-  }
+  lapack<T>().syevr("N", "I", "U", &n, da.data(), &n, &vl, &vu, &one, &n,
+                    &abstol, &m, evals.data(), evecs.data(), &n,
+                    isup.data(), work.data(), &lwork, iwork.data(), &liwork, &info);
   if (info!=0) {
     return info;
   }
@@ -844,6 +763,28 @@ template <typename T> int logdet( const Matrix<T>& M, T& ldet ) {
 }
 
 
+
+/// Context-free compatibility for external actions and standalone tools.
+template <typename T> int diagMatRange(const Matrix<T>& a, unsigned first, unsigned last,
+                                       std::vector<T>& values, Matrix<T>& vectors) {
+  return Linalg::standalone().diagMatRange(a, first, last, values, vectors);
+}
+
+template <typename T> int diagMat(const Matrix<T>& a, std::vector<T>& values, Matrix<T>& vectors) {
+  return Linalg::standalone().diagMat(a, values, vectors);
+}
+
+template <typename T> int pseudoInvert(const Matrix<T>& a, Matrix<T>& inverse) {
+  return Linalg::standalone().pseudoInvert(a, inverse);
+}
+
+template <typename T> int Invert(const Matrix<T>& a, Matrix<T>& inverse) {
+  return Linalg::standalone().invert(a, inverse);
+}
+
+template <typename T> int logdet(const Matrix<T>& a, T& result) {
+  return Linalg::standalone().logdet(a, result);
+}
 
 }
 #endif

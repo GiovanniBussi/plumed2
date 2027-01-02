@@ -19,6 +19,7 @@
    You should have received a copy of the GNU Lesser General Public License
    along with plumed.  If not, see <http://www.gnu.org/licenses/>.
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
+#include "core/PlumedMain.h"
 #include "core/ActionRegister.h"
 #include "Function.h"
 #include "tools/Exception.h"
@@ -265,7 +266,7 @@ void FilesHandler::getMinMaxBin(const std::vector<Value*> & vals,
                                 std::vector<double> &vmax,
                                 std::vector<unsigned> &vbin) {
   // create the representation (no grid)
-  BiasRepresentation br(vals,cc);
+  BiasRepresentation br(vals,cc,action->plumed.linalg);
   // read all the kernels
   readBunch(&br);
   // loop over the kernels and get the support
@@ -277,7 +278,7 @@ void FilesHandler::getMinMaxBin(const std::vector<Value*> & vals,
                                 std::vector<double> &vmax,
                                 std::vector<unsigned> &vbin,
                                 const std::vector<double> &histosigma) {
-  BiasRepresentation br(vals,cc,histosigma);
+  BiasRepresentation br(vals,cc,histosigma,action->plumed.linalg);
   // read all the kernels
   readBunch(&br);
   // loop over the kernels and get the support
@@ -703,7 +704,7 @@ FuncSumHills::FuncSumHills(const ActionOptions&ao):
     // check if the files exists
     if(integratehills) {
       checkFilesAreExisting(hillsFiles);
-      biasrep=Tools::make_unique<BiasRepresentation>(tmphillsvalues,comm, gmin, gmax, gbin, doInt, lowI_, uppI_);
+      biasrep=Tools::make_unique<BiasRepresentation>(tmphillsvalues,comm, gmin, gmax, gbin, doInt, lowI_, uppI_, plumed.linalg);
       if(average.size()>0) {
         biasrep->setTimeAverage(average[0],average.size()==2,(average.size()==2?average[1]:0.0));
       }
@@ -741,7 +742,7 @@ FuncSumHills::FuncSumHills(const ActionOptions&ao):
     // the list of the collective variable one want to consider
     if(integratehisto) {
       checkFilesAreExisting(histoFiles);
-      historep=Tools::make_unique<BiasRepresentation>(tmphistovalues,comm,gmin,gmax,gbin,histoSigma);
+      historep=Tools::make_unique<BiasRepresentation>(tmphistovalues,comm,gmin,gmax,gbin,histoSigma,plumed.linalg);
     }
 
     // decide how to source hills ( serial/parallel )

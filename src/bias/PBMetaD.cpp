@@ -1042,7 +1042,7 @@ void PBMetaD::initializeDiffusionStatistics() {
       [&](unsigned,double x) {
         return bringBackInPbc(i,x);
       },
-      average,variance,lasttime);
+      average,variance,lasttime,plumed.linalg);
       if(n==0) {
         log.printf("  ADAPTIVE=DIFF: no hills available for %s, the statistics for the hills width start from scratch\n",
                    getPntrToArgument(i)->getName().c_str());

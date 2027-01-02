@@ -43,7 +43,7 @@ double biasFactorToBias(double biasf) {
 }
 
 /// the constructor here
-BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc ):hasgrid(false),rescaledToBias(false),mycomm(cc) {
+BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const Linalg& linalg ):hasgrid(false),rescaledToBias(false),mycomm(cc), linalg_(linalg) {
   lowI_=0.0;
   uppI_=0.0;
   doInt_=false;
@@ -56,8 +56,8 @@ BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Co
 }
 
 /// overload the constructor: add the sigma  at constructor time
-BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const std::vector<double> & sigma ):
-  hasgrid(false), rescaledToBias(false), histosigma(sigma),mycomm(cc) {
+BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const std::vector<double> & sigma, const Linalg& linalg ):
+  hasgrid(false), rescaledToBias(false), histosigma(sigma),mycomm(cc), linalg_(linalg) {
   lowI_=0.0;
   uppI_=0.0;
   doInt_=false;
@@ -71,8 +71,8 @@ BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Co
 
 /// overload the constructor: add the grid at constructor time
 BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const std::vector<std::string> & gmin, const std::vector<std::string> & gmax,
-                                       const std::vector<unsigned> & nbin, bool doInt, double lowI, double uppI):
-  hasgrid(false), rescaledToBias(false), mycomm(cc) {
+                                       const std::vector<unsigned> & nbin, bool doInt, double lowI, double uppI, const Linalg& linalg):
+  hasgrid(false), rescaledToBias(false), mycomm(cc), linalg_(linalg) {
   ndim=tmpvalues.size();
   for(int i=0; i<ndim; i++) {
     values.push_back(tmpvalues[i]);
@@ -88,8 +88,8 @@ BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Co
 
 /// overload the constructor with some external sigmas: needed for histogram
 BiasRepresentation::BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const std::vector<std::string> & gmin, const std::vector<std::string> & gmax,
-                                       const std::vector<unsigned> & nbin, const std::vector<double> & sigma):
-  hasgrid(false), rescaledToBias(false),histosigma(sigma),mycomm(cc) {
+                                       const std::vector<unsigned> & nbin, const std::vector<double> & sigma, const Linalg& linalg):
+  hasgrid(false), rescaledToBias(false),histosigma(sigma),mycomm(cc), linalg_(linalg) {
   lowI_=0.0;
   uppI_=0.0;
   doInt_=false;
@@ -186,7 +186,7 @@ std::unique_ptr<KernelFunctions> BiasRepresentation::readKernel( IFile *ifile, d
   // here below the reading of the kernel is completely hidden
   if(histosigma.size()==0) {
     ifile->allowIgnoredFields();
-    kk=KernelFunctions::read(ifile,true,names);
+    kk=KernelFunctions::read(ifile,true,names,linalg_);
   } else {
     // when doing histogram assume gaussian with a given diagonal sigma
     // and neglect all the rest
@@ -227,7 +227,7 @@ void BiasRepresentation::addKernel( std::unique_ptr<KernelFunctions> kk, double 
     if(histosigma.size()!=0) {
       ss=histosigma;
     } else {
-      ss=kk->getContinuousSupport();
+      ss=kk->getContinuousSupport(linalg_);
     }
     const std::vector<double> cc=kk->getCenter();
     const int ndiv=10; // adjustable parameter: division per support
@@ -266,10 +266,10 @@ void BiasRepresentation::addToGrid( Grid & g, const KernelFunctions & kk, double
 
 void BiasRepresentation::addGenericKernel( Grid & g, const KernelFunctions & kk, double f ) {
   std::vector<unsigned> nneighb;
-  if(doInt_&&(kk.getCenter()[0]+kk.getContinuousSupport()[0] > uppI_ || kk.getCenter()[0]-kk.getContinuousSupport()[0] < lowI_ )) {
+  if(doInt_&&(kk.getCenter()[0]+kk.getContinuousSupport(linalg_)[0] > uppI_ || kk.getCenter()[0]-kk.getContinuousSupport(linalg_)[0] < lowI_ )) {
     nneighb=g.getNbin();
   } else {
-    nneighb=kk.getSupport(g.getDx());
+    nneighb=kk.getSupport(g.getDx(),linalg_);
   }
   std::vector<Grid::index_t> neighbors=g.getNeighbors(kk.getCenter(),nneighb);
   std::vector<double> der(ndim);
@@ -299,7 +299,7 @@ void BiasRepresentation::addSeparableGaussian( Grid & g, const KernelFunctions &
   // Gaussian factors are computed once per dimension and then multiplied, instead of
   // computing an exponential at each point of the grid.
   const std::vector<double> c=kk.getCenter();
-  const std::vector<unsigned> nneigh=kk.getSupport(griddx);
+  const std::vector<unsigned> nneigh=kk.getSupport(griddx,linalg_);
   for(int d=0; d<ndim; d++) {
     auto & idx=sepIndex[d];
     auto & t=sepT[d];

@@ -390,7 +390,7 @@ TTMetaD::TTMetaD(const ActionOptions& ao):
                 " does not coincide with its periodicity domain: the bias will be discontinuous");
       }
     }
-    this->sketch_basis_.push_back(BasisFunc(std::make_pair(interval_min[i], interval_max[i]), nbasis, w[i], kernel, dx[i]));
+    this->sketch_basis_.push_back(BasisFunc(std::make_pair(interval_min[i], interval_max[i]), nbasis, w[i], kernel, dx[i], plumed.linalg));
   }
   if(kernel && this->sketch_conv_) {
     error("kernel smoothing incompatible with kernel basis");

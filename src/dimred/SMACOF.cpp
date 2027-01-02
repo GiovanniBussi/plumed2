@@ -35,7 +35,7 @@ SMACOF::SMACOF( const Value* target) {
   }
 }
 
-void SMACOF::optimize( const double& tol, const unsigned& maxloops, std::vector<double>& proj ) {
+void SMACOF::optimize( const double& tol, const unsigned& maxloops, std::vector<double>& proj, const Linalg& linalg ) {
   unsigned M = Distances.nrows();
   unsigned nlow=proj.size() / M;
   Matrix<double> Z( M, nlow );
@@ -66,7 +66,7 @@ void SMACOF::optimize( const double& tol, const unsigned& maxloops, std::vector<
   }
   // And pseudo invert V
   Matrix<double> mypseudo(M, M);
-  pseudoInvert(V, mypseudo);
+  linalg.pseudoInvert(V, mypseudo);
   Matrix<double> dists( M, M );
   double myfirstsig = calculateSigma( Z, dists );
 

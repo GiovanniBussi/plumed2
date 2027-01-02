@@ -23,6 +23,7 @@
 #define __PLUMED_tools_BiasRepresentation_h
 
 #include "Exception.h"
+#include "Linalg.h"
 #include <limits>
 #include <memory>
 #include <vector>
@@ -48,14 +49,14 @@ class Communicator;
 class BiasRepresentation {
 public:
   /// create a bias representation from a list of pointer to values
-  BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc  );
+  BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const Linalg& linalg=Linalg::standalone());
   /// create a bias using explicit sigma in input (needed for histogram building)
-  BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc,  const std::vector<double> & sigma);
+  BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc,  const std::vector<double> & sigma, const Linalg& linalg=Linalg::standalone());
   /// create a bias containing a grid representation
   BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const std::vector<std::string> &  gmin, const std::vector<std::string> & gmax,
-                     const std::vector<unsigned> & nbin, bool doInt, double lowI_, double uppI_);
+                     const std::vector<unsigned> & nbin, bool doInt, double lowI_, double uppI_, const Linalg& linalg=Linalg::standalone());
   /// create a histogram with grid representation and sigmas in input
-  BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const std::vector<std::string> & gmin, const std::vector<std::string> & gmax, const std::vector<unsigned> & nbin, const std::vector<double> & sigma);
+  BiasRepresentation(const std::vector<Value*> & tmpvalues, Communicator &cc, const std::vector<std::string> & gmin, const std::vector<std::string> & gmax, const std::vector<unsigned> & nbin, const std::vector<double> & sigma, const Linalg& linalg=Linalg::standalone());
   /// retrieve the number of dimension of the representation
   unsigned 	getNumberOfDimensions();
   /// add the grid to the representation
@@ -113,6 +114,7 @@ private:
   void resetSupport();
   std::vector<double> histosigma;
   Communicator& mycomm;
+  const Linalg& linalg_;
   std::unique_ptr<Grid> BiasGrid_;
   /// with MPI, the sum of the grids of all the processes
   std::unique_ptr<Grid> reducedGrid_;

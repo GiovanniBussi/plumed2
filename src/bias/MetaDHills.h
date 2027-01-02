@@ -191,7 +191,7 @@ public:
   unsigned compute(double tol, double now, unsigned blocksize, unsigned offset, double decay, double updatetime,
                    const std::function<double(unsigned,double,double)>& difference,
                    const std::function<double(unsigned,double)>& bringBackInPbc,
-                   std::vector<double>& average, std::vector<double>& variance, double& lasttime) const;
+                   std::vector<double>& average, std::vector<double>& variance, double& lasttime, const Linalg& linalg) const;
 };
 
 /// The steps when a hill is added: every stride steps, except the first step of a run. At step 0 no hill is
