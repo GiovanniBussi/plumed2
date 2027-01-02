@@ -20,11 +20,11 @@ embedded thread-MPI backend. Modules that need an additional library use
 `plumed-ext-<module>` packages, with no MPI variant dimension. For example,
 DRR owns Boost.Serialization, Fourier owns FFTW, and `plumed-ext-isdb-pytorch`
 supplies EMMIVOX and owns its LibTorch requirement. ISDB remains in the kernel.
-The base links to Conda's shared zlib runtime (`libzlib`) for gzip I/O and
-compression in Chemfiles. Conda can install compatible zlib updates
-without rebuilding PLUMED. Chemfiles is linked statically into the kernel
-with private symbols. The recipes use the same Chemfiles version across
-platforms, including Linux aarch64.
+Install `plumed-ext-zlib` to read or write PLUMED files ending in `.gz`.
+Chemfiles is linked statically into the kernel with private symbols and uses
+Conda's shared `libzlib` independently. Conda can install compatible zlib
+updates without rebuilding either component. The recipes use the same
+Chemfiles version across platforms, including Linux aarch64.
 
 For HDF5 table I/O, install `plumed-ext-hdf5` when upgrading to PLUMED 2.12.
 Conda selects its HDF5 1.14 or 2.x build to match the environment. Both builds

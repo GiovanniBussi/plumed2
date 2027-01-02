@@ -21,6 +21,7 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "FileBase.h"
 #include "FileTools.h"
+#include "GzipFile.h"
 #include "Exception.h"
 #include "core/Action.h"
 #include "core/PlumedMain.h"
@@ -32,10 +33,6 @@
 #include <cstdlib>
 
 #include <string>
-
-#ifdef __PLUMED_HAS_ZLIB
-#include <zlib.h>
-#endif
 
 namespace PLMD {
 
@@ -111,18 +108,12 @@ void FileBase::close() {
   if(fp) {
     std::fclose(fp);
   }
-#ifdef __PLUMED_HAS_ZLIB
-  if(gzfp) {
-    gzclose(gzFile(gzfp));
-  }
-#endif
   fp=NULL;
-  gzfp=NULL;
+  gzipFile.reset();
 }
 
 FileBase::FileBase():
   fp(NULL),
-  gzfp(NULL),
   comm(NULL),
   plumed(NULL),
   action(NULL),
@@ -140,11 +131,6 @@ FileBase::~FileBase() {
   if(!cloned && fp) {
     std::fclose(fp);
   }
-#ifdef __PLUMED_HAS_ZLIB
-  if(!cloned && gzfp) {
-    gzclose(gzFile(gzfp));
-  }
-#endif
 }
 
 FileBase::operator bool()const {

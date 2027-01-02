@@ -431,6 +431,7 @@ jobs:
           make -j 4 install
         )
         python3 extensions/tests/installed.py --base "$base" --extensions "$RUNNER_TEMP/cxx-extensions"
+        python3 extensions/tests/gzip_provider.py --plumed "$base/bin/plumed"
         /usr/bin/g++ -std=c++17 -pthread -I"$base/include" extensions/tests/visibility.cpp \
           "$base/lib/libplumedWrapper.a" -ldl -o "$RUNNER_TEMP/visibility"
         PLUMED_AUTOLOAD=0 PLUMED_KERNEL="$base/lib/libplumedKernel.so" "$RUNNER_TEMP/visibility"

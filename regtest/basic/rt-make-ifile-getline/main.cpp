@@ -1,3 +1,4 @@
+#include "plumed/core/PlumedMain.h"
 #include "plumed/tools/File.h"
 #include "plumed/tools/Exception.h"
 #include <cstdio>
@@ -84,6 +85,67 @@ int main() {
     o.close();
     out<<"gzipped file\n";
     readAll(out,"compressed.gz",false);
+  }
+  {
+    // Reopen uses the original provider and writes a new member after a heavy flush.
+    const std::string name=u8"gzip-\u03b1.gz";
+    OFile first;
+    OFile second;
+    first.setHeavyFlush();
+    first.open(name);
+    second.open("other.gz");
+    first.printf("first member\n");
+    first.flush();
+    second.printf("other open stream\n");
+    second.close();
+    first.printf("second member\n");
+    first.flush();
+
+    out<<"concatenated members\n";
+    readAll(out,name,false);
+
+    first.rewind();
+    first.printf("new contents\n");
+    first.close();
+    out<<"rewound output\n";
+    readAll(out,name,false);
+    out<<"rewind backup\n";
+    readAll(out,"bck.last."+name,false);
+  }
+  {
+    // Each linked file uses its own client. One client loading the provider
+    // must not change the handles owned by another.
+    PlumedMain checking;
+    const auto handles=checking.getLoadedLibraryHandles();
+    for(unsigned i=0; i<3; ++i) {
+      PlumedMain writer;
+      OFile file;
+      file.link(writer);
+      file.open("client.gz");
+      file.printf("client %u\n",i);
+      plumed_assert(checking.getLoadedLibraryHandles()==handles);
+    }
+    out<<"repeated clients\n";
+    readAll(out,"client.gz",false);
+  }
+  {
+    OFile o;
+    o.open("growing.gz");
+    o.printf("complete line 1\nincomplete l");
+    o.flush();
+    IFile in;
+    in.open("growing.gz");
+    std::string line;
+    out<<"growing gzip file\n";
+    while(in.getline(line)) {
+      out<<"  ["<<line<<"]\n";
+    }
+    o.printf("ine 2\ncomplete line 3\n");
+    o.close();
+    in.reset(false);
+    while(in.getline(line)) {
+      out<<"  ["<<line<<"]\n";
+    }
   }
   return 0;
 }

@@ -27,15 +27,16 @@
 #include "core/Value.h"
 #include "Tools.h"
 #include "H5Table.h"
+#include "GzipFile.h"
 #include <cstdarg>
 #include <cstring>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 
 #include <iostream>
 #include <string>
-#ifdef __PLUMED_HAS_ZLIB
-#include <zlib.h>
-#endif
+#include <utility>
 
 namespace PLMD {
 
@@ -99,21 +100,19 @@ IFile& IFile::open(const std::string&mypath) {
   eof=false;
   err=false;
   fp=NULL;
-  gzfp=NULL;
+  gzipFile.reset();
   if(!FileExist(mypath)) {
     plumed_error() << "file " << mypath << " cannot be found";
   }
-  fp=fopenUTF8(path,"r");
   if(h5table::isTable(path)) {
     // an HDF5 table, read as the lines of the equivalent text file
     h5reader=std::make_unique<h5table::Reader>(path,plumed);
   } else if(Tools::extension(path)=="gz") {
-#ifdef __PLUMED_HAS_ZLIB
-    gzfp=gzopenUTF8(path,"r");
-#else
-    plumed_merror("file " + getPath() + ": trying to use a gz file without zlib being linked");
-#endif
+    auto file=std::make_unique<gzip::File>(path,plumed);
+    plumed_massert(file->open(path,"r"),"file "+path+": cannot open gzip stream");
+    gzipFile=std::move(file);
   }
+  fp=fopenUTF8(path,"r");
   if(plumed) {
     plumed->insertFile(*this);
   }
@@ -288,16 +287,12 @@ IFile& IFile::getline(std::string &str) {
   char buffer[chunk];
   // number of characters taken from the file for this line,
   // used to go back to the beginning of an incomplete line
-  long consumed=0;
+  std::int64_t consumed=0;
   bool newline=false;
   while(true) {
     char* r=nullptr;
-    if(gzfp) {
-#ifdef __PLUMED_HAS_ZLIB
-      r=gzgets(gzFile(gzfp),buffer,chunk);
-#else
-      plumed_merror("file " + getPath() + ": trying to use a gz file without zlib being linked");
-#endif
+    if(gzipFile) {
+      r=gzipFile->gets(buffer,chunk);
     } else {
       r=std::fgets(buffer,chunk,fp);
     }
@@ -314,16 +309,12 @@ IFile& IFile::getline(std::string &str) {
     str.append(buffer,len);
   }
   if(!newline) {
-    if(gzfp) {
-#ifdef __PLUMED_HAS_ZLIB
-      int errnum=0;
-      gzerror(gzFile(gzfp),&errnum);
-      if(errnum!=Z_OK && errnum!=Z_BUF_ERROR) {
+    if(gzipFile) {
+      if(gzipFile->hasError()) {
         err=true;
       } else {
         eof=true;
       }
-#endif
     } else {
       if(std::ferror(fp)) {
         err=true;
@@ -349,13 +340,13 @@ IFile& IFile::getline(std::string &str) {
     // This is also necessary so that eof works properly for emacs files
     // with no endline at end of file.
     if(!err && consumed>0) {
-      if(gzfp) {
-#ifdef __PLUMED_HAS_ZLIB
-        gzclearerr(gzFile(gzfp));
-        gzseek(gzFile(gzfp),-consumed,SEEK_CUR);
-#endif
+      if(gzipFile) {
+        gzipFile->clearError();
+        gzipFile->seekRelative(-consumed);
       } else {
-        std::fseek(fp,-consumed,SEEK_CUR);
+        if(consumed<=std::numeric_limits<long>::max()) {
+          std::fseek(fp,-static_cast<long>(consumed),SEEK_CUR);
+        }
       }
     }
   }
@@ -380,11 +371,9 @@ void IFile::reset(bool reset) {
   if(!reset && fp) {
     clearerr(fp);
   }
-#ifdef __PLUMED_HAS_ZLIB
-  if(!reset && gzfp) {
-    gzclearerr(gzFile(gzfp));
+  if(!reset && gzipFile) {
+    gzipFile->clearError();
   }
-#endif
   return;
 }
 

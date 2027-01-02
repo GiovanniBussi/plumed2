@@ -39,6 +39,10 @@ int main(){metatomic_torch::version(); metatensor_torch::version(); mts_version(
         ],
         "includes": ["include/torch/csrc/api/include"],
     },
+    "ZLIB": {
+        "source": '#include <zlib.h>\nint main(){gzFile file=gzopen("probe.gz", "rb"); return file ? gzclose(file) : 1;}',
+        "libraries": ["z"],
+    },
     "LIBHDF5": {
         "source": "#include <hdf5.h>\nint main(){unsigned a,b,c; return H5get_libversion(&a,&b,&c);}",
         "libraries": ["hdf5"],

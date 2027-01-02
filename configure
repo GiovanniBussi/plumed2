@@ -660,6 +660,7 @@ KENREF_LIBS
 HAVE_KENREF
 KENREF_PLUMED_INCLUDE
 PYTHON_BUILD_FOUND
+ZLIB_LIBS
 PTHREAD_STARTUP_LIBS
 SHARED_WRAPPER_DLOPEN
 OPENMP_CXXFLAGS
@@ -1531,8 +1532,8 @@ Optional Features:
                           search for external BLAS (default: auto, fall back
                           to the bundled copy); yes requires it
   --enable-zlib[=auto|yes|no]
-                          search for zlib (default: auto, always probe); yes
-                          requires it
+                          search for zlib for gzip file I/O (default: auto,
+                          when a selected module needs it); yes requires it
   --enable-dlopen[=auto|yes|no]
                           enable dynamic library loading (default: auto, when
                           dlopen is usable); yes requires it
@@ -2840,6 +2841,14 @@ case "$enable_kenref" in
     plumed_module_enable kenref ;;
   (no) modules_excluded="${modules_excluded}kenref " ;;
 esac
+# Requiring zlib also requires the gzip provider.
+if test "$enable_zlib" = yes ; then
+  case "$modules_excluded" in
+    (*" zlib "*) as_fn_error $? "zlib is explicitly disabled but --enable-zlib was given" "$LINENO" 5 ;;
+  esac
+  modules_requested="${modules_requested}zlib "
+  plumed_module_enable zlib
+fi
 # Requiring libhdf5 also requires a usable table provider.
 if test "$enable_libhdf5" = yes ; then
   case "$modules_excluded" in
@@ -8991,7 +9000,60 @@ if test "$enable_execinfo" = yes && ! { test "$__PLUMED_HAS_EXECINFO" = yes; }; 
   as_fn_error $? "--enable-execinfo=yes requires a usable backtrace function and execinfo.h. See config.log for probe details." "$LINENO" 5
 fi
 
-if test "$enable_zlib" != no ; then
+# Ask for library probes only when selected modules need them. Explicit feature
+# switches take precedence over the automatic probe request.
+modules_requirements=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" requirements) ||
+  as_fn_error $? "cannot read module requirements" "$LINENO" 5
+module_needs_feature() {
+  printf '%s\n' "$modules_requirements" | awk -v capability="$1" '
+    { for (i=2; i<=NF; i++) if ($i == capability) found=1 }
+    END { exit !found }'
+}
+
+zlib=false
+if test "$enable_zlib" = yes ||
+   { test "$enable_zlib" = auto && module_needs_feature ZLIB; }; then
+  zlib=true
+fi
+
+
+fftw=false
+if test "$enable_fftw" = yes ||
+   { test "$enable_fftw" = auto && module_needs_feature FFTW; }; then
+  fftw=true
+fi
+
+
+boost_serialization=false
+if test "$enable_boost_serialization" = yes ||
+   { test "$enable_boost_serialization" = auto && module_needs_feature BOOST_SERIALIZATION; }; then
+  boost_serialization=true
+fi
+
+
+libtorch=false
+if test "$enable_libtorch" = yes ||
+   { test "$enable_libtorch" = auto && module_needs_feature LIBTORCH; }; then
+  libtorch=true
+fi
+
+
+libmetatomic=false
+if test "$enable_libmetatomic" = yes ||
+   { test "$enable_libmetatomic" = auto && module_needs_feature LIBMETATOMIC; }; then
+  libmetatomic=true
+fi
+
+
+libitensor=false
+if test "$enable_libitensor" = yes ||
+   { test "$enable_libitensor" = auto && module_needs_feature LIBITENSOR; }; then
+  libitensor=true
+fi
+
+
+feature_saved_LIBS="$LIBS"
+if test "$zlib" = true ; then
 
     found=ko
     __PLUMED_HAS_ZLIB=no
@@ -9134,49 +9196,16 @@ if test "$enable_zlib" = yes && ! { test "$__PLUMED_HAS_ZLIB" = yes; }; then
 fi
 
 
-
-# Ask for library probes only when selected modules need them. Explicit feature
-# switches take precedence over the automatic probe request.
-modules_requirements=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" requirements) ||
-  as_fn_error $? "cannot read module requirements" "$LINENO" 5
-module_needs_feature() {
-  printf '%s\n' "$modules_requirements" | awk -v capability="$1" '
-    { for (i=2; i<=NF; i++) if ($i == capability) found=1 }
-    END { exit !found }'
-}
-
-fftw=false
-if test "$enable_fftw" = yes ||
-   { test "$enable_fftw" = auto && module_needs_feature FFTW; }; then
-  fftw=true
-fi
-
-
-boost_serialization=false
-if test "$enable_boost_serialization" = yes ||
-   { test "$enable_boost_serialization" = auto && module_needs_feature BOOST_SERIALIZATION; }; then
-  boost_serialization=true
-fi
-
-
-libtorch=false
-if test "$enable_libtorch" = yes ||
-   { test "$enable_libtorch" = auto && module_needs_feature LIBTORCH; }; then
-  libtorch=true
-fi
-
-
-libmetatomic=false
-if test "$enable_libmetatomic" = yes ||
-   { test "$enable_libmetatomic" = auto && module_needs_feature LIBMETATOMIC; }; then
-  libmetatomic=true
-fi
-
-
-libitensor=false
-if test "$enable_libitensor" = yes ||
-   { test "$enable_libitensor" = auto && module_needs_feature LIBITENSOR; }; then
-  libitensor=true
+zlib_added_LIBS=
+ZLIB_LIBS=
+if test "$__PLUMED_HAS_ZLIB" = yes ; then
+  if test "$LIBS" != "$feature_saved_LIBS"; then
+    zlib_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+    ZLIB_LIBS="$zlib_added_LIBS"
+  else
+    # Retain explicit flags needed to locate a non-default zlib.
+    ZLIB_LIBS="$LIBS"
+  fi
 fi
 
 
@@ -11378,6 +11407,7 @@ rm -f core conftest.err conftest.$ac_objext \
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
 remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
+remove_non_kernel_feature ZLIB "$zlib_added_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

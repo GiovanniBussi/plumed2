@@ -56,6 +56,9 @@ namespace PLMD {
 namespace h5table {
 class Backend;
 }
+namespace gzip {
+class File;
+}
 class Action;
 
 
@@ -158,6 +161,7 @@ private:
   bool nestedExceptions=false;
 
   friend class h5table::Backend;
+  friend class gzip::File;
 /// Module lookup for unlinked I/O during action construction.
   static PlumedMain* actionInputClient();
 /// Keep extensions loaded while actions, checkpointing and the log are destroyed.

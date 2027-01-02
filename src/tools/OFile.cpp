@@ -22,6 +22,7 @@
 #include "OFile.h"
 #include "Exception.h"
 #include "FileTools.h"
+#include "GzipFile.h"
 #include "core/Action.h"
 #include "core/PlumedMain.h"
 #include "core/Checkpointing.h"
@@ -42,10 +43,6 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
-#ifdef __PLUMED_HAS_ZLIB
-#include <zlib.h>
-#endif
-
 namespace PLMD {
 
 size_t OFile::llwrite(const char*ptr,size_t s) {
@@ -65,17 +62,11 @@ size_t OFile::llwrite(const char*ptr,size_t s) {
   if(trimPending_) {
     applyPendingTrim();
   }
-  size_t r=0;
-  if(gzfp) {
-#ifdef __PLUMED_HAS_ZLIB
-    r=gzwrite(gzFile(gzfp),ptr,s);
-#else
-    plumed_merror("file " + getPath() + ": trying to use a gz file without zlib being linked");
-#endif
-  } else {
-    r=std::fwrite(ptr,1,s,fp);
+  if(gzipFile) {
+    plumed_massert(gzipFile->isOpen(),"file "+path+": cannot write to closed gzip stream");
+    return gzipFile->write(ptr,s);
   }
-  return r;
+  return std::fwrite(ptr,1,s,fp);
 }
 
 OFile::OFile():
@@ -98,7 +89,7 @@ OFile::OFile():
 
 OFile& OFile::link(OFile&l) {
   fp=NULL;
-  gzfp=NULL;
+  gzipFile.reset();
   linked=&l;
   return *this;
 }
@@ -476,13 +467,17 @@ OFile& OFile::open(const std::string&setpath) {
   eof=false;
   err=false;
   fp=NULL;
-  gzfp=NULL;
+  gzipFile.reset();
   // the null device must not be backed up (renamed) nor get a suffix
   path=isWindowsNullDevice(setpath) ? std::string("/dev/null") : setpath;
   path=appendSuffix(path,getSuffix());
   // this must be done before backing up the file, otherwise
   // the backup would rename the file that is being written by another OFile
   checkNotOpenElsewhere();
+  if(Tools::extension(path)=="gz") {
+    // Resolve the provider on all ranks before backing up or creating the file.
+    gzipFile=std::make_unique<gzip::File>(path,plumed);
+  }
   // Only the writer opens the file (the other processes open /dev/null):
   // with many processes on a parallel file system, opening (and truncating)
   // the same file from all of them is slow.
@@ -648,32 +643,26 @@ void OFile::openOnWriter(const char* fmode,const char* gzmode,bool reopenFp) {
     fp=fopenUTF8(p,fmode);
 #endif
   }
-  if(Tools::extension(path)=="gz") {
-#ifdef __PLUMED_HAS_ZLIB
-    gzfp=gzopenUTF8(p,gzmode);
-#else
-    (void) gzmode;
-    plumed_merror("file " + getPath() + ": trying to use a gz file without zlib being linked");
-#endif
+  if(gzipFile && isWriter() && fp) {
+    gzipFile->open(p,gzmode);
   }
 }
 
 void OFile::syncOpen() {
-  if(!comm) {
-    return;
+  int ok=fp && (!gzipFile || !isWriter() || gzipFile->isOpen());
+  if(comm) {
+    comm->Bcast(ok,0);
   }
-  int ok=(fp!=NULL);
-  comm->Bcast(ok,0);
-  if(!ok && fp) {
-    // the writer could not open the file: behave as if no process could
-    std::fclose(fp);
-    fp=NULL;
-#ifdef __PLUMED_HAS_ZLIB
-    if(gzfp) {
-      gzclose(gzFile(gzfp));
+  if(!ok) {
+    // A failed gzip open must not leave the plain file usable for writes.
+    if(fp) {
+      std::fclose(fp);
+      fp=nullptr;
     }
-#endif
-    gzfp=NULL;
+    if(gzipFile) {
+      gzipFile.reset();
+      plumed_merror("file "+path+": cannot open gzip stream");
+    }
   }
 }
 
@@ -709,13 +698,11 @@ OFile& OFile::rewind() {
   }
 
   // close before renaming: on Windows an open file cannot be renamed
-  if(gzfp) {
-#ifdef __PLUMED_HAS_ZLIB
-    gzclose((gzFile)gzfp);
-#endif
-  } else {
-    std::fclose(fp);
+  if(gzipFile) {
+    gzipFile->close();
   }
+  std::fclose(fp);
+  fp=nullptr;
 
   if(!comm || comm->Get_rank()==0) {
     std::string fname=this->path;
@@ -734,14 +721,7 @@ OFile& OFile::rewind() {
     comm->Barrier();
   }
 
-  // no exception here
-  if(gzfp) {
-#ifdef __PLUMED_HAS_ZLIB
-    openOnWriter("w","w9",false);
-#endif
-  } else {
-    openOnWriter("w","w9");
-  }
+  openOnWriter("w","w9");
   // see OFile::open
   syncOpen();
   return *this;
@@ -755,27 +735,19 @@ FileBase& OFile::flush() {
     return *this;
   }
   if(heavyFlush) {
-    if(gzfp) {
-#ifdef __PLUMED_HAS_ZLIB
-      gzclose(gzFile(gzfp));
-      // no exception here
+    if(gzipFile) {
+      gzipFile->close();
       openOnWriter("a","a",false);
-#endif
     } else {
       std::fclose(fp);
-      // no exception here
       openOnWriter("a","a");
     }
   } else {
     FileBase::flush();
-    // if(gzfp) gzflush(gzFile(gzfp),Z_FINISH);
-    // for some reason flushing with Z_FINISH has problems on linux
-    // I thus use this (incomplete) flush
-#ifdef __PLUMED_HAS_ZLIB
-    if(gzfp) {
-      gzflush(gzFile(gzfp),Z_FULL_FLUSH);
+    // Complete a flush without ending the gzip member.
+    if(gzipFile && gzipFile->isOpen()) {
+      gzipFile->flush();
     }
-#endif
   }
   return *this;
 }

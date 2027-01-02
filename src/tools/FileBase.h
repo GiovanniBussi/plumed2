@@ -22,6 +22,7 @@
 #ifndef __PLUMED_tools_FileBase_h
 #define __PLUMED_tools_FileBase_h
 
+#include <memory>
 #include <string>
 
 namespace PLMD {
@@ -29,6 +30,9 @@ namespace PLMD {
 class Communicator;
 class PlumedMain;
 class Action;
+namespace gzip {
+class File;
+}
 
 /**
 Base class for dealing with files.
@@ -53,8 +57,8 @@ protected:
 
 /// file pointer
   FILE* fp;
-/// zip file pointer.
-  void* gzfp;
+/// Gzip stream and its provider, when a compressed file is open.
+  std::unique_ptr<gzip::File> gzipFile;
 /// communicator. NULL if not set
   Communicator* comm;
 /// pointer to main plumed object. NULL if not linked

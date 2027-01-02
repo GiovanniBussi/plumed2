@@ -31,6 +31,7 @@ REQUIREMENTS = {
     "LIBMETATOMIC": "no metatomic C++ port",
     "LIBTORCH": "MacPorts PyTorch must share libomp with the kernel",
     "PYTHON_EMBED": (),
+    "ZLIB": ("zlib",),
 }
 TOOLCHAINS = {
     "cxx": None,

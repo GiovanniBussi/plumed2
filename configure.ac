@@ -540,6 +540,14 @@ case "$enable_kenref" in
     plumed_module_enable kenref ;;
   (no) modules_excluded="${modules_excluded}kenref " ;;
 esac
+# Requiring zlib also requires the gzip provider.
+if test "$enable_zlib" = yes ; then
+  case "$modules_excluded" in
+    (*" zlib "*) AC_MSG_ERROR([zlib is explicitly disabled but --enable-zlib was given]) ;;
+  esac
+  modules_requested="${modules_requested}zlib "
+  plumed_module_enable zlib
+fi
 # Requiring libhdf5 also requires a usable table provider.
 if test "$enable_libhdf5" = yes ; then
   case "$modules_excluded" in
@@ -636,7 +644,7 @@ if test "$enable_thread_mpi" = yes; then
 fi
 PLUMED_CONFIG_LIBRARY([external-lapack],[external LAPACK],[fall back to the bundled copy])
 PLUMED_CONFIG_LIBRARY([external-blas],[external BLAS],[fall back to the bundled copy])
-PLUMED_CONFIG_LIBRARY([zlib],[zlib],[always probe])
+PLUMED_CONFIG_LIBRARY([zlib],[zlib for gzip file I/O])
 PLUMED_CONFIG_FEATURE([dlopen], [enable dynamic library loading], [when dlopen is usable])
 PLUMED_CONFIG_FEATURE([dladdr], [enable library path discovery], [when dladdr is usable])
 PLUMED_CONFIG_FEATURE([rtld_default], [enable default-scope symbol lookup], [when RTLD_DEFAULT is usable])
@@ -1219,11 +1227,6 @@ if test $execinfo = true ; then
   PLUMED_CHECK_PACKAGE([execinfo.h],[backtrace],[__PLUMED_HAS_EXECINFO], [], [quiet])
 fi
 PLUMED_REQUIRE_FEATURE([execinfo], [test "$__PLUMED_HAS_EXECINFO" = yes], [requires a usable backtrace function and execinfo.h])
-if test "$enable_zlib" != no ; then
-  PLUMED_CHECK_PACKAGE([zlib.h],[gzopen],[__PLUMED_HAS_ZLIB],[z],[quiet])
-fi
-PLUMED_REQUIRE_LIBRARY([zlib],[ZLIB],[zlib])
-
 # Ask for library probes only when selected modules need them. Explicit feature
 # switches take precedence over the automatic probe request.
 modules_requirements=$(src/maketools/module-selection src --overrides "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" requirements) ||
@@ -1233,11 +1236,30 @@ module_needs_feature() {
     { for (i=2; i<=NF; i++) if ($[]i == capability) found=1 }
     END { exit !found }'
 }
+PLUMED_SELECT_LIBRARY_PROBE([zlib],[ZLIB])
 PLUMED_SELECT_LIBRARY_PROBE([fftw],[FFTW])
 PLUMED_SELECT_LIBRARY_PROBE([boost_serialization],[BOOST_SERIALIZATION])
 PLUMED_SELECT_LIBRARY_PROBE([libtorch],[LIBTORCH])
 PLUMED_SELECT_LIBRARY_PROBE([libmetatomic],[LIBMETATOMIC])
 PLUMED_SELECT_LIBRARY_PROBE([libitensor],[LIBITENSOR])
+
+feature_saved_LIBS="$LIBS"
+if test "$zlib" = true ; then
+  PLUMED_CHECK_PACKAGE([zlib.h],[gzopen],[__PLUMED_HAS_ZLIB],[z],[quiet])
+fi
+PLUMED_REQUIRE_LIBRARY([zlib],[ZLIB],[zlib])
+zlib_added_LIBS=
+ZLIB_LIBS=
+if test "$__PLUMED_HAS_ZLIB" = yes ; then
+  if test "$LIBS" != "$feature_saved_LIBS"; then
+    zlib_added_LIBS=${LIBS%" $feature_saved_LIBS"}
+    ZLIB_LIBS="$zlib_added_LIBS"
+  else
+    # Retain explicit flags needed to locate a non-default zlib.
+    ZLIB_LIBS="$LIBS"
+  fi
+fi
+AC_SUBST([ZLIB_LIBS])
 
 feature_saved_LIBS="$LIBS"
 if test $boost_serialization = true ; then
@@ -2167,6 +2189,7 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
 remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
+remove_non_kernel_feature ZLIB "$zlib_added_LIBS"
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

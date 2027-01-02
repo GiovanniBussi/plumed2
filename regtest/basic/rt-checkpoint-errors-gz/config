@@ -1,5 +1,5 @@
 type=plumed
-plumed_needs="tools:zlib"
+plumed_needs="zlib:zlib"
 plumed_modules=generic
 # a compressed output file cannot be trimmed at a restart from a checkpoint: error
 # (without zlib the .gz file gives an error earlier, when it is opened)

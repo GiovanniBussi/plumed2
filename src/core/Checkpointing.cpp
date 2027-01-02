@@ -32,15 +32,13 @@
 #include "tools/FileBase.h"
 #include "tools/Tools.h"
 #include "tools/H5Table.h"
+#include "tools/GzipFile.h"
 #include "config/Config.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 
-#ifdef __PLUMED_HAS_ZLIB
-#include <zlib.h>
-#endif
 
 namespace PLMD {
 
@@ -147,18 +145,13 @@ namespace {
 /// of several gzip members, which are read as a single stream)
 class TrimLineReader {
   std::ifstream in;
-#ifdef __PLUMED_HAS_ZLIB
-  gzFile gz=nullptr;
-#endif
+  gzip::File* gz;
 public:
-  TrimLineReader(const std::string& fname,bool compressed) {
-    if(compressed) {
-#ifdef __PLUMED_HAS_ZLIB
-      gz=(gzFile)gzopenUTF8(fname,"rb");
-      if(!gz) {
+  TrimLineReader(const std::string& fname,gzip::File* gzipFile): gz(gzipFile) {
+    if(gz) {
+      if(!gz->open(fname,"rb")) {
         plumed_merror("cannot open "+fname+" to trim it at the restart step");
       }
-#endif
     } else {
       in.open(pathFromUTF8(fname),std::ios::binary);
       if(!in) {
@@ -167,21 +160,18 @@ public:
     }
   }
   ~TrimLineReader() {
-#ifdef __PLUMED_HAS_ZLIB
     if(gz) {
-      gzclose(gz);
+      gz->close();
     }
-#endif
   }
   TrimLineReader(const TrimLineReader&)=delete;
   TrimLineReader& operator=(const TrimLineReader&)=delete;
   /// the next line without its newline; newline tells if it had one (the last line may not)
   bool getline(std::string& line,bool& newline) {
-#ifdef __PLUMED_HAS_ZLIB
     if(gz) {
       line.clear();
       char buf[4096];
-      while(gzgets(gz,buf,sizeof(buf))) {
+      while(gz->gets(buf,sizeof(buf))) {
         line+=buf;
         if(!line.empty() && line.back()=='\n') {
           line.pop_back();
@@ -192,7 +182,6 @@ public:
       newline=false;
       return !line.empty();
     }
-#endif
     if(!std::getline(in,line)) {
       return false;
     }
@@ -215,20 +204,19 @@ std::string trimmedBackupName(const std::string& fname) {
   }
 }
 
-#ifdef __PLUMED_HAS_ZLIB
 /// copy n uncompressed bytes (all the remaining ones if n<0) from in to out
-void gzCopy(gzFile in,gzFile out,long long n,const std::string& fname) {
+void gzCopy(gzip::File& in,gzip::File& out,long long n,const std::string& fname) {
   char buf[65536];
   while(n!=0) {
     const unsigned want=(n<0 || n>static_cast<long long>(sizeof(buf))) ? sizeof(buf) : static_cast<unsigned>(n);
-    const int r=gzread(in,buf,want);
+    const int r=in.read(buf,want);
     if(r<0) {
       plumed_merror("cannot read "+fname+" to trim it at the restart step");
     }
     if(r==0) {
       break;
     }
-    if(gzwrite(out,buf,r)!=r) {
+    if(out.write(buf,r)!=static_cast<std::size_t>(r)) {
       plumed_merror("cannot write while trimming "+fname+" at the restart step");
     }
     if(n>0) {
@@ -236,7 +224,6 @@ void gzCopy(gzFile in,gzFile out,long long n,const std::string& fname) {
     }
   }
 }
-#endif
 
 }
 
@@ -250,12 +237,15 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
     return;
   }
   const bool compressed=Tools::extension(fname)=="gz";
-#ifndef __PLUMED_HAS_ZLIB
+  std::unique_ptr<gzip::File> gzipFile;
   if(compressed) {
-    log<<"  WARNING: file "<<fname<<" is compressed and PLUMED has no zlib: it is not trimmed at the restart step\n";
-    return;
+    try {
+      gzipFile=std::make_unique<gzip::File>(fname,&plumed);
+    } catch(const std::exception& error) {
+      log<<"  WARNING: file "<<fname<<" is compressed and gzip support is unavailable: it is not trimmed at the restart step ("<<error.what()<<")\n";
+      return;
+    }
   }
-#endif
   const auto ts=plumed.getActionSet().selectWithLabel<ActionWithValue*>("timestep");
   const double dt=ts ? ts->copyOutput(0)->get() : 0.0;
   if(!(dt>0.0)) {
@@ -294,7 +284,7 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
   // in the format of OFile::getLastFields: the restarted run does not print it again if it is the same
   std::string header,keptHeader;
   {
-    TrimLineReader reader(fname,compressed);
+    TrimLineReader reader(fname,gzipFile.get());
     std::string line;
     bool newline=false;
     std::vector<std::string> words;
@@ -375,21 +365,21 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
       plumed_merror("cannot trim "+fname+" at the restart step: "+ec.message());
     }
   } else {
-#ifdef __PLUMED_HAS_ZLIB
     // a gzipped file cannot be truncated: the kept part is compressed again in a temporary file,
     // which is then copied on the file (in place, so that the file is the same for whoever has it open)
     const std::string tmp=fname+".trim.tmp";
     {
-      gzFile in=(gzFile)gzopenUTF8(fname,"rb");
-      gzFile kept=(gzFile)gzopenUTF8(tmp,"wb9");
-      gzFile removed=(gzFile)gzopenUTF8(backup,"wb9");
-      if(!in || !kept || !removed) {
+      gzip::File kept(tmp,&plumed);
+      gzip::File removed(backup,&plumed);
+      if(!gzipFile->open(fname,"rb") || !kept.open(tmp,"wb9") || !removed.open(backup,"wb9")) {
         plumed_merror("cannot open the files to trim "+fname+" at the restart step");
       }
-      gzCopy(in,kept,keepEnd,fname);
-      gzCopy(in,removed,-1,fname);
-      gzclose(in);
-      if(gzclose(kept)!=Z_OK || gzclose(removed)!=Z_OK) {
+      gzCopy(*gzipFile,kept,keepEnd,fname);
+      gzCopy(*gzipFile,removed,-1,fname);
+      gzipFile->close();
+      const bool keptOk=kept.close();
+      const bool removedOk=removed.close();
+      if(!keptOk || !removedOk) {
         plumed_merror("cannot write while trimming "+fname+" at the restart step");
       }
     }
@@ -402,7 +392,6 @@ void Checkpointing::trimAtRestart(const std::string& fname,bool keepRestartStep)
       }
     }
     std::filesystem::remove(pathFromUTF8(tmp),ec);
-#endif
   }
   log<<"  file "<<fname<<": "<<ntail<<" lines written "<<(keepRestartStep?"after":"at or after")<<" the restart step "<<engineRestartStep<<" moved to "<<backup<<"\n";
 }

@@ -213,8 +213,8 @@ layout, module selection or MPI policy.
 
 Feature names are uppercase `__PLUMED_HAS_` suffixes, e.g.
 `BOOST_SERIALIZATION`, without a `boost` alias. Native probes support
-`BOOST_SERIALIZATION`, `FFTW`, `LIBTORCH`, `LIBMETATOMIC`, `LIBHDF5`, `LIBITENSOR`
-and `KENREF`. Unknown probes and contradictory feature policies are errors.
+`BOOST_SERIALIZATION`, `FFTW`, `LIBTORCH`, `LIBMETATOMIC`, `LIBHDF5`, `LIBITENSOR`,
+`KENREF` and `ZLIB`. Unknown probes and contradictory feature policies are errors.
 Libraries remain optional by default: absent optional libraries do not disable
 modules. Explicit required features opt into stricter checks. Runtime inquiries
 continue to report compiled feature provenance.

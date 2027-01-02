@@ -24,8 +24,7 @@ if {${subport} eq ${name}} {
                          port:python314
     depends_lib-append   port:chemfiles \
                          port:libomp \
-                         port:OpenBLAS \
-                         port:zlib
+                         port:OpenBLAS
 
     configure.args      --disable-doc \
                         --disable-libsearch \
@@ -39,7 +38,7 @@ if {${subport} eq ${name}} {
                         --enable-external-lapack \
                         --enable-libchemfiles \
                         --disable-libhdf5 \
-                        --enable-zlib \
+                        --disable-zlib \
                         --enable-modules=none:@_KERNEL_MODULES_@ \
                         BASH_COMPLETION_DIR=${prefix}/share/bash-completion/completions
 
@@ -50,7 +49,7 @@ if {${subport} eq ${name}} {
     }
     configure.ldflags-append -L${prefix}/lib/libomp
     configure.env-append EXTENSION_PYTHON=${prefix}/bin/python3.14 \
-                        "LIBS=-lomp -lchemfiles -lz ${prefix}/lib/libopenblas.dylib"
+                        "LIBS=-lomp -lchemfiles ${prefix}/lib/libopenblas.dylib"
 
     test.run            yes
     test.target         check

@@ -35,15 +35,14 @@ def check_io(kernel):
     frame = "2\nprobe\nAr 0 0 0\nAr 0 0 10\n"
     with gzip.open("traj.xyz.gz", "wt") as stream:
         stream.write(frame)
-    with gzip.open("input.gz", "wt") as stream:
-        stream.write("#! FIELDS time q\n0.0 2.5\n")
+    Path("input.dat").write_text("#! FIELDS time q\n0.0 2.5\n")
     Path("plumed.dat").write_text(
         "d: DISTANCE ATOMS=1,2 NOPBC\n"
-        "q: READ FILE=input.gz VALUES=q IGNORE_TIME\n"
-        "PRINT ARG=d,q FILE=colvar.gz\n"
+        "q: READ FILE=input.dat VALUES=q IGNORE_TIME\n"
+        "PRINT ARG=d,q FILE=colvar\n"
     )
     run(b"plumed driver --itraj traj.xyz.gz")
-    with gzip.open("colvar.gz", "rt") as stream:
+    with Path("colvar").open() as stream:
         rows = [line.split()[1:] for line in stream if not line.startswith("#")]
         assert [tuple(map(float, row)) for row in rows] == [(1.0, 2.5)], rows
 

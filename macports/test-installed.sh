@@ -12,21 +12,27 @@ if "$plumed" --has-real-mpi; then
     echo "The core must not link a native MPI implementation." >&2
     exit 1
 fi
-"$plumed" config has external_blas external_lapack zlib libchemfiles
+"$plumed" config has external_blas external_lapack libchemfiles
+if "$plumed" config has zlib -q; then
+    echo "Install the separate zlib extension for native gzip support." >&2
+    exit 1
+fi
 if "$plumed" config has libhdf5 -q; then
     echo "The core must leave HDF5 to the extension." >&2
     exit 1
 fi
 imports=$(otool -L "$kernel")
-for dependency in 'libomp' 'libchemfiles' 'libz\.' 'libopenblas'; do
+for dependency in 'libomp' 'libchemfiles' 'libopenblas'; do
     grep -Eq "/opt/local/.*$dependency" <<< "$imports"
 done
-if grep -Ei 'libmpi|libhdf5|/opt/homebrew|/usr/local|/miniconda' <<< "$imports"; then
+if grep -Ei 'libmpi|libhdf5|libz\.|/opt/homebrew|/usr/local|/miniconda' <<< "$imports"; then
     echo "Unexpected dependency in the MacPorts kernel." >&2
     exit 1
 fi
 extension=$("$plumed" --load-module=hdf5 modules --library hdf5)
 grep -Eq "/opt/local/.*libhdf5" <<< "$(otool -L "$extension")"
+extension=$("$plumed" --load-module=zlib modules --library zlib)
+grep -Eq "/opt/local/.*libz\." <<< "$(otool -L "$extension")"
 "$python" extensions/tests/chemfiles.py --prefix "$prefix" --require-tpr
 "$python" - <<'PY'
 import array
@@ -72,7 +78,7 @@ PY
 
 # Run upstream OpenMP and HDF5 regressions against the installed package.
 export PATH="$prefix/bin:$PATH" ADDCPPFLAGS="-I$prefix/include"
-for regression in rt-make-ompthreads rt-h5-stdio; do
+for regression in rt-make-ompthreads rt-h5-stdio rt-make-ifile-getline; do
     (
         cd "regtest/basic/$regression"
         bash ../../scripts/run

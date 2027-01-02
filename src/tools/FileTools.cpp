@@ -21,9 +21,6 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "FileTools.h"
 #include <cstdlib>
-#ifdef __PLUMED_HAS_ZLIB
-#include <zlib.h>
-#endif
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -122,18 +119,6 @@ bool getenvUTF8(const char* name,std::string& value) {
   value=env;
 #endif
   return true;
-}
-
-void* gzopenUTF8(const std::string& path,const char* mode) {
-#if defined(__PLUMED_HAS_ZLIB) && defined(_WIN32)
-  return gzopen_w(widen(path).c_str(),mode);
-#elif defined(__PLUMED_HAS_ZLIB)
-  return gzopen(path.c_str(),mode);
-#else
-  (void) path;
-  (void) mode;
-  return nullptr;
-#endif
 }
 
 }

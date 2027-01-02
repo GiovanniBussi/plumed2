@@ -21,3 +21,17 @@ growing file
 gzipped file
   line 1: [line 1]
   line 2: [line 2]
+concatenated members
+  line 1: [first member]
+  line 2: [second member]
+rewound output
+  line 1: [new contents]
+rewind backup
+  line 1: [first member]
+  line 2: [second member]
+repeated clients
+  line 1: [client 2]
+growing gzip file
+  [complete line 1]
+  [incomplete line 2]
+  [complete line 3]

@@ -1,5 +1,5 @@
 type=driver
-plumed_needs="tools:zlib"
+plumed_needs="zlib:zlib"
 arg="--plumed plumed-gz.dat --noatoms --timestep 1"
 extra_files="../rt-read-periodic-domain/data ../rt-read-periodic-domain/plumed.dat ../rt-read-periodic-domain/header.reference ../rt-read-periodic-domain/out.reference"
 

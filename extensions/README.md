@@ -177,6 +177,14 @@ plumed --load-module=fourier modules --has fourier
 plumed modules --list
 ```
 
+The `zlib` module supplies native gzip I/O and loads when a `.gz` file is
+opened in `AUTO` mode. With `PLUMED_AUTOLOAD=0`, load `zlib` before using
+gzip files. Linked file objects use their owning instance. Unlinked file
+objects opened during action construction can use that instance's context.
+Unlinked objects opened later have standalone loading policy and can
+autoload the installed provider in `AUTO` mode. Linking a file also changes
+its communicator, suffix and restart behavior.
+
 Explicit loading affects only the requesting object or CLI context. Hard
 dependencies become available silently in that context. Repeated loads, including
 already-built-in modules, succeed without changing visibility elsewhere.

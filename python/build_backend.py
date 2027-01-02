@@ -542,6 +542,7 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
             private_io = runpy.run_path(str(PYTHON_ROOT / "build_dependencies.py"))
             configure += [
                 "--enable-zlib",
+                "--with-module-placement=zlib=kernel",
                 "--enable-libhdf5",
                 "--with-module-placement=hdf5=kernel",
                 "--enable-libchemfiles",

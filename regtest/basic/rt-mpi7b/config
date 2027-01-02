@@ -1,4 +1,4 @@
-plumed_needs="tools:zlib"
+plumed_needs="zlib:zlib"
 mpiprocs=3
 type=driver
 # this is to test a different name

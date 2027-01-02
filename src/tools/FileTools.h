@@ -53,8 +53,6 @@ std::filesystem::path pathFromUTF8(const std::string& path);
 std::string pathToUTF8(const std::filesystem::path& path);
 /// std::getenv, false if the variable is not set
 bool getenvUTF8(const char* name,std::string& value);
-/// gzopen (returns a gzFile, nullptr if PLUMED is compiled without zlib)
-void* gzopenUTF8(const std::string& path,const char* mode);
 ///@}
 }
 #endif //

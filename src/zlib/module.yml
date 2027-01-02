@@ -1,0 +1,13 @@
+name: zlib
+type: default-on
+placement: extension
+use: [tools]
+requires: [ZLIB]
+description: Read and write gzip-compressed files
+
+# The zlib host package supplies libzlib's runtime constraint via run_exports.
+conda:
+  requirements:
+    host: [zlib]
+  tests:
+    regtests: [basic/rt-make-ifile-getline, basic/rt-read-periodic-domain-gz, basic/rt-restart-trim-gz]

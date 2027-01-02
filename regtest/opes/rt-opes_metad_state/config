@@ -34,7 +34,7 @@ function plumed_regtest_after(){
   # the KERNELS file must not be modified, also if it is compressed
   cp Kernels_metad.data copy.data
   kernels=copy.data
-  if $plumed config -q has zlib ; then
+  if plumed_check_feature zlib:zlib ; then
     gzip copy.data
     kernels=copy.data.gz
   fi
