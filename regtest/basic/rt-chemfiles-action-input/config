@@ -1,0 +1,8 @@
+type=plumed
+arg="--has-dlopen"
+plumed_needs="chemfiles:libchemfiles tools:dlopen"
+plumed_modules="cltools generic setup"
+
+function plumed_regtest_after() {
+  python3 "$regtest_test_dir/check.py" $plumed_nompi > results
+}

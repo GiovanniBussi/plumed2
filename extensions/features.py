@@ -44,6 +44,15 @@ int main(){metatomic_torch::version(); metatensor_torch::version(); mts_version(
         "libraries": ["hdf5"],
         "pkg_config": [["hdf5"]],
     },
+    "LIBCHEMFILES": {
+        "source": """#include <chemfiles.hpp>
+#if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
+#error Chemfiles 0.10 or later is required
+#endif
+int main(){chemfiles::Frame frame; return static_cast<int>(frame.size());}
+""",
+        "libraries": ["chemfiles"],
+    },
     "LIBITENSOR": {
         "source": '#include <itensor/all.h>\nint main(){auto i=itensor::Index(2,"i"); auto j=itensor::Index(2,"j"); auto t=itensor::ITensor(i,j); return 0;}',
         "libraries": ["itensor", "openblas", "hdf5_hl", "hdf5"],

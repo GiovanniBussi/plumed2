@@ -39,7 +39,7 @@ def grouped_conda_extensions(modules):
     return [
         name
         for name in package_extensions(modules)
-        if modules[name]["toolchain"] == "cxx" and name != "hdf5"
+        if modules[name]["toolchain"] == "cxx" and name not in {"chemfiles", "hdf5"}
     ]
 
 

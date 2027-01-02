@@ -22,8 +22,7 @@ if {${subport} eq ${name}} {
                          port:jq \
                          port:pkgconfig \
                          port:python314
-    depends_lib-append   port:chemfiles \
-                         port:libomp \
+    depends_lib-append   port:libomp \
                          port:OpenBLAS \
                          port:zlib
 
@@ -37,7 +36,7 @@ if {${subport} eq ${name}} {
                         --disable-fftw \
                         --enable-external-blas \
                         --enable-external-lapack \
-                        --enable-libchemfiles \
+                        --disable-libchemfiles \
                         --disable-libhdf5 \
                         --enable-zlib \
                         --enable-modules=none:@_KERNEL_MODULES_@ \
@@ -50,7 +49,7 @@ if {${subport} eq ${name}} {
     }
     configure.ldflags-append -L${prefix}/lib/libomp
     configure.env-append EXTENSION_PYTHON=${prefix}/bin/python3.14 \
-                        "LIBS=-lomp -lchemfiles -lz ${prefix}/lib/libopenblas.dylib"
+                        "LIBS=-lomp -lz ${prefix}/lib/libopenblas.dylib"
 
     test.run            yes
     test.target         check

@@ -310,6 +310,8 @@ for component in ("blas", "lapack"):
 native_report = {}
 extension_ldflags = flags("LDFLAGS")
 resolved_features = {}
+if (native and "CHEMFILES_LIBS" in config) or flags("CHEMFILES_LIBS"):
+    resolved_features["LIBCHEMFILES"] = ([], flags("CHEMFILES_LIBS"))
 if native:
     extension_ldflags += flags("EXTENSION_NATIVE_LDFLAGS")
     if "HDF5_LIBS" in config:

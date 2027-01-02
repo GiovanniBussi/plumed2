@@ -13,7 +13,7 @@ parser.add_argument("--prefix", required=True, type=Path)
 parser.add_argument(
     "--require-tpr",
     action="store_true",
-    help="Test TPR support directly when Chemfiles is bundled with the kernel",
+    help="Require TPR support even with an older external Chemfiles package",
 )
 args = parser.parse_args()
 prefix = args.prefix.resolve()
@@ -43,11 +43,10 @@ with tempfile.TemporaryDirectory(prefix="plumed-chemfiles-") as scratch:
         run("driver", "--plumed", "plumed.dat", reader, trajectory)
     assert (work / "native.xyz").read_bytes() == (work / "chemfiles.xyz").read_bytes()
     print("Chemfiles NetCDF and native TRR coordinates agree for all five frames")
-    test_tpr = args.require_tpr
-    if not test_tpr:
-        record = json.loads(
-            next((prefix / "conda-meta").glob("chemfiles-lib-*.json")).read_text()
-        )
+    test_tpr = True
+    external = next((prefix / "conda-meta").glob("chemfiles-lib-*.json"), None)
+    if not args.require_tpr and external is not None:
+        record = json.loads(external.read_text())
         test_tpr = tuple(map(int, record["version"].split("."))) >= (0, 10, 4)
     if test_tpr:
         (work / "plumed.dat").write_text(

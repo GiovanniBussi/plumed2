@@ -239,7 +239,7 @@ def _default_modules(source: Path) -> list[str]:
     builtin = header_reader["kernel_modules"](modules, unavailable)
     selected = [name for name in builtin if modules[name]["type"] != "default-off"]
     if _dependencies() is not None:
-        selected.append("hdf5")
+        selected.extend(("chemfiles", "hdf5"))
     return selected
 
 
@@ -545,6 +545,7 @@ def _compile_runtime(source_root: Path, modules: list[str]) -> None:
                 "--enable-libhdf5",
                 "--with-module-placement=hdf5=kernel",
                 "--enable-libchemfiles",
+                "--with-module-placement=chemfiles=kernel",
                 "CPPFLAGS="
                 + (
                     os.environ.get("CPPFLAGS", "") + f" -I{dependencies / 'include'}"

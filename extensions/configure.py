@@ -199,6 +199,11 @@ for path in (base, prefix, root, plumed, base_libdir, base_headers):
             f"EXTENSION_MODULES={' '.join(modules)}",
             f"EXTENSION_BUILD_ID={build_id}",
             f"EXTENSION_PYTHON={os.sys.executable}",
+            *(
+                ["CHEMFILES_LIBS=" + os.environ.get("CHEMFILES_LIBS", "")]
+                if "chemfiles" in selection
+                else []
+            ),
             *cuda,
             *python,
             *openacc,

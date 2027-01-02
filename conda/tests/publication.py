@@ -24,6 +24,7 @@ recipes = (
     "plumed-mpi",
     "plumed-mklib",
     "plumed-extensions",
+    "plumed-chemfiles",
     "plumed-hdf5",
     "plumed-pycv",
     "plumed-gpu-cuda-hip",
@@ -78,6 +79,7 @@ for revision in (0, 201001):
         if recipe in (
             "plumed",
             "plumed-extensions",
+            "plumed-chemfiles",
             "plumed-hdf5",
             "plumed-pycv",
             "plumed-gpu-cuda-hip",

@@ -12,7 +12,8 @@ test ! -e "$prefix/lib/plumed/plugins/opes.json"
 test ! -e "$prefix/lib/plumed/plugins/opes.plumed"
 unset PLUMED_AUTOLOAD
 "$prefix/bin/plumed" config module ves opes pamm adjmat symfunc
-python extensions/tests/chemfiles.py --prefix "$prefix" --require-tpr
+if "$prefix/bin/plumed" config has -q libchemfiles; then exit 1; fi
+test ! -e "$prefix/lib/plumed/plugins/chemfiles.plumed"
 python extensions/tests/abi.py --prefix "$prefix"
 python extensions/tests/kernel_requirements.py
 python extensions/tests/requirements.py
@@ -21,7 +22,9 @@ python extensions/tests/module_features.py --base "$prefix"
 
 # Lightweight packages must not import unrelated stacks from the output build environment.
 conda install -y -p "$prefix" --override-channels -c local -c conda-forge \
-  "plumed-ext-fourier=$VERSION"
+  "plumed-ext-fourier=$VERSION" "plumed-ext-chemfiles=$VERSION"
+"$prefix/bin/plumed" --load-module=chemfiles modules --module chemfiles -q --has-feature libchemfiles
+python extensions/tests/chemfiles.py --prefix "$prefix" --require-tpr
 if "$prefix/bin/plumed" modules -q --has fourier; then exit 1; fi
 "$prefix/bin/plumed" --load-module=fourier modules -q --has-feature fftw
 for record in "$prefix"/conda-meta/{libtorch,libboost,libmetatomic-torch}-*.json; do

@@ -170,7 +170,7 @@ cannot be read anymore: convert these trajectories to another format, e.g. xtc o
 
 ### Other formats, with chemfiles
 
-When PLUMED is configured with `--enable-libchemfiles`, the driver (and the benchmark) can read any trajectory format
+With the `chemfiles` module, the driver (and the benchmark) can read any trajectory format
 read by the [chemfiles](https://chemfiles.org) library with the option `--itraj`, for instance Amber NetCDF, LAMMPS, TNG,
 GROMACS TPR (with chemfiles 0.10.4 or later) and compressed files (`.gz`, `.xz`, `.bz2`).
 chemfiles guesses the format from the extension of the file; when it cannot, give the format with `--traj-format`,
@@ -181,8 +181,10 @@ plumed driver --plumed plumed.dat --itraj traj.nc
 plumed driver --plumed plumed.dat --itraj dump.lammpstrj.gz --traj-format "LAMMPS / GZ"
 ```
 
-`plumed config has libchemfiles` tells whether PLUMED was compiled with chemfiles (without it, `--itraj` and `--traj-format`
-are not listed by `plumed driver --help`, and `--itraj` stops with an error).
+Install `plumed-ext-chemfiles` or build the module with `--enable-libchemfiles`.
+With default autoload, `--itraj` loads the module when opening the trajectory.
+With `PLUMED_AUTOLOAD=0`, use `plumed --load-module=chemfiles driver ...`.
+`plumed --load-module=chemfiles modules --has chemfiles -q` checks for the provider.
 The coordinates are converted to nm, so `--length-units` should not be used with `--itraj`.
 The step stored in the file (e.g. for xtc, trr, TNG and LAMMPS files) is used with `--trajectory-stride 0`, as for `--ixtc`
 (with chemfiles 0.10, the files that do not store it number their frames from 0).

@@ -12,21 +12,24 @@ if "$plumed" --has-real-mpi; then
     echo "The core must not link a native MPI implementation." >&2
     exit 1
 fi
-"$plumed" config has external_blas external_lapack zlib libchemfiles
+"$plumed" config has external_blas external_lapack zlib
 if "$plumed" config has libhdf5 -q; then
     echo "The core must leave HDF5 to the extension." >&2
     exit 1
 fi
 imports=$(otool -L "$kernel")
-for dependency in 'libomp' 'libchemfiles' 'libz\.' 'libopenblas'; do
+for dependency in 'libomp' 'libz\.' 'libopenblas'; do
     grep -Eq "/opt/local/.*$dependency" <<< "$imports"
 done
-if grep -Ei 'libmpi|libhdf5|/opt/homebrew|/usr/local|/miniconda' <<< "$imports"; then
+if grep -Ei 'libmpi|libhdf5|libchemfiles|/opt/homebrew|/usr/local|/miniconda' <<< "$imports"; then
     echo "Unexpected dependency in the MacPorts kernel." >&2
     exit 1
 fi
 extension=$("$plumed" --load-module=hdf5 modules --library hdf5)
 grep -Eq "/opt/local/.*libhdf5" <<< "$(otool -L "$extension")"
+extension=$("$plumed" --load-module=chemfiles modules --library chemfiles)
+grep -Eq "/opt/local/.*libchemfiles" <<< "$(otool -L "$extension")"
+"$plumed" --load-module=chemfiles modules --module chemfiles -q --has-feature libchemfiles
 "$python" extensions/tests/chemfiles.py --prefix "$prefix" --require-tpr
 "$python" - <<'PY'
 import array

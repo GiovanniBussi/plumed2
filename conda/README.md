@@ -27,6 +27,9 @@ with private symbols. The recipes use the same Chemfiles version across
 platforms, including Linux aarch64.
 
 For HDF5 table I/O, install `plumed-ext-hdf5` when upgrading to PLUMED 2.12.
+Install `plumed-ext-chemfiles` for trajectory formats opened with `--itraj`
+and for reading GROMACS TPR structures. This extension includes a private
+Chemfiles 0.10.4 build linked to the environment's native zlib.
 Conda selects its HDF5 1.14 or 2.x build to match the environment. Both builds
 use the same base kernel and load on first HDF5 use with default autoload.
 

@@ -1,0 +1,6 @@
+name: chemfiles
+type: default-on
+placement: extension
+use: [tools]
+requires: [LIBCHEMFILES]
+description: Read additional trajectory formats and GROMACS TPR structures using Chemfiles

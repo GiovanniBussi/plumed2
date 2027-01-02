@@ -81,12 +81,12 @@ static void testInitErrors() {
     TrajectoryParser p;
     checkMessage("--traj-format without --itraj",p.init("xyz","trajectory.xyz","XYZ"),"can only be given with --itraj");
   }
-  if(!TrajectoryParser::hasChemfiles()) {
+  {
     TrajectoryParser p;
-    checkMessage("--itraj without chemfiles",p.init("traj","trajectory.xyz"),"compiled without chemfiles");
-  } else {
-    // the same line in the output with and without chemfiles
-    check(true,"--itraj without chemfiles -> \"compiled without chemfiles\"");
+    const auto error=p.init("traj","missing.xyz");
+    check(error && (error->find("Install plumed-ext-chemfiles")!=std::string::npos ||
+                    error->find("cannot open the trajectory file missing.xyz with chemfiles")!=std::string::npos),
+          "missing Chemfiles trajectory or provider");
   }
   for(const std::string fmt : {"xyz","gro","dlp4","pdb","dcd","xtc","trr"}) {
     TrajectoryParser p;

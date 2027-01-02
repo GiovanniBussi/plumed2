@@ -34,6 +34,7 @@
 
 
 namespace PLMD {
+class ChemfilesBackend;
 class fileParser;
 struct RawFrame;
 
@@ -98,6 +99,8 @@ public:
   static trajfmt FMTfromString(std::string_view fmt);
   static std::string toString(trajfmt fmt);
 private:
+  /// Keep the extension loaded until after its parser is destroyed.
+  std::unique_ptr<ChemfilesBackend> chemfilesBackend;
   std::unique_ptr<fileParser> parser;
   /// the frame as read by the parser, before the copy to the buffers of the caller
   std::unique_ptr<RawFrame> raw;
@@ -107,8 +110,6 @@ public:
   static void registerKeywords(Keywords& keys);
   /// The formats, each read with the option --i<format> ("traj" is any format read by chemfiles)
   static std::vector<std::string> trajectoryOptions();
-  /// True if PLUMED was compiled with chemfiles (--itraj)
-  static bool hasChemfiles();
   /// The options of the molfile plugins, removed in v2.11, that are still accepted for one release:
   /// pairs {option, format}, e.g. {"--mf_xtc","xtc"} (the same as --ixtc)
   static const std::vector<std::pair<std::string,std::string>> & deprecatedOptions();

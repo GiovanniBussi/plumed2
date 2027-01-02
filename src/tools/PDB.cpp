@@ -108,8 +108,12 @@ The same numbering is then obtained from the PDB and the mmCIF file of a wwPDB e
 
 \par GROMACS TPR files
 
-When PLUMED is configured with `--enable-libchemfiles`, files with extension `.tpr` are read as GROMACS TPR files,
-with the [chemfiles](https://chemfiles.org) library (0.10.4 or later). The structure is that of the PDB file written by
+With the `chemfiles` module installed, files with extension `.tpr` are read as GROMACS TPR files
+using [Chemfiles](https://chemfiles.org) 0.10.4 or later. The module loads on first use with default autoload.
+With `PLUMED_AUTOLOAD=0`, use `LOAD MODULE=chemfiles` before an action that reads TPR in its constructor,
+or `plumed --load-module=chemfiles` for a command-line read. A standalone C++ reader has no client
+from which to inherit explicitly loaded modules.
+The structure is that of the PDB file written by
 `gmx editconf -f topol.tpr -o reference.pdb`:
 - the atoms are numbered 1,2,3... in the order of the file, as in the simulation (ATOM_ID has no effect);
 - the atom names, the residue names, numbers and insertion codes, the elements and the coordinates are those of the TPR file;

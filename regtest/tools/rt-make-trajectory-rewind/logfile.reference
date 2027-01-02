@@ -9,7 +9,7 @@ OK   format name traj
 OK   format name crd -> error
 OK   unknown format -> "wrong input format"
 OK   --traj-format without --itraj -> "can only be given with --itraj"
-OK   --itraj without chemfiles -> "compiled without chemfiles"
+OK   missing Chemfiles trajectory or provider
 OK   missing file, xyz -> "Error opening trajectory file missing.xyz"
 OK   missing file, gro -> "Error opening trajectory file missing.gro"
 OK   missing file, dlp4 -> "Error opening trajectory file missing.dlp4"

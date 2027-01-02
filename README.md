@@ -134,7 +134,7 @@ and enabled if available):
 * [Zlib library](https://zlib.net/) to use compressed data files.
 * [HDF5 library](https://www.hdfgroup.org/solutions/hdf5/) to read and write tables in HDF5 files (archives `.hpa` or `.h5.tar`, and single `.h5` files).
 * [FFTW library](https://www.fftw.org/) for FOURIER_TRANSFORM (`fourier` module).
-* [Chemfiles library](https://chemfiles.org/) to read more file formats in `plumed driver` and in the MOLINFO action (only used if requested with `--enable-libchemfiles`).
+* [Chemfiles library](https://chemfiles.org/) for the optional `chemfiles` module, which reads more trajectory formats and GROMACS TPR structures. Pass `--enable-libchemfiles` to require the module in a source build.
 * [MkDocs](https://www.mkdocs.org) to build the user manual (Python requirements are listed in `new-manual/requirements.txt`).
 * [Doxygen](https://www.doxygen.nl) to build the developer manual. Doxygen might need:
   * [Graphviz](https://www.graphviz.org) to show class hierarchy in

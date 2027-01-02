@@ -26,6 +26,7 @@ REQUIREMENTS = {
     "BOOST_SERIALIZATION": ("boost",),
     "FFTW": ("fftw-3",),
     "KENREF": "no packaged KEnRef core",
+    "LIBCHEMFILES": ("chemfiles",),
     "LIBHDF5": ("hdf5",),
     "LIBITENSOR": "no compatible ITensor C++ port",
     "LIBMETATOMIC": "no metatomic C++ port",

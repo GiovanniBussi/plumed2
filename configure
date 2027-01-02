@@ -654,6 +654,7 @@ EXTENSION_PYTHON
 PYTHON_EMBED_CPPFLAGS
 use_debug_glibcxx
 ITENSOR_LIBS
+CHEMFILES_LIBS
 HDF5_LIBS
 KENREF_INCLUDE
 KENREF_LIBS
@@ -821,6 +822,7 @@ CFLAGS
 FC
 FCFLAGS
 CXXCPP
+CHEMFILES_LIBS
 EXTENSION_PYTHON
 NVCXX
 ACCTARGET
@@ -1654,6 +1656,8 @@ Some influential environment variables:
   FC          Fortran compiler command
   FCFLAGS     Fortran compiler flags
   CXXCPP      C++ preprocessor
+  CHEMFILES_LIBS
+              linker flags for the Chemfiles provider
   EXTENSION_PYTHON
               Python 3.8 or newer for building separate extensions
   NVCXX       NVIDIA C++ compiler for OpenACC extensions
@@ -2847,6 +2851,14 @@ if test "$enable_libhdf5" = yes ; then
   esac
   modules_requested="${modules_requested}hdf5 "
   plumed_module_enable hdf5
+fi
+# The historical switch requires a working provider, including its placement.
+if test "$enable_libchemfiles" = yes ; then
+  case "$modules_excluded" in
+    (*" chemfiles "*) as_fn_error $? "chemfiles is explicitly disabled but --enable-libchemfiles was given" "$LINENO" 5 ;;
+  esac
+  modules_requested="${modules_requested}chemfiles "
+  plumed_module_enable chemfiles
 fi
 plumed_skip_unavailable_modules() {
   modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
@@ -10492,12 +10504,38 @@ fi
 
 
 
-if test "$enable_libchemfiles" != no ; then
+
+
+chemfiles_kernel_LIBS=
+if test "$enable_libchemfiles" != no && module_needs_feature LIBCHEMFILES ; then
+  # Keep conventional legacy LIBS inputs working without linking Chemfiles
+  # into the base. CHEMFILES_LIBS can specify an arbitrary provider link line.
+  case " $LIBS " in
+    (*" -lchemfiles "* | *"/libchemfiles."*)
+      chemfiles_other_LIBS=
+      chemfiles_legacy_LIBS=
+      for chemfiles_flag in $LIBS; do
+        case "$chemfiles_flag" in
+          (-lchemfiles | */libchemfiles.a | */libchemfiles.dylib | */libchemfiles.*.dylib | */libchemfiles.so | */libchemfiles.so.*)
+            chemfiles_legacy_LIBS="${chemfiles_legacy_LIBS:+$chemfiles_legacy_LIBS }$chemfiles_flag" ;;
+          (*) chemfiles_other_LIBS="${chemfiles_other_LIBS:+$chemfiles_other_LIBS }$chemfiles_flag" ;;
+        esac
+      done
+      LIBS="$chemfiles_other_LIBS"
+      test -n "$CHEMFILES_LIBS" || CHEMFILES_LIBS="$chemfiles_legacy_LIBS" ;;
+  esac
+  chemfiles_saved_LIBS="$LIBS"
+  if test -n "$CHEMFILES_LIBS"; then
+    chemfiles_search=
+  else
+    chemfiles_search=chemfiles
+  fi
+  LIBS="${CHEMFILES_LIBS:+$CHEMFILES_LIBS }$LIBS"
 
     found=ko
     __PLUMED_HAS_LIBCHEMFILES=no
     if test "${libsearch}" = true ; then
-      testlibs="chemfiles"
+      testlibs="$chemfiles_search"
     else
       testlibs=""
     fi
@@ -10521,14 +10559,14 @@ $as_echo_n "checking libchemfiles without extra libs... " >&6; }
     cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <chemfiles.hpp>
-    #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
-    #error "PLUMED needs chemfiles 0.10 or later"
-    #endif
-    int main() {
-      chemfiles::Frame frame;
-      return static_cast<int>(frame.size());
-    }
+  #include <chemfiles.hpp>
+  #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
+  #error "PLUMED needs chemfiles 0.10 or later"
+  #endif
+  int main() {
+    chemfiles::Frame frame;
+    return static_cast<int>(frame.size());
+  }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10551,14 +10589,14 @@ $as_echo_n "checking libchemfiles with $all_LIBS... " >&6; }
         cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <chemfiles.hpp>
-    #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
-    #error "PLUMED needs chemfiles 0.10 or later"
-    #endif
-    int main() {
-      chemfiles::Frame frame;
-      return static_cast<int>(frame.size());
-    }
+  #include <chemfiles.hpp>
+  #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
+  #error "PLUMED needs chemfiles 0.10 or later"
+  #endif
+  int main() {
+    chemfiles::Frame frame;
+    return static_cast<int>(frame.size());
+  }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10581,14 +10619,14 @@ $as_echo_n "checking libchemfiles with -l$testlib... " >&6; }
           cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-    #include <chemfiles.hpp>
-    #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
-    #error "PLUMED needs chemfiles 0.10 or later"
-    #endif
-    int main() {
-      chemfiles::Frame frame;
-      return static_cast<int>(frame.size());
-    }
+  #include <chemfiles.hpp>
+  #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
+  #error "PLUMED needs chemfiles 0.10 or later"
+  #endif
+  int main() {
+    chemfiles::Frame frame;
+    return static_cast<int>(frame.size());
+  }
 
 _ACEOF
 if ac_fn_cxx_try_link "$LINENO"; then :
@@ -10619,7 +10657,41 @@ rm -f core conftest.err conftest.$ac_objext \
       LIBS="$save_LIBS"
     fi
 
+  if test "$__PLUMED_HAS_LIBCHEMFILES" = yes ; then
+    chemfiles_kernel_LIBS=${LIBS%" $chemfiles_saved_LIBS"}
+    CHEMFILES_LIBS="$LIBS"
+    LIBS="$chemfiles_kernel_LIBS"
+    { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether the Chemfiles provider links on its own" >&5
+$as_echo_n "checking whether the Chemfiles provider links on its own... " >&6; }
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+  #include <chemfiles.hpp>
+  #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
+  #error "PLUMED needs chemfiles 0.10 or later"
+  #endif
+  int main() {
+    chemfiles::Frame frame;
+    return static_cast<int>(frame.size());
+  }
+
+_ACEOF
+if ac_fn_cxx_try_link "$LINENO"; then :
+
+      CHEMFILES_LIBS="$chemfiles_kernel_LIBS"
+      { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+
+else
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
 fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
+  fi
+  LIBS="$chemfiles_saved_LIBS"
+fi
+
 
 
 if test "$enable_libchemfiles" = yes && ! { test "$__PLUMED_HAS_LIBCHEMFILES" = yes; }; then
@@ -11378,6 +11450,10 @@ rm -f core conftest.err conftest.$ac_objext \
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
 remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
+remove_non_kernel_feature LIBCHEMFILES ""
+case "$(module_feature_location LIBCHEMFILES)" in
+  (*kernel*) LIBS="$chemfiles_kernel_LIBS $LIBS" ;;
+esac
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

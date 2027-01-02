@@ -548,6 +548,14 @@ if test "$enable_libhdf5" = yes ; then
   modules_requested="${modules_requested}hdf5 "
   plumed_module_enable hdf5
 fi
+# The historical switch requires a working provider, including its placement.
+if test "$enable_libchemfiles" = yes ; then
+  case "$modules_excluded" in
+    (*" chemfiles "*) AC_MSG_ERROR([chemfiles is explicitly disabled but --enable-libchemfiles was given]) ;;
+  esac
+  modules_requested="${modules_requested}chemfiles "
+  plumed_module_enable chemfiles
+fi
 plumed_skip_unavailable_modules() {
   modules_skipped=$(src/maketools/resolve-modules src "$PLUMED_MODULE_ENABLED" "$PLUMED_MODULE_DISABLED" "$modules_requested" filter "$modules_unavailable") ||
     AC_MSG_ERROR([cannot satisfy module requirements])
@@ -1676,18 +1684,57 @@ fi
 m4_popdef([PLUMED_HDF5_LINK_SOURCE])
 AC_SUBST([HDF5_LIBS])
 
-if test "$enable_libchemfiles" != no ; then
-  PLUMED_CHECK_CXX_PACKAGE([libchemfiles],[
-    #include <chemfiles.hpp>
-    #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
-    #error "PLUMED needs chemfiles 0.10 or later"
-    #endif
-    int main() {
-      chemfiles::Frame frame;
-      return static_cast<int>(frame.size());
-    }
-  ], [__PLUMED_HAS_LIBCHEMFILES], [chemfiles], [], [quiet])
+AC_ARG_VAR([CHEMFILES_LIBS], [linker flags for the Chemfiles provider])
+m4_pushdef([PLUMED_CHEMFILES_LINK_SOURCE], [[
+  #include <chemfiles.hpp>
+  #if CHEMFILES_VERSION_MAJOR == 0 && CHEMFILES_VERSION_MINOR < 10
+  #error "PLUMED needs chemfiles 0.10 or later"
+  #endif
+  int main() {
+    chemfiles::Frame frame;
+    return static_cast<int>(frame.size());
+  }
+]])
+chemfiles_kernel_LIBS=
+if test "$enable_libchemfiles" != no && module_needs_feature LIBCHEMFILES ; then
+  # Keep conventional legacy LIBS inputs working without linking Chemfiles
+  # into the base. CHEMFILES_LIBS can specify an arbitrary provider link line.
+  case " $LIBS " in
+    (*" -lchemfiles "* | *"/libchemfiles."*)
+      chemfiles_other_LIBS=
+      chemfiles_legacy_LIBS=
+      for chemfiles_flag in $LIBS; do
+        case "$chemfiles_flag" in
+          (-lchemfiles | */libchemfiles.a | */libchemfiles.dylib | */libchemfiles.*.dylib | */libchemfiles.so | */libchemfiles.so.*)
+            chemfiles_legacy_LIBS="${chemfiles_legacy_LIBS:+$chemfiles_legacy_LIBS }$chemfiles_flag" ;;
+          (*) chemfiles_other_LIBS="${chemfiles_other_LIBS:+$chemfiles_other_LIBS }$chemfiles_flag" ;;
+        esac
+      done
+      LIBS="$chemfiles_other_LIBS"
+      test -n "$CHEMFILES_LIBS" || CHEMFILES_LIBS="$chemfiles_legacy_LIBS" ;;
+  esac
+  chemfiles_saved_LIBS="$LIBS"
+  if test -n "$CHEMFILES_LIBS"; then
+    chemfiles_search=
+  else
+    chemfiles_search=chemfiles
+  fi
+  LIBS="${CHEMFILES_LIBS:+$CHEMFILES_LIBS }$LIBS"
+  PLUMED_CHECK_CXX_PACKAGE([libchemfiles], PLUMED_CHEMFILES_LINK_SOURCE,
+                          [__PLUMED_HAS_LIBCHEMFILES], [$chemfiles_search], [], [quiet])
+  if test "$__PLUMED_HAS_LIBCHEMFILES" = yes ; then
+    chemfiles_kernel_LIBS=${LIBS%" $chemfiles_saved_LIBS"}
+    CHEMFILES_LIBS="$LIBS"
+    LIBS="$chemfiles_kernel_LIBS"
+    AC_MSG_CHECKING([whether the Chemfiles provider links on its own])
+    AC_LINK_IFELSE([AC_LANG_SOURCE(PLUMED_CHEMFILES_LINK_SOURCE)], [
+      CHEMFILES_LIBS="$chemfiles_kernel_LIBS"
+      AC_MSG_RESULT([yes])
+    ], [AC_MSG_RESULT([no])])
+  fi
+  LIBS="$chemfiles_saved_LIBS"
 fi
+m4_popdef([PLUMED_CHEMFILES_LINK_SOURCE])
 PLUMED_REQUIRE_LIBRARY([libchemfiles],[LIBCHEMFILES],[Chemfiles 0.10 or later])
 
 feature_saved_LIBS="$LIBS"
@@ -2167,6 +2214,10 @@ case "$(module_feature_location LIBTORCH) $(module_feature_location LIBMETATOMIC
 esac
 remove_non_kernel_feature LIBITENSOR "$ITENSOR_LIBS" "${enable_libitensor-no}"
 remove_non_kernel_feature LIBHDF5 "$hdf5_added_LIBS"
+remove_non_kernel_feature LIBCHEMFILES ""
+case "$(module_feature_location LIBCHEMFILES)" in
+  (*kernel*) LIBS="$chemfiles_kernel_LIBS $LIBS" ;;
+esac
 remove_non_kernel_feature KENREF "$KENREF_LIBS"
 case "$(module_feature_location KENREF)" in
   (*kernel*)

@@ -1,4 +1,4 @@
-"""Check shared zlib, private Chemfiles, and numerical I/O in Conda."""
+"""Check shared zlib and the base Conda kernel's native I/O."""
 
 import ctypes
 import gzip
@@ -33,8 +33,7 @@ def check_io(kernel):
         assert result.value == 0, (arguments, result.value)
 
     frame = "2\nprobe\nAr 0 0 0\nAr 0 0 10\n"
-    with gzip.open("traj.xyz.gz", "wt") as stream:
-        stream.write(frame)
+    Path("traj.xyz").write_text(frame)
     with gzip.open("input.gz", "wt") as stream:
         stream.write("#! FIELDS time q\n0.0 2.5\n")
     Path("plumed.dat").write_text(
@@ -42,7 +41,7 @@ def check_io(kernel):
         "q: READ FILE=input.gz VALUES=q IGNORE_TIME\n"
         "PRINT ARG=d,q FILE=colvar.gz\n"
     )
-    run(b"plumed driver --itraj traj.xyz.gz")
+    run(b"plumed driver --ixyz traj.xyz")
     with gzip.open("colvar.gz", "rt") as stream:
         rows = [line.split()[1:] for line in stream if not line.startswith("#")]
         assert [tuple(map(float, row)) for row in rows] == [(1.0, 2.5)], rows
@@ -83,7 +82,7 @@ def check_package(prefix):
         *sorted((prefix / "lib/pkgconfig").glob("plumed*.pc")),
     ):
         assert f"/lib/libz.{suffix}" not in path.read_text(), path
-    print("Conda linkage verified for shared zlib and static Chemfiles.")
+    print("Base Conda linkage verified for shared zlib.")
     with tempfile.TemporaryDirectory() as work:
         os.chdir(work)
         check_io(kernel)

@@ -64,22 +64,25 @@ def private_link_libraries(
     return [*libraries, "-ldl", "-lm"]
 
 
+def private_visibility_flags(symbols: Path, archives: tuple[str, ...]) -> list[str]:
+    """Hide the archives and any Chemfiles definitions emitted by PLUMED."""
+    # Archive visibility alone misses Chemfiles C++ definitions (such as
+    # exception RTTI) emitted by PLUMED's own translation units.
+    if sys.platform == "darwin":
+        symbols.write_text("__Z*9chemfiles*\n")
+        return [f"-Wl,-unexported_symbols_list,{symbols}"]
+    symbols.write_text("{ local: _Z*9chemfiles*; };\n")
+    return [
+        f"-Wl,--exclude-libs,{':'.join(archives)}",
+        f"-Wl,--version-script,{symbols}",
+    ]
+
+
 def configure_private_kernel(
     source: Path, archives: tuple[str, ...] = UNIX_ARCHIVES
 ) -> None:
     """Append private-library visibility flags to the configured kernel flags."""
-    # Archive visibility alone misses Chemfiles C++ definitions (such as
-    # exception RTTI) emitted by PLUMED's own translation units.
-    symbols = source / "private-kernel.symbols"
-    if sys.platform == "darwin":
-        symbols.write_text("__Z*9chemfiles*\n")
-        flags = [f"-Wl,-unexported_symbols_list,{symbols}"]
-    else:
-        symbols.write_text("{ local: _Z*9chemfiles*; };\n")
-        flags = [
-            f"-Wl,--exclude-libs,{':'.join(archives)}",
-            f"-Wl,--version-script,{symbols}",
-        ]
+    flags = private_visibility_flags(source / "private-kernel.symbols", archives)
     with (source / "Makefile.conf").open("a") as configuration:
         configuration.write(f"\nKERNEL_LDFLAGS += {shlex.join(flags)}\n")
 
@@ -89,8 +92,10 @@ def audit_private_exports(
     source: Path,
     dependencies: Path,
     archives: tuple[str, ...] = UNIX_ARCHIVES,
+    *,
+    objects: tuple[Path, ...] | None = None,
 ) -> None:
-    """Audit the linked kernel before packaging on both build systems."""
+    """Audit a shared library before packaging it with private dependencies."""
     if WINDOWS:
         definition = source / "cmake-msvc" / "plumedKernel.def"
         expected = {
@@ -132,7 +137,9 @@ def audit_private_exports(
     if leaks:
         # Compilers can emit the same standard library templates in both the
         # archives and PLUMED. Require a matching definition in PLUMED itself.
-        plumed = symbols(source / "src/lib/install/kernel.o")
+        if objects is None:
+            objects = (source / "src/lib/install/kernel.o",)
+        plumed = set().union(*(symbols(path) for path in objects))
         leaks -= {
             name
             for name in leaks & plumed

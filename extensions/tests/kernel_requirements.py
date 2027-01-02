@@ -24,6 +24,7 @@ assert {"ves", "opes", "pamm", "symfunc", "isdb", "cltools"} <= selected
 assert {
     "drr",
     "fourier",
+    "chemfiles",
     "hdf5",
     "isdb-pytorch",
     "metatomic",
@@ -36,18 +37,18 @@ assert {
 assert not {"kenref", "ttsketch"} & (selected | published)
 assert not published & selected
 assert "hdf5" not in grouped_conda_extensions(modules)
+assert "chemfiles" not in grouped_conda_extensions(modules)
 for name in selected:
     assert set(modules[name]["source_use"]) - {"config"} <= selected
 
 base = kernel_requirements(modules)
 assert all(
     not entry["spec"].startswith(
-        ("libtorch", "libmetatomic", "libboost", "fftw", "hdf5")
+        ("libtorch", "libmetatomic", "libboost", "fftw", "hdf5", "chemfiles-lib")
     )
     for entries in base.values()
     for entry in entries
 )
-assert {"spec": "chemfiles-lib 0.10.*"} in base["host"]
 assert base["host"].count({"spec": "zlib"}) == 1
 assert all(entry["spec"].split()[0] not in {"zlib", "libzlib"} for entry in base["run"])
 assert base["host"].count({"spec": "libopenblas"}) == 1

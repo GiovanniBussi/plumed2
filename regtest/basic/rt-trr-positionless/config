@@ -12,7 +12,8 @@ function plumed_regtest_after(){
   cat mixed.trr partial.trr > mixed-truncated.trr
   sed 's/FILE=colvar/FILE=colvar.positionless/' plumed.dat > plumed_positionless.dat
   for reader in itrr mf_trr itraj ; do
-    if test "$reader" = itraj && ! $plumed config -q has libchemfiles ; then
+    if test "$reader" = itraj &&
+       ! $plumed --load-module=chemfiles modules --module chemfiles -q --has-feature libchemfiles >/dev/null 2>&1 ; then
       continue
     fi
     $plumed driver --plumed plumed_positionless.dat "--$reader" positionless.trr > "positionless.$reader.out" 2>&1

@@ -17,10 +17,12 @@ release recipes.
 | --- | --- |
 | `plumed` | CLI, core modules, and one kernel with OpenMP and thread-MPI |
 | `plumed-mpi` | Native MPI provider and launcher, with mutually exclusive `+openmpi` and `+mpich` variants |
-| `plumed-ext-drr`, `plumed-ext-fourier`, `plumed-ext-hdf5`, `plumed-ext-pycv` | Separately built modules |
+| `plumed-ext-chemfiles`, `plumed-ext-drr`, `plumed-ext-fourier`, `plumed-ext-hdf5`, `plumed-ext-pycv` | Separately built modules |
 | `py-plumed` | Python 3.11–3.14 binding subports using the installed kernel by default |
 
-MacPorts uses shared OpenBLAS, zlib, Chemfiles and libomp in the base kernel.
+MacPorts uses shared OpenBLAS, zlib and libomp in the base kernel.
+Install `plumed-ext-chemfiles` for `--itraj` trajectories and GROMACS TPR files.
+The extension uses the Chemfiles port and loads on first use with default autoload.
 Install `plumed-ext-hdf5` for HDF5 table I/O. It links MacPorts' serial HDF5
 and loads on first HDF5 use with default autoload.
 Both use the same PLUMED module declarations for kernel placement. The

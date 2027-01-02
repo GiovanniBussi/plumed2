@@ -450,6 +450,58 @@ with tempfile.TemporaryDirectory(prefix="plumed-configure-modules-") as scratch:
         flags = shlex.split(hdf5_flags.partition("=")[2])
         assert flags.index(library) < flags.index(str(codec_library))
 
+    # Keep an explicit Chemfiles archive out of a separate-extension kernel.
+    # The fixture needs no system Chemfiles installation.
+    chemfiles = root / "chemfiles-fixture"
+    chemfiles.mkdir()
+    (chemfiles / "chemfiles.hpp").write_text(
+        "#define CHEMFILES_VERSION_MAJOR 0\n#define CHEMFILES_VERSION_MINOR 10\n"
+        "namespace chemfiles { struct Frame { int size() const; }; }\n"
+    )
+    (chemfiles / "frame.cpp").write_text(
+        '#include "chemfiles.hpp"\nint chemfiles::Frame::size() const { return 0; }\n'
+    )
+    subprocess.run(
+        [*shlex.split(os.environ.get("CXX", "c++")), "-c", "frame.cpp"],
+        cwd=chemfiles,
+        check=True,
+    )
+    archive = chemfiles / "libchemfiles.a"
+    subprocess.run(["ar", "rcs", archive, chemfiles / "frame.o"], check=True)
+    for placement, link_option in (
+        ([], f"LIBS={archive}"),
+        (["--with-module-placement=chemfiles=kernel"], f"CHEMFILES_LIBS={archive}"),
+    ):
+        result = subprocess.run(
+            [
+                *hdf5_configure[:-1],
+                "--disable-libhdf5",
+                "--enable-libchemfiles",
+                f"CPPFLAGS=-I{chemfiles}",
+                f"EXTENSION_PYTHON={sys.executable}",
+                link_option,
+                *placement,
+            ],
+            env=fftw_env,
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        config = dict(
+            line.split("=", 1)
+            for line in (root / "Makefile.conf").read_text().splitlines()
+            if "=" in line and not line.startswith("#")
+        )
+        assert config["CHEMFILES_LIBS"].strip() == str(archive)
+        assert (str(archive) in config["DYNAMIC_LIBS"]) == bool(placement)
+        assert ("__PLUMED_HAS_LIBCHEMFILES" in config["CPPFLAGS"]) == bool(placement)
+        assert ("chemfiles" in config["PLUMED_NATIVE_EXTENSIONS"].split()) != bool(
+            placement
+        )
+
     # Valid-looking metadata and interface files are insufficient when the
     # installed library cannot resolve the bootstrap symbol.
     fake_include = root / "kenref-probe-include"

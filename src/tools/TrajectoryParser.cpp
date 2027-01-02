@@ -21,6 +21,9 @@
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ */
 #include "TrajectoryParser.h"
 
+#include "ChemfilesBackend.h"
+#include "TrajectoryParserBackend.h"
+
 #include "FileBase.h"
 #include "FileTools.h"
 #include "IFile.h"
@@ -36,56 +39,7 @@
 #include <cstring>
 #include <limits>
 
-#ifdef __PLUMED_HAS_LIBCHEMFILES
-#include <chemfiles.hpp>
-#endif
-
 namespace PLMD {
-
-/// A frame as read by a fileParser, in double precision and in nm and ps.
-/// TrajectoryParser copies it to the buffers of the caller.
-struct RawFrame {
-  /// input of readAtoms(): see TrajectoryFrame::readBox
-  bool readBox=true;
-  /// output: the step stored in the file. Set by readHeader() (dlp4) or by readAtoms() (xtc, trr)
-  std::optional<long long> step;
-  /// output of readHeader(): the time step stored in the file (dlp4)
-  std::optional<double> timestep;
-  /// output of readAtoms(): the time of the frame stored in the file (xtc, trr)
-  std::optional<double> time;
-  /// output of readAtoms(): 3*natoms values, set to the size before the call
-  std::vector<double> positions;
-  /// output of readAtoms(): the cell vectors, one per row (zero if the file has no box)
-  std::array<double,9> box{};
-  /// output of readHeader() or readAtoms(): warning to report at EOF
-  std::optional<std::string> warning;
-  /// output of readAtoms(): natoms values if the file stores masses and charges, empty otherwise
-  std::vector<double> masses;
-  /// output of readAtoms(): as masses
-  std::vector<double> charges;
-};
-
-class fileParser {
-protected:
-  int natoms {-1};
-public:
-  virtual ~fileParser()=default;
-  int nOfAtoms() const {
-    return natoms;
-  }
-  virtual std::optional<std::string> init(std::string_view fmt,
-                                          std::string_view fname)=0;
-  virtual std::optional<std::string> init(FILE* /*fileHandle*/) {
-    return "this trajectory format cannot be read from standard input";
-  };
-  /// Read the header of the next frame and set natoms
-  virtual std::optional<std::string> readHeader(RawFrame& raw)=0;
-  /// Read the atoms of the frame whose header was read last
-  virtual std::optional<std::string> readAtoms(RawFrame& raw)=0;
-  virtual std::optional<std::string> rewind() {
-    return "rewind not (yet) implemented for this kind of trajectory file";
-  }
-};
 
 namespace {
 
@@ -987,166 +941,7 @@ public:
   }
 };
 
-#ifdef __PLUMED_HAS_LIBCHEMFILES
-/// Any trajectory format read by chemfiles (--itraj). chemfiles guesses the format from the extension
-/// of the file (including the compression: .gz, .xz, .bz2), unless it is given (--traj-format).
-/// The step, when the file stores it, and the time are passed as for xtc and trr files.
-/// Masses and charges are passed only for the formats that store both of them (TPR, LAMMPS Data):
-/// for the other formats chemfiles guesses the masses from the atom names and sets the charges to zero
-class chemfilesParser final : public fileParser {
-  std::string trajectoryFile;
-  /// the format given by the user, empty to let chemfiles guess it
-  std::string format;
-  std::unique_ptr<chemfiles::Trajectory> trajectory;
-  /// the frame whose header was read last
-  chemfiles::Frame frame;
-  long long frameNumber{0};
-  long long skippedTrrFrames{0};
-  bool isTrr{false};
-  bool massesAndCharges{false};
-  std::string where() const {
-    return "frame "+std::to_string(frameNumber)+" of the trajectory file "+trajectoryFile;
-  }
-  /// the name of the format (e.g. "XTC"), from the format given by the user or from the extension of the file
-  std::string formatName() const {
-    if(!format.empty()) {
-      // the name is before the compression, as in "XYZ / GZ"
-      std::string name=format.substr(0,format.find('/'));
-      Tools::trim(name);
-      return name;
-    }
-    std::string fname=trajectoryFile;
-    const std::array<std::string,3> compressions{".gz",".xz",".bz2"};
-    for(const auto & compression : compressions) {
-      if(fname.size()>compression.size() && fname.compare(fname.size()-compression.size(),compression.size(),compression)==0) {
-        fname.resize(fname.size()-compression.size());
-        break;
-      }
-    }
-    const auto dot=fname.rfind('.');
-    if(dot==std::string::npos) {
-      return "";
-    }
-    const std::string extension=fname.substr(dot);
-    for(const auto & metadata : chemfiles::formats_list()) {
-      if(metadata.get().extension && *metadata.get().extension==extension) {
-        return metadata.get().name;
-      }
-    }
-    return "";
-  }
-public:
-  explicit chemfilesParser(std::string_view fmt):
-    format(fmt) {
-  }
-  std::optional<std::string> init(std::string_view /*fmt*/,
-                                  std::string_view fname) override {
-    trajectoryFile=std::string(fname);
-    frameNumber=0;
-    skippedTrrFrames=0;
-    natoms=-1;
-    try {
-      trajectory=std::make_unique<chemfiles::Trajectory>(trajectoryFile,'r',format);
-    } catch(const std::exception & e) {
-      return "cannot open the trajectory file "+trajectoryFile+" with chemfiles: "+e.what();
-    }
-    const std::string name=formatName();
-    isTrr=(name=="TRR");
-    massesAndCharges=(name=="TPR" || name=="LAMMPS Data");
-    return std::nullopt;
-  }
-  std::optional<std::string> rewind() override {
-    const int nat=natoms;
-    auto error=init("",trajectoryFile);
-    natoms=nat;
-    return error;
-  }
-  std::optional<std::string> readHeader(RawFrame& raw) override {
-    // chemfiles reads the whole frame: it is kept until readAtoms()
-    try {
-      while(true) {
-        if(trajectory->done()) {
-          if(skippedTrrFrames>0) {
-            if(skippedTrrFrames==frameNumber) {
-              return "could not read any frame with positions from the trr file "+trajectoryFile;
-            }
-            raw.warning="skipped "+std::to_string(skippedTrrFrames)+" trr frames without positions";
-          }
-          return "EOF";
-        }
-        ++frameNumber;
-        frame=trajectory->read();
-        if(!isTrr || frame.get<chemfiles::Property::BOOL>("has_positions").value_or(true)) {
-          break;
-        }
-        ++skippedTrrFrames;
-      }
-    } catch(const std::exception & e) {
-      return "cannot read "+where()+" with chemfiles: "+e.what();
-    }
-    const auto n=frame.size();
-    if(n==0) {
-      return where()+" has no atoms";
-    }
-    if(natoms>=0 && n!=std::size_t(natoms)) {
-      return where()+" has "+std::to_string(n)+" atoms, the first frame has "+std::to_string(natoms);
-    }
-    if(n>std::size_t(std::numeric_limits<int>::max())) {
-      return where()+" has too many atoms";
-    }
-    natoms=int(n);
-    return std::nullopt;
-  }
-  std::optional<std::string> readAtoms(RawFrame& raw) override {
-    // chemfiles works in A, ps and degrees
-    const auto & pos=frame.positions();
-    for(int i=0; i<natoms; i++) {
-      for(unsigned j=0; j<3; j++) {
-        raw.positions[3*i+j]=pos[i][j]/10.;
-      }
-    }
-    if(raw.readBox) {
-      const auto matrix=frame.cell().matrix();
-      for(unsigned i=0; i<3; i++) {
-        for(unsigned j=0; j<3; j++) {
-#if CHEMFILES_VERSION_MAJOR==0 && CHEMFILES_VERSION_MINOR<11
-          // chemfiles 0.10: the cell vectors are the columns of the matrix
-          raw.box[3*i+j]=matrix[j][i]/10.;
-#else
-          raw.box[3*i+j]=matrix[i][j]/10.;
-#endif
-        }
-      }
-    }
-#if CHEMFILES_VERSION_MAJOR==0 && CHEMFILES_VERSION_MINOR<11
-    // chemfiles 0.10: the step of the simulation for the formats that store it, the index of the frame otherwise
-    raw.step=static_cast<long long>(frame.step());
-#else
-    if(const auto step=frame.get("simulation_step")) {
-      if(step->kind()==chemfiles::Property::DOUBLE) {
-        raw.step=std::llround(step->as_double());
-      }
-    }
-#endif
-    if(const auto time=frame.get("time")) {
-      if(time->kind()==chemfiles::Property::DOUBLE) {
-        raw.time=time->as_double();
-      }
-    }
-    if(massesAndCharges) {
-      raw.masses.resize(natoms);
-      raw.charges.resize(natoms);
-      for(int i=0; i<natoms; i++) {
-        raw.masses[i]=frame[i].mass();
-        raw.charges[i]=frame[i].charge();
-      }
-    }
-    return std::nullopt;
-  }
-};
-#endif
-
-std::unique_ptr<fileParser> parserFromFMT(TrajectoryParser::trajfmt fmt,[[maybe_unused]] std::string_view format) {
+std::unique_ptr<fileParser> parserFromFMT(TrajectoryParser::trajfmt fmt) {
   using trajfmt = TrajectoryParser::trajfmt;
   switch (fmt) {
   case trajfmt::xdr_xtc: {
@@ -1170,11 +965,6 @@ std::unique_ptr<fileParser> parserFromFMT(TrajectoryParser::trajfmt fmt,[[maybe_
   case trajfmt::dcd: {
     return std::make_unique<dcdParser>();
   }
-#ifdef __PLUMED_HAS_LIBCHEMFILES
-  case trajfmt::chemfiles: {
-    return std::make_unique<chemfilesParser>(format);
-  }
-#endif
   default: {
     plumed_assert(false) <<"you should not be here" ;
   }
@@ -1190,10 +980,9 @@ void TrajectoryParser::registerKeywords(Keywords& keys) {
   keys.add("atoms","--itrr","the trajectory in trr format (xdrfile implementation)");
   keys.add("atoms","--ipdb","the trajectory in pdb format (frames separated by END or ENDMDL records)");
   keys.add("atoms","--idcd","the trajectory in dcd format (CHARMM, NAMD, X-PLOR)");
-  // without chemfiles the options are hidden (not in the help and in the manual), and --itraj stops with a message (see init())
-  keys.add(hasChemfiles() ? "atoms" : "hidden","--itraj","the trajectory in any format read by chemfiles (needs PLUMED configured with --enable-libchemfiles): "
+  keys.add("atoms","--itraj","the trajectory in any format read by the chemfiles module: "
            "the format is guessed from the extension of the file, unless it is given with --traj-format");
-  keys.add(hasChemfiles() ? "optional" : "hidden","--traj-format","with --itraj, the format of the trajectory as named by chemfiles (e.g. \"Amber NetCDF\", \"LAMMPS\", \"XYZ / GZ\"), "
+  keys.add("optional","--traj-format","with --itraj, the format of the trajectory as named by chemfiles (e.g. \"Amber NetCDF\", \"LAMMPS\", \"XYZ / GZ\"), "
            "when it cannot be guessed from the extension of the file");
   for(const auto & opt : deprecatedOptions()) {
     keys.addDeprecatedKeyword(opt.first,"--i"+opt.second);
@@ -1300,14 +1089,6 @@ std::string TrajectoryParser::toString(trajfmt fmt) {
   return "unknown";
 }
 
-bool TrajectoryParser::hasChemfiles() {
-#ifdef __PLUMED_HAS_LIBCHEMFILES
-  return true;
-#else
-  return false;
-#endif
-}
-
 std::optional<std::string> TrajectoryParser::init(std::string_view fmt, FILE* in) {
   auto trajectory_fmt =FMTfromString(fmt);
   if (trajectory_fmt==trajfmt::error) {
@@ -1316,7 +1097,8 @@ std::optional<std::string> TrajectoryParser::init(std::string_view fmt, FILE* in
   if (trajectory_fmt==trajfmt::chemfiles) {
     return "a trajectory read with chemfiles (--itraj) cannot be read from standard input";
   }
-  parser = parserFromFMT(trajectory_fmt,"");
+  parser = parserFromFMT(trajectory_fmt);
+  chemfilesBackend.reset();
   //not owning, will not be deleted on destruction
   return parser->init(in);
 }
@@ -1327,14 +1109,28 @@ std::optional<std::string> TrajectoryParser::init(std::string_view fmt,
   if (trajectory_fmt==trajfmt::error) {
     return "Error: wrong input format specified";
   }
-  if (trajectory_fmt==trajfmt::chemfiles && !hasChemfiles()) {
-    return "cannot read the trajectory "+std::string(fname)+" with --itraj: PLUMED was compiled without chemfiles (configure it with --enable-libchemfiles)";
+  if (trajectory_fmt==trajfmt::chemfiles) {
+    try {
+      auto backend=std::make_unique<ChemfilesBackend>(
+                     "cannot read the trajectory "+std::string(fname)+" with --itraj");
+      auto newParser=backend->makeTrajectory(format);
+      if(auto error=newParser->init(fmt,fname)) {
+        return error;
+      }
+      // Destroy the previous parser before releasing its image.
+      parser=std::move(newParser);
+      chemfilesBackend=std::move(backend);
+      return std::nullopt;
+    } catch(const std::exception& error) {
+      return error.what();
+    }
   }
-  if (trajectory_fmt!=trajfmt::chemfiles && !format.empty()) {
+  if (!format.empty()) {
     return "the format of the trajectory (--traj-format) can only be given with --itraj";
   }
 
-  parser = parserFromFMT(trajectory_fmt,format);
+  parser = parserFromFMT(trajectory_fmt);
+  chemfilesBackend.reset();
   return parser->init(fmt,fname);
 }
 

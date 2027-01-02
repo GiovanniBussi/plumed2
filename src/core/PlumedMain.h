@@ -57,6 +57,7 @@ namespace h5table {
 class Backend;
 }
 class Action;
+class ChemfilesBackend;
 
 
 
@@ -158,6 +159,7 @@ private:
   bool nestedExceptions=false;
 
   friend class h5table::Backend;
+  friend class ChemfilesBackend;
 /// Module lookup for unlinked I/O during action construction.
   static PlumedMain* actionInputClient();
 /// Keep extensions loaded while actions, checkpointing and the log are destroyed.

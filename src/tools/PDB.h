@@ -35,12 +35,15 @@ namespace PLMD {
 class GenericMolInfo;
 class OFile;
 class Log;
+namespace chemfiles {
+class TprReader;
+}
 
 /// Minimalistic pdb parser.
 /// Contain positions, atomic indexes, occupancy and beta.
 /// We should also add other info (e.g. residue name etc).
 /// The same structure is filled by the reader of mmCIF files (files named *.cif or *.mmcif),
-/// see PDBCif.cpp, and by the reader of GROMACS TPR files (files named *.tpr, with chemfiles), see PDBTpr.cpp.
+/// see PDBCif.cpp, and by the reader of GROMACS TPR files (files named *.tpr, with the chemfiles module).
 class PDB {
 public:
 /// Metric type specified in the PLUMED REMARK fields.
@@ -53,6 +56,7 @@ public:
     order   ///< 1,2,3... in the order of the file (after removing other models and alternate locations)
   };
 private:
+  friend class chemfiles::TprReader;
   std::vector<unsigned> block_ends;
   std::vector<std::string> atomsymb, chain;
   std::vector<int> residue;
